@@ -1,0 +1,25 @@
+{
+  "name": "web",
+  "sourceRoot": "apps/web/src",
+  "projectType": "application",
+  "implicitDependencies": ["domain", "kernels"],
+  "targets": {
+    "build": {
+      "command": "vite build --config apps/web/vite.config.mts",
+      "outputs": ["{workspaceRoot}/dist/apps/web"]
+    },
+    "serve": {
+      "command": "vite --config apps/web/vite.config.mts",
+      "continuous": true
+    },
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/exemples/*.csv",
+        "{workspaceRoot}/vitest.config.mts"
+      ],
+      "command": "vitest run apps/web/src"
+    }
+  }
+}

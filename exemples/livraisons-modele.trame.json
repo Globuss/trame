@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "8e73a60e-a3ad-4d24-81b7-89a57e6c9bfc",
+  "title": "Suivi des livraisons",
+  "updatedAt": "2026-12-28T14:03:50.739Z",
+  "cells": [
+    {
+      "id": "010d9dff-709a-4553-8ca5-02040978daa9",
+      "type": "markdown",
+      "name": "objectif",
+      "source": "Quelles commandes en transit ont plus de **{{seuil}} heures** de retard ? Ajustez le seuil puis actualisez les résultats. Les brouillons restent dans le carnet.",
+      "dependsOn": []
+    },
+    {
+      "id": "a0ad0a8c-499c-464f-8f1a-835a41fb5480",
+      "type": "parameter",
+      "name": "seuil",
+      "source": "{\"kind\":\"range\",\"label\":\"Retard maximal accepté (heures)\",\"value\":48,\"min\":0,\"max\":120,\"step\":1}",
+      "dependsOn": []
+    },
+    {
+      "id": "6da7a4bd-8c5f-48cb-af59-94e6bd3a5374",
+      "type": "markdown",
+      "name": "bilan",
+      "source": "**Relances à préparer** · {{a_relancer}}",
+      "dependsOn": []
+    },
+    {
+      "id": "c9e21538-fafd-4200-a0aa-4cc297ce8edd",
+      "type": "sql",
+      "name": "a_relancer",
+      "source": "SELECT id, fournisseur, retard_h\nFROM commandes JOIN suivi USING (id)\nWHERE retard_h > (SELECT value FROM seuil)\n  AND etat = 'En transit'\nORDER BY retard_h DESC;",
+      "dependsOn": [
+        "c3e1838c-9bdf-445d-a4e7-c888d7d36811",
+        "8cd76d8a-d86d-4047-b692-a3f341d30c4f",
+        "a0ad0a8c-499c-464f-8f1a-835a41fb5480"
+      ]
+    },
+    {
+      "id": "989145e0-7f9b-40d1-8794-cca8c39f89b9",
+      "type": "sql",
+      "name": "sans_suivi",
+      "source": "SELECT * FROM commandes WHERE id NOT IN (SELECT id FROM suivi);",
+      "dependsOn": [
+        "c3e1838c-9bdf-445d-a4e7-c888d7d36811",
+        "8cd76d8a-d86d-4047-b692-a3f341d30c4f"
+      ]
+    },
+    {
+      "id": "7a18ed68-d02e-495d-8dd1-9055ac7bd366",
+      "type": "javascript",
+      "name": "brouillons",
+      "source": "a_relancer.map(c => ({\n  commande: c.id,\n  message: \"Bonjour, pouvez-vous confirmer la livraison n°\" + c.id + \" ?\"\n}))",
+      "dependsOn": [
+        "c9e21538-fafd-4200-a0aa-4cc297ce8edd"
+      ]
+    },
+    {
+      "id": "c3e1838c-9bdf-445d-a4e7-c888d7d36811",
+      "type": "data",
+      "name": "commandes",
+      "source": "",
+      "dependsOn": []
+    },
+    {
+      "id": "8cd76d8a-d86d-4047-b692-a3f341d30c4f",
+      "type": "data",
+      "name": "suivi",
+      "source": "",
+      "dependsOn": []
+    }
+  ]
+}
