@@ -1,0 +1,27 @@
+# Seuls les fichiers nécessaires à la compilation entrent dans le contexte.
+**
+!package.json
+!package-lock.json
+!nx.json
+!tsconfig.base.json
+!tools/assets.mjs
+!apps/api/project.json
+!apps/api/tsconfig.json
+!apps/api/src/**
+!apps/web/project.json
+!apps/web/tsconfig.json
+!apps/web/vite.config.mts
+!apps/web/index.html
+!apps/web/public/trame.svg
+!apps/web/src/**
+!libs/domain/project.json
+!libs/domain/src/**
+!libs/kernels/project.json
+!libs/kernels/src/**
+**/.env*
+**/.npmrc
+**/*.key
+**/*.pem
+**/*.ipynb
+**/*.trame
+**/node_modules
