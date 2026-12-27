@@ -1,0 +1,442 @@
+import { useState, type ReactNode } from 'react'
+import { Clock3, GitFork, X, FolderOpen } from 'lucide-react'
+import { parameterKinds, parseParameter, planExecution, type Notebook } from '@trame/domain'
+import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Glyph, IconButton } from './Common'
+import { type Session } from '@/lib/session'
+import { types } from '@/lib/templates'
+
+export function ImportDialog({
+  close,
+  choose,
+  paste,
+  busy,
+  replace,
+}: {
+  close: () => void
+  choose: () => void
+  paste: (csv: string) => void
+  busy: boolean
+  replace?: string
+}) {
+  const [csv, setCsv] = useState('')
+  const [manual, setManual] = useState(false)
+  return (
+    <Modal
+      close={close}
+      title={replace ? 'Remplacer « ' + replace + ' »' : 'Importer un fichier'}
+      body={
+        replace
+          ? 'Gardez les noms de colonnes utilisés par les calculs liés. Le traitement se fait dans cet onglet.'
+          : 'Un carnet Trame ou Jupyter s’ouvre séparément, sans exécuter son code. Un tableau rejoint le carnet actif.'
+      }
+    >
+      {manual ? (
+        <label className="form-field">
+          Tableau avec en-têtes
+          <textarea
+            className="mt-2 block w-full rounded-md border p-3 font-mono text-xs font-normal"
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            rows={7}
+            placeholder={'mois;montant\nJanvier;120\nFévrier;140'}
+            value={csv}
+            onChange={(event) => setCsv(event.target.value)}
+          />
+          <span className="muted mt-2 block">Copiez les lignes d’un tableur ou du texte CSV.</span>
+        </label>
+      ) : (
+        <div className="help">
+          {!replace && (
+            <>
+              <h3>Carnets</h3>
+              <p>Trame (.json) jusqu’à 8 Mio ou Jupyter (.ipynb, format 4) jusqu’à 16 Mio.</p>
+              <p>
+                La conversion Jupyter écarte les sorties et les pièces jointes. Le carnet obtenu doit
+                tenir dans 8 Mio. Vérifiez les bibliothèques et les liens entre cellules.
+              </p>
+              <h3>Tableaux</h3>
+            </>
+          )}
+          <p>
+            CSV ou Excel (.xlsx) jusqu’à 5 Mio, avec une ligne de titres. Chaque tableau converti peut
+            occuper jusqu’à 2 Mio. Sous le tableau, choisissez « Interroger en SQL » pour filtrer ou
+            regrouper les lignes dans le navigateur.
+          </p>
+        </div>
+      )}
+      <DialogFooter>
+        <Button variant="outline" disabled={busy} onClick={() => setManual(!manual)}>
+          {manual ? 'Retour' : 'Coller un tableau'}
+        </Button>
+        {manual ? (
+          <Button disabled={busy || !csv.trim()} onClick={() => paste(csv)}>
+            Importer les lignes
+          </Button>
+        ) : (
+          <Button onClick={choose} disabled={busy}>
+            <FolderOpen />
+            Choisir un fichier
+          </Button>
+        )}
+      </DialogFooter>
+    </Modal>
+  )
+}
+
+export function Modal({
+  title,
+  body,
+  close,
+  children,
+}: {
+  title: string
+  body: string
+  close: () => void
+  children?: ReactNode
+}) {
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v) close()
+      }}
+    >
+      <DialogContent className="modal">
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{body}</DialogDescription>
+        {children}
+      </DialogContent>
+    </Dialog>
+  )
+}
+export function NameDialog({
+  initial = '',
+  confirm,
+  close,
+}: {
+  initial?: string
+  confirm: (s: string) => void
+  close: () => void
+}) {
+  const [title, setTitle] = useState(initial)
+  return (
+    <Modal
+      title={initial ? 'Renommer le carnet' : 'Nouveau carnet'}
+      body={
+        initial
+          ? 'Choisissez un titre pour ce carnet.'
+          : 'Le carnet reste dans cet onglet. Pour le conserver, exportez-le ou enregistrez une version locale.'
+      }
+      close={close}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          confirm(title.trim() || 'Sans titre')
+        }}
+        className="grid gap-5"
+      >
+        <label className="form-field">
+          Titre
+          <input
+            autoFocus
+            autoComplete="off"
+            maxLength={120}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Sans titre…"
+          />
+        </label>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={close}>
+            Annuler
+          </Button>
+          <Button>{initial ? 'Enregistrer' : 'Créer le carnet'}</Button>
+        </DialogFooter>
+      </form>
+    </Modal>
+  )
+}
+
+export function Inspector({
+  state,
+  id,
+  close,
+  jump,
+  clear,
+}: {
+  state: ReturnType<Session['snapshot']>
+  id?: string
+  close: () => void
+  jump: (id: string) => void
+  clear: () => void
+}) {
+  const { doc, results, log } = state
+  const get = (i: string) => doc.cells.find((c) => c.id === i)
+  const cell = id ? get(id) : undefined
+  const order = cell ? planExecution(doc, cell.id) : []
+  const downstream = cell ? doc.cells.filter((c) => c.dependsOn.includes(cell.id)) : []
+  const link = (i: string) => {
+    const c = get(i)!,
+      r = results[i]
+    return (
+      <button key={c.id} onClick={() => jump(c.id)} className="trace-card">
+        <span className="flex items-center gap-2">
+          <Glyph type={c.type} />
+          {c.name}
+        </span>
+        <small>
+          {types[c.type]} ·{' '}
+          {r?.stale ? 'À relancer' : r?.error ? 'En erreur' : r ? 'Résultat disponible' : 'Non exécutée'}
+        </small>
+        {!!c.dependsOn.length && (
+          <small>Entrées · {c.dependsOn.map((x) => get(x)?.name).join(', ')}</small>
+        )}
+      </button>
+    )
+  }
+  return (
+    <div className="inspector">
+      <div className="flex items-center justify-between">
+        <h2 className="flex items-center gap-2">
+          {cell ? <GitFork size={17} /> : <Clock3 size={17} />}
+          {cell ? 'Provenance' : 'Journal'}
+        </h2>
+        <IconButton label="Fermer le panneau" onClick={close}>
+          <X />
+        </IconButton>
+      </div>
+      {cell ? (
+        <>
+          <p>
+            Les calculs nécessaires à <b>{cell.name}</b>, dans l’ordre d’exécution.
+          </p>
+          {order.map((i) => (
+            <div key={i}>{link(i)}</div>
+          ))}
+          <h3>Utilisé par</h3>
+          {downstream.length ? downstream.map((c) => link(c.id)) : <p>Aucune cellule liée en aval.</p>}
+        </>
+      ) : (
+        <>
+          <p>
+            Cette session uniquement. Les événements ne contiennent ni le code ni les valeurs calculées.
+          </p>
+          {!log.length ? (
+            <div className="trace-card">
+              Les prochaines modifications et exécutions apparaîtront ici.
+            </div>
+          ) : (
+            log.map((e, i) => (
+              <div className="log-row" key={i}>
+                <time>{new Date(e.at).toLocaleTimeString('fr-FR')}</time>
+                <div>
+                  {e.type}
+                  <small>
+                    {e.id && get(e.id)?.name}
+                    {e.ms !== undefined ? ' · ' + e.ms + ' ms' : ''}
+                  </small>
+                </div>
+              </div>
+            ))
+          )}
+          <Button variant="outline" className="mt-4" onClick={clear}>
+            Effacer les résultats et le journal
+          </Button>
+        </>
+      )}
+    </div>
+  )
+}
+function PrivacyGuide() {
+  return (
+    <>
+      <h3>Historique des résultats</h3>
+      <p>
+        Les calculs réussis laissent une version en mémoire. Les plus anciennes valeurs sont retirées
+        au-delà de 16 Mio par carnet. « Effacer les résultats » vide aussi ce registre, y compris les
+        versions des cellules supprimées. L’export des métadonnées contient les noms des cellules, les
+        dates et les liens entre calculs.
+      </p>
+      <h3>Versions locales</h3>
+      <p>
+        Dans « Outils du carnet », ouvrez « Versions locales » pour enregistrer une copie dans ce
+        navigateur (IndexedDB). Elle inclut les données et les paramètres, sans les résultats. Toute
+        personne utilisant ce profil peut la consulter. Vous pouvez la supprimer dans ce panneau. Effacer
+        les données du site peut aussi supprimer vos versions.
+      </p>
+      <h3>Fichiers partagés</h3>
+      <p>
+        Les exports du carnet incluent les données saisies ou importées. Un modèle vide les cellules de
+        données, mais conserve les paramètres, le code et les notes. Vérifiez ces contenus avant de
+        partager le fichier.
+      </p>
+      <h3>Exécution locale</h3>
+      <p>
+        Le navigateur exécute le code avec une limite de 30 secondes par cellule. En mode interactif, les
+        variables et les tables peuvent rester accessibles aux calculs suivants du même langage.
+        N’exécutez que du code de confiance, quel que soit le mode.
+      </p>
+      <h3>Assistant</h3>
+      <p>
+        La détection du langage et les suggestions de l’éditeur restent locales. Avec l’assistant,
+        vérifiez le texte et les éléments joints avant de confirmer l’envoi à un modèle. Ollama
+        fonctionne localement. Avec OpenRouter, des fournisseurs externes reçoivent le contenu partagé et
+        peuvent facturer la demande.
+      </p>
+    </>
+  )
+}
+
+const shortcuts = [
+  ['Maj + Entrée', 'Exécuter la cellule ou terminer la note'],
+  ['Alt + Entrée', 'Insérer une note juste après la cellule'],
+  ['Ctrl + Espace', 'Afficher les complétions'],
+  ['Ctrl + F', 'Chercher et remplacer dans les notes et le code'],
+  ['Ctrl + Entrée', 'Tout exécuter ou actualiser en mode Application'],
+  ['Ctrl + Maj + Entrée', 'Actualiser les calculs manquants, périmés ou en erreur'],
+  ['Ctrl + S', 'Ouvrir les options d’export'],
+]
+
+function QuickGuide() {
+  return (
+    <>
+      <h3>Analyser un fichier</h3>
+      <p>
+        Importez un CSV ou un classeur Excel (.xlsx). Sélectionnez une feuille si nécessaire. Choisissez
+        « Interroger en SQL » sous le tableau, puis un calcul, un regroupement ou un filtre. La requête
+        s’insère dans une cellule modifiable. Tapez <kbd>@</kbd> après JOIN pour lier une autre table.
+      </p>
+      <h3>Écrire et convertir</h3>
+      <p>
+        En édition, double-cliquez sur une note pour la modifier. Tapez <kbd>/</kbd> au début d’une
+        cellule vide puis choisissez une commande, par exemple <kbd>/sql</kbd> ou <kbd>/param</kbd>. Si
+        vous collez un tableau avec ses titres dans une nouvelle note, Trame propose de l’importer.
+      </p>
+      <h3>Relier les calculs</h3>
+      <p>
+        Dans le code, tapez <kbd>@</kbd> puis sélectionnez une entrée. Son nom devient une variable en
+        Python, JavaScript ou TypeScript. En SQL, un tableau devient une table et un paramètre s’insère
+        sous forme de sous-requête.
+      </p>
+      <h3>Afficher un résultat dans une note</h3>
+      <p>
+        Dans le texte Markdown, choisissez une cellule avec <kbd>@</kbd>. La référence{' '}
+        <code>{'{{ventes}}'}</code> affiche sa valeur ou le nombre de lignes d’un tableau. Si le résultat
+        est périmé, actualisez les calculs.
+      </p>
+      <h3>Retrouver une valeur ou une fonction</h3>
+      <p>
+        Ouvrez « Données et fonctions » ou cliquez sur le numéro de version d’un résultat. Pour appeler
+        une fonction Python autonome depuis TypeScript ou JavaScript, exécutez sa définition puis
+        sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Les fonctions qui utilisent
+        un import ou une variable globale restent en Python.
+      </p>
+      <h3>Lire ou utiliser le carnet</h3>
+      <p>
+        La lecture masque le code. En mode Application, vous pouvez aussi changer un fichier ou modifier
+        un paramètre, puis actualiser les résultats.
+      </p>
+      <h3>Comparer deux essais</h3>
+      <p>
+        Après un calcul, ouvrez « Comparer les résultats » et choisissez « Prendre une référence ».
+        Changez un paramètre et relancez le calcul pour voir les écarts. La référence reste dans
+        l’onglet.
+      </p>
+      <h3>Choisir le mode de calcul</h3>
+      <p>
+        Par défaut, chaque calcul repart de zéro avec ses entrées déclarées. Dans « Outils du carnet »,
+        ouvrez « Mode de calcul » pour activer le mode interactif. Les cellules d’un même langage
+        partagent alors leurs variables et leurs tables. Comme les liens implicites ne sont pas suivis,
+        une actualisation redémarre les moteurs et relance tout.
+      </p>
+      <h3>Conserver son travail</h3>
+      <p>
+        Exportez le carnet en JSON pour le rouvrir ailleurs. Dans « Outils du carnet », ouvrez « Versions
+        locales » pour enregistrer une copie, la comparer au carnet courant ou la rouvrir.
+      </p>
+      <h3>Raccourcis</h3>
+      <p>
+        Sur Mac, utilisez <kbd>⌘</kbd> à la place de <kbd>Ctrl</kbd> pour les actions du carnet.
+      </p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-2 text-[13px]">
+        {shortcuts.map(([keys, action]) => (
+          <div className="contents" key={keys}>
+            <dt>
+              <kbd>{keys}</kbd>
+            </dt>
+            <dd>{action}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  )
+}
+
+export function Help({ close, privacy }: { close: () => void; privacy: boolean }) {
+  return (
+    <Modal
+      title={privacy ? 'Confidentialité de la session' : 'Guide rapide'}
+      close={close}
+      body={
+        privacy
+          ? 'Les carnets ouverts restent en mémoire dans cet onglet. Vous décidez quand enregistrer ou envoyer leur contenu.'
+          : 'Trame réunit du texte, des données, des paramètres, du code et des graphiques dans une même page.'
+      }
+    >
+      <div className="help">{privacy ? <PrivacyGuide /> : <QuickGuide />}</div>
+      <DialogFooter>
+        <Button onClick={close}>Compris</Button>
+      </DialogFooter>
+    </Modal>
+  )
+}
+
+// Un libellé et une valeur saisis dans un formulaire sont du texte brut, même
+// lorsqu’ils contiennent des caractères de mise en forme Markdown ou HTML.
+function literal(text: string) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[`\\*_[\]~|]/g, '\\$&')
+    .replace(/[\r\n]+/g, ' ')
+}
+
+export function exportMarkdown(doc: Notebook) {
+  return [
+    '# ' + doc.title,
+    ...doc.cells.map((c) => {
+      if (c.type === 'markdown') return c.source
+      if (c.type === 'parameter') {
+        const { kind, label, value } = parseParameter(c.source)
+        const display = typeof value === 'boolean' ? (value ? 'Oui' : 'Non') : String(value)
+        return [
+          '## ' + c.name,
+          'Paramètre · ' + parameterKinds[kind] + ' · ' + literal(label),
+          'Valeur · ' + (display ? literal(display) : 'Texte vide'),
+        ].join('\n\n')
+      }
+      let size = 3
+      for (const match of c.source.matchAll(/`+/g)) size = Math.max(size, match[0].length + 1)
+      const codeFence = String.fromCharCode(96).repeat(size)
+      const inputs = c.dependsOn.map((id) => doc.cells.find((d) => d.id === id)?.name)
+      return [
+        '## ' + c.name,
+        inputs.length ? 'Entrées · ' + inputs.join(', ') : '',
+        codeFence + (['data', 'chart'].includes(c.type) ? 'json' : c.type),
+        c.source,
+        codeFence,
+      ].join('\n')
+    }),
+  ].join('\n\n')
+}
