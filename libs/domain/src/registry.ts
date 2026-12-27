@@ -1,0 +1,235 @@
+import type { Cell, CellType } from './types'
+
+export type RevisionInput = { cellId: string; revision: number }
+export type RevisionFunction = { name: string; signature: string; documentation: string }
+
+type Details = {
+  cellId: string
+  revision: number
+  name: string
+  type: CellType
+  at: string
+  ms: number
+  inputs: RevisionInput[]
+  functions: RevisionFunction[]
+  functionsTruncated: boolean
+  interactive: boolean
+  bytes: number
+  summary: string
+}
+
+export type Revision = Details & {
+  readonly available: boolean
+  readonly reason?: 'oversized' | 'evicted'
+  readonly value?: unknown
+}
+
+const MiB = 1024 * 1024
+const MAX_METADATA = 2 * MiB
+const MAX_ENTRIES = 2_000
+const MAX_CELLS = 8_192
+const MAX_FUNCTIONS = 64
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
+// Conserver des octets plutôt que les objets du moteur permet de mesurer les instantanés
+// et de les dissocier des entrées, de la session et des lectures ultérieures.
+function encodeValue(value: unknown): Uint8Array {
+  try {
+    return encoder.encode(
+      JSON.stringify(value, (_key, item) => {
+        if (
+          ['bigint', 'function', 'undefined', 'symbol'].includes(typeof item) ||
+          (typeof item === 'number' && !Number.isFinite(item))
+        )
+          throw new Error()
+        return item
+      }),
+    )
+  } catch {
+    throw new Error('Résultat incompatible avec le format JSON.')
+  }
+}
+
+function describe(value: unknown) {
+  if (Array.isArray(value)) return value.length + (value.length > 1 ? ' lignes' : ' ligne')
+  if (value === null) return 'Valeur nulle'
+  if (typeof value === 'string') return value.length + (value.length > 1 ? ' caractères' : ' caractère')
+  if (typeof value === 'number') return 'Nombre'
+  if (typeof value === 'boolean') return 'Booléen'
+  const count = Object.keys(value as object).length
+  return count + (count > 1 ? ' champs' : ' champ')
+}
+
+function identity(id: string) {
+  if (typeof id !== 'string' || id.length < 1 || id.length > 128) {
+    throw new Error('Identifiant de cellule invalide.')
+  }
+  return id
+}
+
+function provenance(inputs: readonly RevisionInput[]) {
+  if (inputs.length > 500) throw new Error('Trop d’entrées pour cette révision.')
+  return inputs.map(({ cellId, revision }) => {
+    if (!Number.isSafeInteger(revision) || revision < 1) throw new Error('Révision d’entrée invalide.')
+    return { cellId: identity(cellId), revision }
+  })
+}
+
+function descriptors(list: readonly RevisionFunction[]) {
+  let functionsTruncated = list.length > MAX_FUNCTIONS
+  const functions = list.slice(0, MAX_FUNCTIONS).map(({ name, signature, documentation }) => {
+    if (name.length > 128 || signature.length > 512 || documentation.length > 1024)
+      functionsTruncated = true
+    return {
+      name: name.slice(0, 128),
+      signature: signature.slice(0, 512),
+      documentation: documentation.slice(0, 1024),
+    }
+  })
+  return { functions, functionsTruncated }
+}
+
+type Entry = {
+  cellId: string
+  revision: number
+  timestamp: number
+  details: Uint8Array
+  value?: Uint8Array
+}
+
+// Les listes d’historique ne décodent aucun tableau avant lecture de sa valeur.
+// Une vue déjà renvoyée perd elle aussi l’accès aux octets évincés.
+function view(entry: Entry, limit: number): Revision {
+  const details: Details = JSON.parse(decoder.decode(entry.details))
+  const reason = details.bytes > limit ? 'oversized' : 'evicted'
+  if (!entry.value) return { ...details, available: false, reason }
+  return {
+    ...details,
+    get available() {
+      return entry.value !== undefined
+    },
+    get reason() {
+      return entry.value ? undefined : reason
+    },
+    get value(): unknown {
+      return entry.value && JSON.parse(decoder.decode(entry.value))
+    },
+  }
+}
+
+/** Un registre par carnet en mémoire. Aucun lien vers le code ou la sortie standard. */
+export class RevisionRegistry {
+  readonly #limit: number
+  readonly #cells = new Map<string, { last: number; entries: Entry[] }>()
+  readonly #entries: Entry[] = []
+  readonly #values = new Set<Entry>()
+  #bytes = 0
+  #metadata = 0
+
+  constructor(byteLimit = 16 * MiB) {
+    if (!Number.isSafeInteger(byteLimit) || byteLimit < 0)
+      throw new RangeError('Limite d’octets invalide.')
+    this.#limit = byteLimit
+  }
+
+  record(
+    cell: Cell,
+    output: { value: unknown; ms: number; functions?: readonly RevisionFunction[] },
+    inputs: readonly RevisionInput[],
+    options: { interactive?: boolean } = {},
+  ): Revision {
+    const cellId = identity(cell.id)
+    const previous = this.#cells.get(cellId)
+    if (!previous && this.#cells.size >= MAX_CELLS) {
+      throw new Error('Trop de cellules distinctes. Effacez le registre avant de continuer.')
+    }
+    const stream = previous ?? { last: 0, entries: [] }
+    const revision = stream.last + 1
+    if (!Number.isSafeInteger(revision) || !Number.isFinite(output.ms) || output.ms < 0) {
+      throw new Error('Numéro de révision ou durée invalide.')
+    }
+    const value = encodeValue(output.value)
+    const timestamp = Date.now()
+    const info: Details = {
+      cellId,
+      revision,
+      name: cell.name,
+      type: cell.type,
+      at: new Date(timestamp).toISOString(),
+      ms: output.ms,
+      inputs: provenance(inputs),
+      ...descriptors(output.functions ?? []),
+      interactive: options.interactive === true,
+      bytes: value.byteLength,
+      summary: describe(output.value),
+    }
+    const details = encoder.encode(JSON.stringify(info))
+    if (details.byteLength > MAX_METADATA) throw new Error('Métadonnées de révision trop volumineuses.')
+
+    // Ne jamais réutiliser un numéro si une cellule a perdu tout son historique.
+    while (this.#entries.length >= MAX_ENTRIES || this.#metadata + details.byteLength > MAX_METADATA) {
+      const oldest = this.#entries.shift()!
+      this.#cells.get(oldest.cellId)!.entries.shift()
+      this.#metadata -= oldest.details.byteLength
+      this.#evict(oldest)
+    }
+    const entry: Entry = { cellId, revision, timestamp, details }
+    if (value.byteLength <= this.#limit) {
+      while (this.#bytes + value.byteLength > this.#limit)
+        this.#evict(this.#values.values().next().value!)
+      entry.value = value
+      this.#values.add(entry)
+      this.#bytes += value.byteLength
+    }
+    this.#metadata += details.byteLength
+    this.#entries.push(entry)
+    stream.entries.push(entry)
+    stream.last = revision
+    if (!previous) this.#cells.set(cellId, stream)
+    return view(entry, this.#limit)
+  }
+
+  #evict(entry: Entry) {
+    if (!entry.value) return
+    this.#bytes -= entry.value.byteLength
+    this.#values.delete(entry)
+    delete entry.value
+  }
+
+  history(cellId?: string): readonly Revision[] {
+    const entries = cellId === undefined ? this.#entries : (this.#cells.get(cellId)?.entries ?? [])
+    return entries
+      .slice()
+      .reverse()
+      .map((entry) => view(entry, this.#limit))
+  }
+
+  latest(cellId: string): Revision | undefined {
+    const entry = this.#cells.get(cellId)?.entries.at(-1)
+    return entry && view(entry, this.#limit)
+  }
+
+  get(cellId: string, revision: number): Revision | undefined {
+    const entry = this.#cells.get(cellId)?.entries.find((item) => item.revision === revision)
+    return entry && view(entry, this.#limit)
+  }
+
+  at(cellId: string, at: string): Revision | undefined {
+    const cutoff = Date.parse(at)
+    let selected: Entry | undefined
+    // Le temps système peut reculer. À date égale, la dernière insertion l’emporte.
+    for (const entry of this.#cells.get(cellId)?.entries ?? []) {
+      if (entry.timestamp <= cutoff && (!selected || entry.timestamp >= selected.timestamp))
+        selected = entry
+    }
+    return selected && view(selected, this.#limit)
+  }
+
+  clear() {
+    for (const entry of this.#values) this.#evict(entry)
+    this.#cells.clear()
+    this.#entries.length = 0
+    this.#metadata = 0
+  }
+}

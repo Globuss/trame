@@ -1,0 +1,190 @@
+import { planExecution } from './graph'
+import { parseParameter } from './parameter'
+import type { Cell, CellType, Notebook } from './types'
+
+const MiB = 1024 * 1024
+const MAX_FILE = 8 * MiB
+const MAX_CELLS = 500
+const utf8 = new TextEncoder()
+const cellTypes: ReadonlySet<string> = new Set<CellType>([
+  'python',
+  'sql',
+  'javascript',
+  'typescript',
+  'markdown',
+  'data',
+  'chart',
+  'parameter',
+])
+
+// Names are bound as identifiers in Python and JavaScript. SQL adapters quote them.
+const reserved = new Set(
+  `
+  and as assert async await break class continue def del elif else except false
+  finally for from global if import in is lambda none nonlocal not or pass raise
+  return true try while with yield
+  case catch const debugger default delete do enum export extends function
+  implements instanceof interface let new null package private protected public
+  static super switch this throw typeof var void
+  arguments console constructor document eval exports globalthis module process
+  prototype require self undefined window
+`
+    .trim()
+    .split(/\s+/),
+)
+
+function assertSize(value: string, limit: number, message: string): void {
+  if (value.length > limit || utf8.encode(value).byteLength > limit) throw new Error(message)
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Un objet JSON était attendu.')
+  }
+  return value as Record<string, unknown>
+}
+
+function identifier(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value) ||
+    value === 'prototype' ||
+    Object.hasOwn(Object.prototype, value)
+  ) {
+    throw new Error('Identifiant de carnet ou de cellule invalide.')
+  }
+  return value
+}
+
+export function isValidCellName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 64 &&
+    /^[a-z][a-z0-9_]*$/.test(value) &&
+    !reserved.has(value)
+  )
+}
+
+function readBindings(value: unknown, type: string, inputs: string[]) {
+  if (value === undefined) return []
+  if (
+    !Array.isArray(value) ||
+    value.length > 64 ||
+    (value.length && type !== 'javascript' && type !== 'typescript')
+  )
+    throw new Error('Liste de fonctions liées invalide.')
+  const aliases = new Set<string>()
+  return value.map((raw) => {
+    const { cellId, name, alias } = record(raw)
+    if (
+      typeof cellId !== 'string' ||
+      !inputs.includes(cellId) ||
+      typeof name !== 'string' ||
+      !/^[a-z][A-Za-z0-9_]{0,63}$/.test(name) ||
+      typeof alias !== 'string' ||
+      !/^[a-z][A-Za-z0-9_]{0,159}$/.test(alias) ||
+      reserved.has(alias) ||
+      aliases.has(alias)
+    )
+      throw new Error('Fonction liée invalide ou nom déjà utilisé.')
+    aliases.add(alias)
+    return { cellId, name, alias }
+  })
+}
+
+function readCell(input: unknown): Cell {
+  const { id, type, name, source, dependsOn, bindings } = record(input)
+  if (typeof type !== 'string' || !cellTypes.has(type)) {
+    throw new Error('Type de cellule inconnu.')
+  }
+  if (!isValidCellName(name)) {
+    throw new Error(
+      'Nom de cellule invalide ou réservé. Utilisez une lettre minuscule puis des minuscules, chiffres ou traits de soulignement (64 caractères maximum).',
+    )
+  }
+  if (typeof source !== 'string') throw new Error('Contenu de cellule invalide.')
+  assertSize(source, 2 * MiB, 'Le contenu de la cellule dépasse 2 Mio.')
+  if (type === 'parameter') parseParameter(source)
+  if (
+    !Array.isArray(dependsOn) ||
+    dependsOn.length > MAX_CELLS ||
+    new Set(dependsOn).size !== dependsOn.length
+  ) {
+    throw new Error('Liste de dépendances invalide ou en double.')
+  }
+  const functions = readBindings(bindings, type, dependsOn)
+  return {
+    id: identifier(id),
+    type: type as CellType,
+    name,
+    source,
+    dependsOn: dependsOn.map(identifier),
+    ...(functions.length ? { bindings: functions } : {}),
+  }
+}
+
+/**
+ * Copy only document fields. Execution results and service credentials belong
+ * outside this aggregate. Authored source (including inline data) is preserved.
+ */
+export function readDocument(input: unknown): { notebook: Notebook; json: string } {
+  const { schemaVersion, id, title, updatedAt, cells } = record(input)
+  if (schemaVersion !== 1) throw new Error('Version de carnet non prise en charge.')
+  if (typeof title !== 'string' || title.length > 256)
+    throw new Error('Titre invalide (256 caractères maximum).')
+  if (
+    typeof updatedAt !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(updatedAt) ||
+    !Number.isFinite(Date.parse(updatedAt)) ||
+    new Date(updatedAt).toISOString().slice(0, 19) !== updatedAt.slice(0, 19)
+  ) {
+    throw new Error('Date de modification du carnet invalide.')
+  }
+  if (!Array.isArray(cells) || cells.length > MAX_CELLS) {
+    throw new Error('Liste de cellules invalide (500 cellules maximum).')
+  }
+  const names = new Set<string>()
+  const doc: Notebook = { schemaVersion, id: identifier(id), title, updatedAt, cells: [] }
+  let total = 0
+  for (const raw of cells) {
+    const cell = readCell(raw)
+    if (names.has(cell.name)) throw new Error('Ce nom de cellule est déjà utilisé.')
+    total += cell.source.length
+    if (total > MAX_FILE) throw new Error('Le carnet dépasse 8 Mio.')
+    names.add(cell.name)
+    doc.cells.push(cell)
+  }
+  planExecution(doc)
+  const json = JSON.stringify(doc)
+  assertSize(json, MAX_FILE, 'Le carnet dépasse 8 Mio.')
+  return { notebook: doc, json }
+}
+
+export function parseNotebook(json: string): Notebook {
+  if (typeof json !== 'string') throw new Error('Un fichier JSON est attendu.')
+  assertSize(json, MAX_FILE, 'Le fichier dépasse 8 Mio.')
+  let input: unknown
+  try {
+    input = JSON.parse(json)
+  } catch {
+    throw new Error('Le fichier ne contient pas de JSON valide.')
+  }
+  return readDocument(input).notebook
+}
+
+export function serializeNotebook(doc: Notebook): string {
+  return readDocument(doc).json
+}
+
+/**
+ * Vide uniquement les cellules de données sur la copie validée.
+ * Les notes, le code et les réglages de graphiques restent tels quels,
+ * y compris les informations que l’auteur y a saisies directement.
+ */
+export function serializeTemplate(doc: Notebook): string {
+  const { notebook } = readDocument(doc)
+  for (const cell of notebook.cells) {
+    if (cell.type === 'data') cell.source = ''
+  }
+  return JSON.stringify(notebook)
+}

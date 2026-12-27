@@ -1,0 +1,40 @@
+export type Language = 'python' | 'sql' | 'javascript' | 'typescript'
+export type CellType = Language | 'markdown' | 'data' | 'chart' | 'parameter'
+
+export interface Cell {
+  id: string
+  type: CellType
+  name: string
+  source: string
+  dependsOn: string[]
+  bindings?: { cellId: string; name: string; alias: string }[]
+}
+
+export interface Notebook {
+  schemaVersion: 1
+  id: string
+  title: string
+  updatedAt: string
+  cells: Cell[]
+}
+
+export type Command =
+  | { type: 'rename'; title: string }
+  | { type: 'insert'; cell: Cell; index: number }
+  | { type: 'convert'; id: string; to: CellType; source: string; dependsOn: string[]; name?: string }
+  | { type: 'replace'; changes: { id: string; source: string }[] }
+  | {
+      type: 'update'
+      id: string
+      patch: Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'bindings'>>
+    }
+  | { type: 'remove'; id: string }
+  | { type: 'move'; id: string; index: number }
+
+export interface DomainEvent {
+  type: Command['type']
+  notebookId: string
+  cellId?: string
+  invalidated: string[]
+  at: string
+}

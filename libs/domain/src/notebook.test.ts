@@ -1,0 +1,265 @@
+import { describe, expect, it } from 'vitest'
+import {
+  affectedCells,
+  applyCommand,
+  parseNotebook,
+  planExecution,
+  serializeNotebook,
+  serializeTemplate,
+  type Cell,
+  type CellType,
+  type Notebook,
+} from './index'
+
+function cell(name: string, type: CellType, ...dependsOn: string[]): Cell {
+  return { id: 'id-' + name, name, type, dependsOn, source: '' }
+}
+
+function example(): Notebook {
+  return {
+    schemaVersion: 1,
+    id: 'ec635b18-45bc-4e00-b4d5-64b19e650e1d',
+    title: 'Expéditions',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    cells: [
+      cell('consignes', 'markdown'),
+      cell('rapport', 'typescript', 'id-retards', 'id-colis'),
+      cell('retards', 'sql', 'id-suivi'),
+      cell('colis', 'python', 'id-suivi'),
+      cell('suivi', 'data'),
+      cell('stock', 'javascript'),
+      cell('inventaire', 'typescript', 'id-stock'),
+    ],
+  }
+}
+
+describe('Exécuter le carnet des expéditions', () => {
+  it('calcule les entrées du rapport une seule fois, même si le rapport les précède', () => {
+    expect(planExecution(example(), 'id-rapport')).toEqual([
+      'id-suivi',
+      'id-retards',
+      'id-colis',
+      'id-rapport',
+    ])
+  })
+
+  it('inclut les calculs indépendants dans une relance complète et ignore les notes', () => {
+    expect(planExecution(example())).toEqual([
+      'id-suivi',
+      'id-retards',
+      'id-colis',
+      'id-rapport',
+      'id-stock',
+      'id-inventaire',
+    ])
+    expect(planExecution(example(), 'id-consignes')).toEqual([])
+    expect(() => planExecution(example(), 'absent')).toThrow(/introuvable/)
+  })
+
+  it('périme le suivi et ses résultats sans toucher au stock', () => {
+    expect(affectedCells(example(), 'id-suivi')).toEqual([
+      'id-suivi',
+      'id-retards',
+      'id-colis',
+      'id-rapport',
+    ])
+  })
+})
+
+describe('Maîtriser les calculs déclenchés par une cellule', () => {
+  it.each([
+    ['data', ['id-stock'], /cellule de données/],
+    ['markdown', ['id-stock'], /note Markdown/],
+    ['chart', ['id-suivi', 'id-stock'], /seule source/],
+  ] as const)(
+    'refuse les dépendances interdites de type %s à l’import, à la modification et à l’exécution',
+    (type, inputs, reason) => {
+      const doc = example()
+      const target = cell('cible', type)
+      doc.cells.push(target)
+      expect(() =>
+        applyCommand(doc, {
+          type: 'update',
+          id: target.id,
+          patch: { dependsOn: [...inputs] },
+        }),
+      ).toThrow(reason)
+      expect(target.dependsOn).toEqual([])
+      target.dependsOn = [...inputs]
+      expect(() => parseNotebook(JSON.stringify(doc))).toThrow(reason)
+      expect(() => planExecution(doc, target.id)).toThrow(reason)
+    },
+  )
+
+  it('remplace les données sans planifier les calculs du fichier importé', () => {
+    const imported = parseNotebook(JSON.stringify(example()))
+    const { notebook } = applyCommand(imported, {
+      type: 'update',
+      id: 'id-suivi',
+      patch: { source: '[{"id":42}]' },
+    })
+    expect(planExecution(notebook, 'id-suivi')).toEqual(['id-suivi'])
+  })
+
+  it('accepte un graphique vide puis le relie à une seule source', () => {
+    const added = applyCommand(example(), { type: 'insert', cell: cell('courbe', 'chart'), index: 0 })
+    const linked = applyCommand(added.notebook, {
+      type: 'update',
+      id: 'id-courbe',
+      patch: { dependsOn: ['id-suivi'] },
+    })
+    expect(planExecution(linked.notebook, 'id-courbe')).toEqual(['id-suivi', 'id-courbe'])
+  })
+})
+
+describe('Modifier une procédure', () => {
+  it('conserve le document initial et produit un événement sans contenu métier', () => {
+    const doc = example()
+    const { notebook, event } = applyCommand(doc, {
+      type: 'update',
+      id: 'id-retards',
+      patch: { name: 'en_retard', source: 'SELECT 48' },
+    })
+    expect(doc).toEqual(example())
+    expect(notebook.cells[2].source).toBe('SELECT 48')
+    expect(notebook.cells[1].dependsOn).toContain('id-retards')
+    expect(event).toEqual({
+      type: 'update',
+      notebookId: doc.id,
+      cellId: 'id-retards',
+      invalidated: ['id-retards', 'id-rapport'],
+      at: notebook.updatedAt,
+    })
+  })
+
+  it('refuse une dépendance circulaire sans altérer la procédure', () => {
+    const doc = example()
+    expect(() =>
+      applyCommand(doc, {
+        type: 'update',
+        id: 'id-retards',
+        patch: { dependsOn: ['id-rapport'] },
+      }),
+    ).toThrow(/Cycle/)
+    expect(doc).toEqual(example())
+  })
+
+  it('retire les références de la source supprimée et signale les résultats périmés', () => {
+    const doc = example()
+    const { notebook, event } = applyCommand(doc, { type: 'remove', id: 'id-suivi' })
+    expect(event.invalidated).toEqual(affectedCells(doc, 'id-suivi'))
+    expect(notebook.cells.flatMap((item) => item.dependsOn)).not.toContain('id-suivi')
+    expect(planExecution(notebook, 'id-rapport')).toEqual(['id-retards', 'id-colis', 'id-rapport'])
+    expect(doc).toEqual(example())
+  })
+
+  it('autorise un titre provisoire, un ajout et un déplacement sans modifier les calculs existants', () => {
+    const renamed = applyCommand(example(), { type: 'rename', title: '' })
+    expect(renamed.notebook.title).toBe('')
+    expect(renamed.event.invalidated).toEqual([])
+    const item = cell('annexe', 'chart', 'id-rapport')
+    const added = applyCommand(renamed.notebook, { type: 'insert', cell: item, index: 0 })
+    item.dependsOn.length = 0
+    expect(added.event.invalidated).toEqual(['id-annexe'])
+    expect(added.notebook.cells[0].dependsOn).toEqual(['id-rapport'])
+    const moved = applyCommand(added.notebook, { type: 'move', id: 'id-annexe', index: 7 })
+    expect(moved.notebook.cells.at(-1)?.name).toBe('annexe')
+    expect(moved.event.invalidated).toEqual([])
+  })
+
+  it('refuse une position impossible ou une suppression sans cible', () => {
+    expect(() => applyCommand(example(), { type: 'move', id: 'id-colis', index: 7 })).toThrow()
+    expect(() => applyCommand(example(), { type: 'remove', id: 'absent' })).toThrow()
+  })
+})
+
+describe('Partager un modèle d’expéditions', () => {
+  it('vide toutes les sources de données et exclut les résultats sans modifier le carnet original', () => {
+    const doc = example()
+    doc.cells[4].source = '[{"client":"Atelier A"}]'
+    doc.cells.push({ ...cell('tarifs', 'data'), source: '[{"tarif":3867}]' })
+    const before = serializeNotebook(doc)
+    const enriched = {
+      ...doc,
+      apiKey: 'secret',
+      cells: doc.cells.map((item) => ({ ...item, output: 'trace privée' })),
+    }
+    const template = serializeTemplate(enriched)
+    expect(template).not.toMatch(/Atelier A|3867|secret|trace privée/)
+    expect(serializeNotebook(enriched)).toEqual(before)
+    const data = parseNotebook(template).cells.filter((item) => item.type === 'data')
+    expect(data.map((item) => [item.name, item.source])).toEqual([
+      ['suivi', ''],
+      ['tarifs', ''],
+    ])
+  })
+
+  it('réimporte les notes, les règles, les graphiques et leurs dépendances puis accepte de nouvelles données', () => {
+    const doc = example()
+    doc.cells[0].source = 'Relancer après 48 heures.'
+    doc.cells[2].source = 'SELECT * FROM suivi WHERE retard > 48'
+    doc.cells[3].source = 'len(suivi)'
+    doc.cells.push({ ...cell('courbe', 'chart', 'id-retards'), source: '{"x":"jour","y":"retard"}' })
+    const source = {
+      ...doc,
+      cells: doc.cells.map((item) =>
+        item.type === 'data' ? { ...item, source: '[{"retard":53}]' } : item,
+      ),
+    }
+    const model = parseNotebook(serializeTemplate(source))
+    expect(model).toEqual(doc)
+    expect(serializeTemplate(model)).toBe(serializeNotebook(doc))
+    const { notebook } = applyCommand(model, {
+      type: 'update',
+      id: 'id-suivi',
+      patch: { source: '[{"retard":72}]' },
+    })
+    expect(planExecution(notebook, 'id-courbe')).toEqual(['id-suivi', 'id-retards', 'id-courbe'])
+    expect(notebook.cells[4].source).toBe('[{"retard":72}]')
+  })
+})
+
+describe('Transmettre le carnet', () => {
+  it('préserve les sources et écarte les données de session dans les deux sens', () => {
+    const doc = example()
+    doc.cells[1].source = '{'
+    const enriched = {
+      ...doc,
+      apiKey: 'secret',
+      cells: doc.cells.map((item) => ({ ...item, output: [42] })),
+    }
+    expect(JSON.parse(serializeNotebook(enriched))).toEqual(doc)
+    expect(parseNotebook(JSON.stringify(enriched))).toEqual(doc)
+  })
+
+  it.each([
+    ['un identifiant répété', { id: 'id-stock' }],
+    ['un nom répété', { name: 'stock' }],
+    ['un mot réservé', { name: 'return' }],
+    ['un identifiant dangereux', { id: '__proto__' }],
+    ['un nom dangereux', { name: 'constructor' }],
+    ['un langage inconnu', { type: 'shell' }],
+    ['une référence absente', { dependsOn: ['absent'] }],
+    ['une référence dupliquée', { dependsOn: ['id-stock', 'id-stock'] }],
+    ['une référence à une note', { dependsOn: ['id-consignes'] }],
+    ['une boucle', { dependsOn: ['id-rapport'] }],
+    ['un contenu trop long en UTF-8', { source: 'é'.repeat(1024 * 1024 + 1) }],
+  ])('refuse un fichier qui contient %s', (_, patch) => {
+    const doc = example()
+    Object.assign(doc.cells[2], patch)
+    expect(() => parseNotebook(JSON.stringify(doc))).toThrow()
+  })
+
+  it('rejette un fichier malformé, une version future et une date impossible', () => {
+    expect(() => parseNotebook('{')).toThrow(/JSON/)
+    expect(() => parseNotebook(JSON.stringify({ ...example(), schemaVersion: 2 }))).toThrow(/Version/)
+    expect(() =>
+      parseNotebook(
+        JSON.stringify({
+          ...example(),
+          updatedAt: '2026-02-31T12:34:56Z',
+        }),
+      ),
+    ).toThrow(/Date/)
+  })
+})

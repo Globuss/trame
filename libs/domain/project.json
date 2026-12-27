@@ -1,0 +1,10 @@
+{
+  "name": "domain",
+  "sourceRoot": "libs/domain/src",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "command": "vitest run libs/domain"
+    }
+  }
+}
