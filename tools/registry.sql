@@ -1,0 +1,72 @@
+-- Depuis le dossier contenant l’export manuel trame-registre.json.
+-- Les objets sont temporaires et disparaissent à la fermeture de la connexion.
+CREATE OR REPLACE TEMP TABLE trame_revisions AS
+SELECT
+    "cellId" AS cell_id,
+    revision,
+    "name" AS cell_name,
+    "type" AS cell_type,
+    "at" AS executed_at,
+    ms,
+    interactive,
+    "bytes" AS result_bytes,
+    available AS available_at_export,
+    inputs
+FROM read_json(
+    'trame-registre.json',
+    format = 'array',
+    columns = {
+        'cellId': 'VARCHAR',
+        'revision': 'BIGINT',
+        'name': 'VARCHAR',
+        'type': 'VARCHAR',
+        'at': 'TIMESTAMPTZ',
+        'ms': 'DOUBLE',
+        'interactive': 'BOOLEAN',
+        'bytes': 'BIGINT',
+        'available': 'BOOLEAN',
+        'inputs': 'STRUCT(cellId VARCHAR, revision BIGINT)[]'
+    }
+);
+
+-- Le numéro de révision suit l’ordre d’enregistrement, même si l’horloge recule.
+CREATE OR REPLACE TEMP VIEW trame_latest AS
+SELECT *
+FROM trame_revisions
+QUALIFY row_number() OVER (PARTITION BY cell_id ORDER BY revision DESC) = 1;
+
+-- Inclure les exécutions à l’instant demandé et départager les égalités par numéro.
+CREATE OR REPLACE TEMP MACRO trame_at(instant) AS TABLE
+SELECT *
+FROM trame_revisions
+WHERE executed_at <= CAST(instant AS TIMESTAMPTZ)
+QUALIFY row_number() OVER (
+    PARTITION BY cell_id ORDER BY executed_at DESC, revision DESC
+) = 1;
+
+-- Une ligne par entrée déclarée. La source peut avoir changé depuis le calcul.
+CREATE OR REPLACE TEMP MACRO trame_provenance(instant) AS TABLE
+WITH links AS (
+    SELECT cell_id, cell_name, revision, executed_at, unnest(inputs) AS input_ref
+    FROM trame_at(instant)
+)
+SELECT
+    l.cell_id,
+    l.cell_name,
+    l.revision,
+    l.executed_at,
+    l.input_ref.cellId AS input_cell_id,
+    l.input_ref.revision AS input_revision,
+    src.cell_name AS input_name,
+    src.executed_at AS input_executed_at,
+    src.cell_id IS NOT NULL AS input_record_present,
+    src.available_at_export AS input_available_at_export
+FROM links AS l
+LEFT JOIN trame_revisions AS src
+    ON src.cell_id = l.input_ref.cellId AND src.revision = l.input_ref.revision;
+
+SELECT * FROM trame_latest ORDER BY cell_id;
+
+-- Par défaut, examiner le dernier instant connu du fichier.
+SELECT * FROM trame_provenance((SELECT max(executed_at) FROM trame_revisions))
+ORDER BY cell_id, input_cell_id;

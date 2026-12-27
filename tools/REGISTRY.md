@@ -1,0 +1,51 @@
+# Examiner le registre de Trame avec DuckDB
+
+Cet exemple facultatif utilise DuckDB en dehors de Trame. **Téléchargez manuellement** le registre d’un carnet. Placez `trame-registre.json` dans le dossier depuis lequel vous lancerez DuckDB. Les exemples ci-dessous supposent que ce dossier est la racine du dépôt. Vous pouvez aussi garder le fichier dans un dossier privé et indiquer le chemin absolu de [registry.sql](registry.sql).
+
+L’export ne contient ni code ni valeurs de sortie. **Les noms de cellules peuvent être sensibles**, de même que les identifiants, les heures et les liens entre calculs. Le fichier reste sur disque après la fermeture de DuckDB. Ne l’ajoutez pas au dépôt et ne le partagez qu’après vérification.
+
+## Avec la CLI DuckDB
+
+Lancez `duckdb :memory:`, puis saisissez ces commandes dans la même connexion. Adaptez l’instant à votre export. Le suffixe `Z` indique l’heure UTC. DuckDB peut afficher les heures dans le fuseau de la connexion.
+
+```text
+.read tools/registry.sql
+```
+
+```sql
+SELECT cell_name, revision, executed_at, ms
+FROM trame_latest
+ORDER BY cell_name;
+
+SELECT cell_id, cell_name, revision, available_at_export
+FROM trame_at('2026-03-01T10:08:00Z')
+ORDER BY cell_id;
+
+SELECT cell_name, revision, input_name, input_cell_id, input_revision, input_record_present
+FROM trame_provenance('2026-03-01T10:08:00Z')
+ORDER BY cell_name, input_cell_id;
+```
+
+Le script affiche déjà les dernières révisions et leur provenance au dernier instant du fichier. Les tables, la vue et les fonctions de table sont temporaires. Relancez `.read` pour charger un nouvel export.
+
+## Avec Python
+
+Dans un environnement disposant du module `duckdb`, exécutez le même script. Cette variante a été vérifiée sur des données fictives avec DuckDB 2.0.1.
+
+```python
+from pathlib import Path
+import duckdb
+
+instant = "2026-03-01T10:08:00Z"
+with duckdb.connect(":memory:") as db:
+    db.execute(Path("tools/registry.sql").read_text(encoding="utf-8"))
+    print(db.execute("SELECT cell_name, revision FROM trame_latest").fetchall())
+    print(db.execute("SELECT * FROM trame_provenance(?)", [instant]).fetchall())
+```
+
+## Lire le résultat
+
+- `trame_latest` sélectionne le numéro le plus élevé de chaque cellule. `trame_at(instant)` sélectionne la dernière date inférieure ou égale à l’instant demandé. À date égale, le plus grand numéro l’emporte.
+- `trame_provenance(instant)` donne une ligne par entrée directe des révisions sélectionnées. Si `bilan` a lu `ventes` en révision 1 et que `ventes` est depuis passée en révision 3, la jointure retrouve la révision 1 grâce à l’identifiant et au numéro enregistrés. Les calculs sans entrée n’ont aucune ligne dans cette vue de provenance.
+- Si la fiche d’une entrée a quitté le [registre en mémoire](../libs/domain/REGISTRY.md), `input_record_present` vaut `false`. L’identifiant et le numéro demandés restent visibles. `available_at_export` indique uniquement si Trame détenait encore la valeur au moment du téléchargement. L’export ne permet pas de reconstituer cette valeur.
+- Une cellule supprimée du carnet peut encore figurer dans le registre. En mode interactif, les variables partagées implicitement entre cellules échappent à ces liens déclarés.
