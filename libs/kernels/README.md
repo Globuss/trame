@@ -4,7 +4,7 @@ En mode isolé, le mode par défaut, chaque exécution crée un Web Worker dédi
 
 ## Utilisation
 
-Après l’installation des dépendances du projet, `npm run assets` prépare les fichiers de Pyodide et SQLite. Cette commande est incluse dans la construction de l’application. Le serveur doit exposer `/kernels/python/` et `/kernels/sql/sql-wasm.wasm` sur la même origine et servir les fichiers `.mjs` et `.wasm` avec leurs types MIME respectifs. Vite regroupe QuickJS et TypeScript dans des modules chargés à la demande.
+Après l’installation des dépendances du projet, `npm run assets` prépare Pyodide, SQLite et DuckDB. Cette commande est incluse dans la construction de l’application. Le serveur doit exposer `/kernels/python/`, `/kernels/duckdb/` et `/kernels/sql/sql-wasm.wasm` sur la même origine et servir les fichiers `.mjs` et `.wasm` avec leurs types MIME respectifs. Vite regroupe QuickJS et TypeScript dans des modules chargés à la demande.
 
 L’interface appelle `KernelSession.run(langage, source, entrées)`. Les clés de l’objet d’entrées sont les noms des cellules dont dépend la cellule courante. L’appel renvoie une promesse contenant `value`, la valeur JSON réutilisable, et `stdout`, le texte destiné à l’affichage.
 
@@ -24,6 +24,25 @@ const sortie = await session.run('typescript', 'const n: number = montant * 2; n
 ```
 
 `session.dispose()` arrête les calculs en cours et efface les environnements en mémoire. La session peut ensuite lancer une nouvelle cellule. Une erreur de syntaxe, un échec du moteur, une annulation ou un dépassement de délai rejettent la promesse avec une erreur.
+
+## Interroger un fichier avec DuckDB
+
+Avec `'duckdb'`, le sixième argument associe des noms de tables aux objets `File` sélectionnés dans l’onglet. Le moteur lit des plages du fichier à la demande. Les tableaux JSON sont convertis en colonnes Apache Arrow puis chargés dans la même base. Exemple avec un fichier Parquet contenant `id` et `volume` et un tarif fourni par une autre cellule.
+
+```ts
+const bilan = await session.run(
+  'duckdb',
+  'SELECT SUM(volume * prix) AS total FROM lignes JOIN tarifs USING (id)',
+  { tarifs: [{ id: '0007', prix: 3 }] },
+  false,
+  undefined,
+  { lignes: fichierChoisi },
+)
+```
+
+Le navigateur charge le moteur WebAssembly EH et son worker à la première requête DuckDB. Pour Parquet, `tools/assets.mjs` télécharge l’extension officielle à la construction si elle manque ou si son empreinte SHA-256 est incorrecte. Un écart après téléchargement fait échouer la construction. Lors d’une mise à jour, vérifier ensemble le paquet npm, la version du moteur (1.5.4), la variante `wasm_eh` et l’empreinte de l’extension. Le [chargement des extensions DuckDB-Wasm](https://duckdb.org/docs/stable/clients/wasm/extensions) utilise ici le dépôt local de l’application avec vérification de signature.
+
+Le moteur reçoit des noms de fichiers virtuels. Avant le SQL de la cellule, Trame désactive les accès externes, limite les chemins autorisés aux fichiers liés et verrouille la configuration. Chaque calcul utilise un seul fil d’exécution, sans débordement sur disque, avec `memory_limit` réglé à 192 MB. Cette limite du moteur ne borne pas la mémoire totale de l’onglet. Réduire les colonnes, filtrer ou agréger avant de renvoyer le résultat JSON.
 
 ## Appeler une fonction Python depuis TypeScript ou JavaScript
 
@@ -74,7 +93,7 @@ Les entrées déclarées restent disponibles pendant la cellule. À la fin du ca
 - JavaScript et TypeScript conservent leurs variables globales. Utiliser `var` ou une affectation pour une cellule réexécutable. Redéclarer un `let` ou un `const` global provoque une erreur. Donner aux entrées des noms distincts de ces variables.
 - SQLite crée une table temporaire par entrée compatible. Une table permanente portant le même nom reste accessible via `main`. Réserver les noms des entrées aux tables temporaires du moteur. Pour conserver des données, utiliser par exemple `CREATE TABLE archive AS SELECT * FROM ventes`. Terminer chaque transaction explicite par `COMMIT` ou `ROLLBACK` dans la même cellule.
 
-Une erreur d’exécution ou un dépassement du délai détruit le worker du langage concerné. Relancer les cellules qui ont créé son état. Le premier appel en mode isolé et `session.dispose()` effacent tous les workers interactifs.
+Une erreur d’exécution ou un dépassement du délai détruit le worker du langage concerné. Relancer les cellules qui ont créé son état. Le premier appel en mode isolé et `session.dispose()` effacent tous les workers interactifs. DuckDB fait exception. Chaque requête crée une base neuve et laisse intacts les autres moteurs interactifs.
 
 ## Comportement des langages
 
@@ -82,6 +101,7 @@ Une erreur d’exécution ou un dépassement du délai détruit le worker du lan
 |---|---|---|
 | Python | Pyodide exécute la cellule avec chaque entrée comme variable. La dernière expression donne le résultat. Les affichages standard et les avertissements sont réunis dans `stdout`. | Bibliothèque standard fournie par Pyodide, sans téléchargement automatique. Renvoyer des valeurs sérialisables en JSON. Convertir les dates, ensembles ou objets personnalisés au besoin. |
 | SQL | SQLite fonctionne en mémoire via sql.js. Chaque liste d’objets devient une table. La dernière instruction qui produit des colonnes fournit un tableau d’objets, éventuellement vide. | Les autres entrées sont ignorées. Les colonnes manquantes donnent `NULL`, les booléens 0 ou 1 et les objets imbriqués du texte JSON. Une liste sans colonnes reçoit la colonne technique `_empty`. Employer des alias distincts avec `AS`. |
+| SQL avec DuckDB | Les listes d’objets passent par Arrow. Chaque fichier Parquet lié fournit une vue SQL. Les résultats reviennent par lots convertis en JSON. | Par table JSON, 512 colonnes et 500 000 valeurs au maximum. Les colonnes de types mixtes deviennent du texte. Les grands entiers des résultats qui dépassent la précision entière de JavaScript sont transmis en texte. |
 | JavaScript | QuickJS exécute un script synchrone. Les entrées deviennent des variables globales. La valeur de fin du script est renvoyée et `console.log` écrit dans `stdout`. | Aucun DOM, réseau, module npm ou accès aux API Node.js. Éviter les promesses. `undefined` en fin de script donne `null`. |
 | TypeScript | Le compilateur TypeScript retire les types avant exécution dans le même environnement QuickJS. | Les erreurs de syntaxe sont signalées. Aucune vérification statique des types. Pas d’import ni d’export de modules. |
 
@@ -96,4 +116,4 @@ Conserver les identifiants longs ou comportant des zéros initiaux sous forme de
 
 ## Tests
 
-Depuis la racine, `npx --no-install vitest run libs/kernels` teste les quatre langages avec les trois moteurs WebAssembly locaux. Les tests couvrent les variables persistantes, les entrées successives, la restauration des noms masqués et les tables temporaires. Ils simulent séparément le cycle de vie des workers, le changement de mode, l’arrêt et le dépassement du délai. Pour vérifier le chargement des fichiers dans le navigateur, lancer l’exemple avec chaque langage, surveiller les requêtes locales dans l’onglet Réseau puis interrompre une cellule longue.
+Depuis la racine, lancer `npm run assets` puis `npx --no-install vitest run libs/kernels`. Les tests couvrent les quatre moteurs WebAssembly, les variables persistantes, la restauration des noms masqués, les tables temporaires et une jointure Parquet avec Arrow. Ils simulent séparément le cycle de vie des workers, le changement de mode, l’arrêt et le dépassement du délai. Pour vérifier le chargement des fichiers dans le navigateur, lancer l’exemple avec chaque langage, surveiller les requêtes locales dans l’onglet Réseau puis interrompre une cellule longue.

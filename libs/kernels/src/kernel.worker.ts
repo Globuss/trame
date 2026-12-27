@@ -7,6 +7,10 @@ let js: import('quickjs-emscripten-core').QuickJSContext | undefined
 async function execute(request: KernelRequest): Promise<KernelResult> {
   const { language, source, inputs } = request
   switch (language) {
+    case 'duckdb': {
+      const { runDuckDB } = await import('./duckdb')
+      return runDuckDB(source, inputs, request.files)
+    }
     case 'python': {
       const { runPython, loadLocalPython } = await import('./python')
       if (request.interactive) py ??= await loadLocalPython()

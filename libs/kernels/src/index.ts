@@ -25,19 +25,23 @@ export class KernelSession {
     inputs: KernelInputs,
     interactive = false,
     bindings?: FunctionBinding[],
+    files?: Record<string, File>,
   ): Promise<KernelResult> {
     return new Promise((resolve, reject) => {
+      const analytical = language === 'duckdb'
+      if (analytical) interactive = false
       const request = {
         language,
         source,
         inputs,
         interactive,
+        files,
         bindings: bindings?.length ? groupBindings(bindings, inputs) : undefined,
       }
       validateRequest(request)
       if ((interactive || this.interactiveWorkers.size) && this.pending.size)
         throw new Error('Un calcul est déjà en cours.')
-      if (!interactive && this.interactiveWorkers.size) this.dispose()
+      if (!interactive && !analytical && this.interactiveWorkers.size) this.dispose()
       const worker =
         (interactive ? this.interactiveWorkers.get(language) : undefined) ??
         new Worker(new URL('./kernel.worker.ts', import.meta.url), { type: 'module' })

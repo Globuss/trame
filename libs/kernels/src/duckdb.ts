@@ -1,0 +1,222 @@
+import {
+  AsyncDuckDB,
+  DuckDBDataProtocol,
+  VoidLogger,
+  type AsyncDuckDBConnection,
+} from '@duckdb/duckdb-wasm'
+import {
+  Bool,
+  DataType,
+  Float64,
+  Int64,
+  Table,
+  Utf8,
+  makeBuilder,
+  tableToIPC,
+  type Vector,
+} from 'apache-arrow'
+import { MAX_RESULT, type KernelInputs, type KernelResult } from './protocol'
+
+const assets = '/kernels/duckdb'
+const resultLimit = 'Résultat DuckDB trop volumineux (2 Mio maximum). Utilisez LIMIT ou une agrégation.'
+const encoder = new TextEncoder()
+type Row = Record<string, unknown>
+
+function quote(name: string) {
+  if (!name || name.includes('\0')) throw new Error('Nom de table ou de colonne DuckDB invalide.')
+  return '"' + name.replaceAll('"', '""') + '"'
+}
+
+function literal(value: string) {
+  return "'" + value.replaceAll("'", "''") + "'"
+}
+
+// Arrow compile dynamiquement un prédicat lorsque nullValues est fourni.
+// Marquer les valeurs absentes dans le bitmap pour respecter la CSP sans unsafe-eval.
+function column<T extends DataType>(values: (T['TValue'] | null)[], type: T): Vector {
+  const builder = makeBuilder({ type })
+  for (const [i, value] of values.entries()) {
+    if (value === null) builder.setValid(i, false)
+    else builder.append(value)
+  }
+  return builder.finish().toVector()
+}
+
+function asVector(rows: Row[], key: string): Vector {
+  // La conversion en CSV ou la détection automatique de types transformerait "0001" en 1.
+  const values = rows.map((row) => (Object.hasOwn(row, key) ? (row[key] ?? null) : null))
+  const nonNull = values.filter((x) => x !== null)
+  if (nonNull.length && nonNull.every((x) => typeof x === 'number')) {
+    if (nonNull.some((x) => !Number.isFinite(x) || (Number.isInteger(x) && !Number.isSafeInteger(x)))) {
+      throw new Error('Nombre hors plage dans « ' + key + ' ». Fournissez les grands entiers en texte.')
+    }
+    const numbers = values as (number | null)[]
+    if (nonNull.every(Number.isInteger))
+      return column(
+        numbers.map((v) => (v === null ? null : BigInt(v))),
+        new Int64(),
+      )
+    return column(numbers, new Float64())
+  }
+  if (nonNull.length && nonNull.every((x) => typeof x === 'boolean'))
+    return column(values as (boolean | null)[], new Bool())
+  return column(
+    values.map((v) => (v === null || typeof v === 'string' ? v : JSON.stringify(v))),
+    new Utf8(),
+  )
+}
+
+async function insertRows(conn: AsyncDuckDBConnection, index: number, name: string, rows: Row[]) {
+  const keys = new Set<string>()
+  for (const row of rows) {
+    for (const key of Object.keys(row)) keys.add(key)
+    if (keys.size > 512 || keys.size * rows.length > 500_000)
+      throw new Error('Table JSON trop large pour DuckDB. Limitez-la à 512 colonnes et 500 000 valeurs.')
+  }
+  if (!rows.length) {
+    await conn.query('CREATE TABLE ' + quote(name) + ' ("_empty" VARCHAR)')
+    return
+  }
+  if (!keys.size) keys.add('_empty')
+  const columns = [...keys]
+  if (new Set(columns.map((key) => key.toLowerCase())).size !== columns.length)
+    throw new Error('Des noms de colonnes ne diffèrent que par la casse.')
+  // Ne jamais passer d’identifiant fourni par le carnet au générateur SQL de l’adaptateur Arrow.
+  const vectors = Object.fromEntries(columns.map((key, i) => ['c' + i, asVector(rows, key)]))
+  const table = '_trame_input_' + index
+  await conn.insertArrowFromIPCStream(tableToIPC(new Table(vectors), 'stream'), {
+    name: table,
+    create: true,
+  })
+  const fields = columns.map((key, i) => 'c' + i + ' AS ' + quote(key)).join(', ')
+  await conn.query('CREATE VIEW ' + quote(name) + ' AS SELECT ' + fields + ' FROM ' + table)
+}
+
+function decimal(raw: string, scale: number) {
+  const negative = raw.startsWith('-')
+  const digits = negative ? raw.slice(1) : raw
+  const padded = digits.padStart(scale + 1, '0')
+  const text = scale ? (negative ? '-' : '') + padded.slice(0, -scale) + '.' + padded.slice(-scale) : raw
+  const number = Number(text)
+  return (scale ? digits.length <= 15 : Number.isSafeInteger(number)) ? number : text
+}
+
+function jsonValue(value: unknown, type: DataType): unknown {
+  if (value == null) return null
+  if (DataType.isDecimal(type)) return decimal(String(value), type.scale)
+  if (DataType.isTime(type)) {
+    // Arrow encode le temps depuis minuit en secondes, millisecondes, µs ou ns.
+    const digits = type.unit * 3
+    const raw = String(value).padStart(digits + 1, '0')
+    const seconds = Number(raw.slice(0, raw.length - digits))
+    const clock = new Date(seconds * 1000).toISOString().slice(11, 19)
+    return digits ? clock + '.' + raw.slice(-digits) : clock
+  }
+  if (typeof value === 'bigint')
+    return Number.isSafeInteger(Number(value)) ? Number(value) : String(value)
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error('Valeur DuckDB non finie.')
+    if (DataType.isDate(type)) return new Date(value).toISOString().slice(0, 10)
+    if (DataType.isTimestamp(type)) return new Date(value).toISOString()
+    if (Number.isInteger(value) && !Number.isSafeInteger(value))
+      throw new Error('Nombre DuckDB hors plage. Utilisez CAST(... AS VARCHAR).')
+    return value
+  }
+  if (typeof value === 'string' && value.length > MAX_RESULT) throw new Error(resultLimit)
+  if (typeof value === 'string' || typeof value === 'boolean') return value
+  if (DataType.isList(type) || DataType.isFixedSizeList(type)) {
+    if ((value as Vector).length > MAX_RESULT / 2) throw new Error(resultLimit)
+    return Array.from(value as Vector, (item) => jsonValue(item, type.children[0].type))
+  }
+  if (DataType.isStruct(type))
+    return Object.fromEntries(
+      type.children.map((field) => [field.name, jsonValue((value as Row)[field.name], field.type)]),
+    )
+  if (value instanceof Uint8Array && value.length < MAX_RESULT / 2) return Array.from(value)
+  throw new Error('Type DuckDB non pris en charge. Utilisez CAST(... AS VARCHAR).')
+}
+
+async function query(conn: AsyncDuckDBConnection, source: string): Promise<KernelResult> {
+  const reader = await conn.send(source, true)
+  await reader.open()
+  const fields = reader.schema.fields
+  if (new Set(fields.map((f) => f.name)).size !== fields.length)
+    throw new Error('Plusieurs colonnes portent le même nom. Utilisez AS pour les distinguer.')
+  const value: Row[] = []
+  let size = 2
+  for await (const batch of reader) {
+    const vectors = fields.map((_, i) => batch.getChildAt(i)!)
+    for (let row = 0; row < batch.numRows; row++) {
+      const record = Object.fromEntries(
+        fields.map((f, i) => [f.name, jsonValue(vectors[i].get(row), f.type)]),
+      )
+      size += encoder.encode(JSON.stringify(record)).length + (value.length ? 1 : 0)
+      if (size > MAX_RESULT) throw new Error(resultLimit)
+      value.push(record)
+    }
+  }
+  return { value, stdout: '' }
+}
+
+async function configure(db: AsyncDuckDB, conn: AsyncDuckDBConnection, files: Record<string, File>) {
+  await conn.query(`
+    SET threads = 1;
+    SET memory_limit = '192MB';
+    SET max_temp_directory_size = '0B';
+    SET autoinstall_known_extensions = false;
+    SET autoload_known_extensions = false;
+    SET allow_community_extensions = false;
+  `)
+  const paths: string[] = []
+  const entries = Object.entries(files)
+  if (entries.length) {
+    const repository = new URL(assets, self.location.origin).href
+    await conn.query('SET custom_extension_repository = ' + literal(repository) + '; LOAD parquet')
+    for (const [, file] of entries) {
+      // Un nom virtuel propre au worker. Le nom d’origine ne figure jamais dans une requête.
+      const path = '_trame_file_' + paths.length + '.parquet'
+      await db.registerFileHandle(path, file, DuckDBDataProtocol.BROWSER_FILEREADER, true)
+      paths.push(path)
+    }
+    await conn.query('SET allowed_paths = [' + paths.map(literal).join(',') + ']')
+  }
+  await conn.query('SET enable_external_access = false; SET lock_configuration = true')
+  for (const [i, [name]] of entries.entries()) {
+    await conn.query(
+      'CREATE VIEW ' + quote(name) + ' AS SELECT * FROM read_parquet(' + literal(paths[i]) + ')',
+    )
+  }
+}
+
+/** Une instance en mémoire et son worker sont détruits à la fin de chaque cellule. */
+export async function runDuckDB(
+  source: string,
+  inputs: KernelInputs,
+  files: Record<string, File> = {},
+): Promise<KernelResult> {
+  const worker = new Worker(assets + '/duckdb-browser-eh.worker.js')
+  const db = new AsyncDuckDB(new VoidLogger(), worker)
+  try {
+    await db.instantiate(assets + '/duckdb-eh.wasm')
+    await db.open({
+      maximumThreads: 1,
+      allowUnsignedExtensions: false,
+      opfs: { fileHandling: 'manual' },
+      query: { castBigIntToDouble: false, castDecimalToDouble: false },
+    })
+    const conn = await db.connect()
+    try {
+      await configure(db, conn, files)
+      let index = 0
+      for (const [name, rows] of Object.entries(inputs)) {
+        if (Array.isArray(rows) && rows.every((r) => r && typeof r === 'object' && !Array.isArray(r)))
+          await insertRows(conn, index++, name, rows)
+      }
+      return await query(conn, source)
+    } finally {
+      await conn.close()
+    }
+  } finally {
+    await db.terminate()
+  }
+}

@@ -1,4 +1,4 @@
-export type KernelLanguage = 'python' | 'sql' | 'javascript' | 'typescript'
+export type KernelLanguage = 'python' | 'sql' | 'javascript' | 'typescript' | 'duckdb'
 export type KernelInputs = Record<string, unknown>
 export interface FunctionDescriptor {
   name: string
@@ -27,6 +27,7 @@ export interface KernelRequest {
   source: string
   inputs: KernelInputs
   bindings?: FunctionGroup[]
+  files?: Record<string, File>
 }
 
 export type KernelResponse = { result: KernelResult } | { error: string }
@@ -83,7 +84,14 @@ export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs)
   return [...sources.values()]
 }
 
-export function validateRequest({ source, inputs, bindings, language }: KernelRequest): void {
+export function validateRequest({ source, inputs, bindings, language, files }: KernelRequest): void {
+  if (files) {
+    if (language !== 'duckdb') throw new Error('Les fichiers Parquet nécessitent DuckDB.')
+    for (const [name, file] of Object.entries(files)) {
+      if (!/^[a-z][a-z0-9_]{0,63}$/.test(name) || Object.hasOwn(inputs, name) || !(file instanceof File))
+        throw new Error('Source Parquet invalide ou en double.')
+    }
+  }
   checkSize(source, 2 * MiB, 'Code trop long (2 Mio maximum).')
   if (bindings?.length) {
     if (language !== 'javascript' && language !== 'typescript')
