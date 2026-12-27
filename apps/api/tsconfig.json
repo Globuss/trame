@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "experimentalDecorators": true,
+    "types": ["node"],
+    "rootDir": "./src",
+    "outDir": "../../dist/apps/api"
+  },
+  "include": ["src/**/*.ts"]
+}

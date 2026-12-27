@@ -1,0 +1,18 @@
+{
+  "name": "api",
+  "sourceRoot": "apps/api/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "command": "tsc -p apps/api/tsconfig.json",
+      "outputs": ["{workspaceRoot}/dist/apps/api"]
+    },
+    "serve": {
+      "command": "tsx --tsconfig apps/api/tsconfig.json watch apps/api/src/main.ts",
+      "continuous": true
+    },
+    "test": {
+      "command": "tsx --tsconfig apps/api/tsconfig.json --test apps/api/test/*.test.ts"
+    }
+  }
+}
