@@ -1,0 +1,372 @@
+import { CompletionContext, insertCompletionText } from '@codemirror/autocomplete'
+import { sql, SQLite } from '@codemirror/lang-sql'
+import { javascript } from '@codemirror/lang-javascript'
+import { EditorState, type TransactionSpec } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
+import { describe, expect, it, vi } from 'vitest'
+import type { Cell, CellType, Notebook } from '@trame/domain'
+import { editorCompletions } from '../features/Editor'
+import { detectContent, matchingCommands, referenceCandidates, sqlIdentifier } from './detection'
+import type { Output } from './session'
+
+describe('Reconnaître le contenu d’une nouvelle note', () => {
+  it.each([
+    ['SELECT mois, ca FROM ventes', 'sql'],
+    ['-- synthèse\nwith total as (select 42) select * from total', 'sql'],
+    ['def total(lignes):\n    return len(lignes)', 'python'],
+    ['from math import sqrt', 'python'],
+    ['[ligne for ligne in ventes]', 'python'],
+    ['total = sum(ventes)', 'python'],
+    ['a = 42\nprint(a)', 'python'],
+    ['print("test")', 'python'],
+    ['const prix: number = 5', 'typescript'],
+    ['interface Vente { mois: string }', 'typescript'],
+    ['function total(val: number) { return val }', 'typescript'],
+  ])('propose le langage du texte « %s » en préservant la source', (source, language) => {
+    expect(detectContent(source)).toEqual({ kind: 'code', languages: [language], source })
+  })
+
+  it.each(['console.log(42)', 'const prix = 5', 'ventes.map(v => v.ca)', '// exemple\nconst x = 1'])(
+    'laisse le choix entre JS et TS pour %s',
+    (source) => {
+      expect(detectContent(source)).toEqual({
+        kind: 'code',
+        languages: ['javascript', 'typescript'],
+        source,
+      })
+    },
+  )
+
+  it('respecte le langage indiqué dans un bloc Markdown isolé et conserve son indentation', () => {
+    expect(detectContent('```py\r\nif ok:\r\n  print(42)\r\n```')).toEqual({
+      kind: 'code',
+      languages: ['python'],
+      source: 'if ok:\r\n  print(42)',
+    })
+  })
+
+  it.each(['mois\tca\nmai\t20', 'produit;prix\r\n"café;sucre";2,50', 'nom,qté\nA,2\nB,4'])(
+    'reconnaît le collage tabulaire %# en conservant la ponctuation',
+    (source) => {
+      expect(detectContent(source)).toEqual({ kind: 'table', source })
+    },
+  )
+
+  it.each([
+    '',
+    'Quelques idées',
+    '# Ventes\nÉvolution du mois',
+    '/sql',
+    'a;b\n1',
+    'Note\n```js\n42\n```',
+  ])('ne propose rien pour un texte ordinaire ou incomplet, cas %#', (source) => {
+    expect(detectContent(source)).toBeNull()
+  })
+})
+
+function fixture(type: CellType, source: string) {
+  const cell: Cell = { id: 'editor', type, source, name: 'total', dependsOn: [] }
+  const doc: Notebook = {
+    schemaVersion: 1,
+    title: 'Ventes',
+    updatedAt: '2026-03-01T12:00:00Z',
+    id: 'carnet',
+    cells: [
+      cell,
+      { id: 'prices', name: 'ventes', type: 'data', source: '', dependsOn: [] },
+      { id: 'vat', name: 'taux', type: 'parameter', source: '0.2', dependsOn: [] },
+      { id: 'notes', name: 'notes', type: 'markdown', source: '', dependsOn: [] },
+      { id: 'summary', name: 'rapport', type: 'python', source: '', dependsOn: ['editor'] },
+      { id: 'report', name: 'courbe', type: 'chart', source: '', dependsOn: ['summary'] },
+    ],
+  }
+  const props = {
+    cell,
+    doc,
+    outputs: {} as Record<string, Output>,
+    autoDetect: true,
+    onChange: vi.fn(),
+    onRun: vi.fn(),
+    onNext: vi.fn(),
+    onConvert: vi.fn(),
+    onCommand: vi.fn(),
+    onReference: vi.fn(),
+  }
+  return props
+}
+
+// CodeMirror calcule les complétions sur un état texte, sans rendu ni exécution.
+async function complete(
+  type: CellType,
+  source: string,
+  cursor = source.length,
+  arrange?: (props: ReturnType<typeof fixture>) => void,
+) {
+  const props = fixture(type, source)
+  arrange?.(props)
+  const extensions =
+    type === 'sql'
+      ? [sql({ dialect: SQLite })]
+      : ['javascript', 'typescript'].includes(type)
+        ? [javascript({ typescript: type === 'typescript' })]
+        : []
+  let state = EditorState.create({ doc: source, selection: { anchor: cursor }, extensions })
+  const ctx = new CompletionContext(state, cursor, false)
+  const results = await Promise.all(editorCompletions(() => props).map((query) => query(ctx)))
+  const options = results.flatMap((result) => result?.options ?? [])
+  const labels = options.map((option) => option.label)
+  const choose = (label: string, detail?: string) => {
+    const option = options.find((item) => item.label === label && (!detail || item.detail === detail))
+    const result = option && results.find((item) => item?.options.includes(option))
+    if (!result || !option || !option.apply) throw new Error('Choix absent')
+    const view = {
+      state,
+      dispatch(spec: TransactionSpec) {
+        state = state.update(spec).state
+      },
+    }
+    if (typeof option.apply === 'string') {
+      view.dispatch(insertCompletionText(state, option.apply, result.from, result.to ?? cursor))
+    } else option.apply(view as EditorView, option, result.from, result.to ?? cursor)
+    return state.doc.toString()
+  }
+  return { ...props, labels, options, choose, cursor: () => state.selection.main.head }
+}
+
+describe('Choisir une commande dans l’éditeur', () => {
+  it('affiche la palette dans une cellule de code vide et attend une validation', async () => {
+    const editor = await complete('python', '/')
+    expect(editor.labels).toEqual([
+      '/sql',
+      '/python',
+      '/js',
+      '/ts',
+      '/chart',
+      '/data',
+      '/param',
+      '/md',
+      '/ai',
+      '/import',
+    ])
+    expect(editor.onConvert).not.toHaveBeenCalled()
+    expect(editor.onCommand).not.toHaveBeenCalled()
+    editor.choose('/sql')
+    expect(editor.onConvert).toHaveBeenCalledWith('sql', '')
+    expect(editor.onRun).not.toHaveBeenCalled()
+  })
+
+  it('conserve le texte de la note et ne détourne pas les divisions', async () => {
+    const editor = await complete('markdown', '/pyprint(42)', 3)
+    editor.choose('/python')
+    expect(editor.onConvert).toHaveBeenCalledWith('python', 'print(42)')
+    expect(matchingCommands('4/', 'python', false)).toEqual([])
+    expect(matchingCommands('/sql', 'python', true)).toEqual([])
+  })
+
+  it.each([
+    ['/ai', 'ai'],
+    ['/import', 'upload'],
+  ])('retire %s avant d’ouvrir son panneau', async (label, action) => {
+    const editor = await complete('markdown', label)
+    expect(editor.choose(label)).toBe('')
+    expect(editor.onCommand).toHaveBeenCalledWith(action)
+    expect(editor.onRun).not.toHaveBeenCalled()
+  })
+
+  it('suggère aussi les mots-clés du langage en dehors de la palette', async () => {
+    expect((await complete('sql', 'SEL')).labels).toContain('SELECT')
+    expect((await complete('python', 'pri')).labels).toContain('print')
+    expect((await complete('typescript', 'int')).labels).toContain('interface')
+    expect((await complete('javascript', 'ventes.ma')).labels).toContain('map')
+    expect((await complete('typescript', 'console.lo')).labels).toContain('log')
+    expect((await complete('python', 'ventes.ap')).labels).toContain('append')
+  })
+})
+
+describe('Référencer un résultat du carnet', () => {
+  it('exclut la cellule elle-même, les notes et les dépendants transitifs', () => {
+    const { doc, cell } = fixture('javascript', '@')
+    expect(referenceCandidates(doc, cell).map((item) => item.name)).toEqual(['ventes', 'taux'])
+    expect(referenceCandidates(doc, doc.cells[1])).toEqual([])
+  })
+
+  it('insère une citation dynamique sans ajouter de dépendance à une note', async () => {
+    const editor = await complete('markdown', 'Mes ventes @ve')
+    expect(editor.choose('@ventes')).toBe('Mes ventes {{ventes}}')
+    expect(editor.onReference).not.toHaveBeenCalled()
+    expect((await complete('markdown', 'mail@ve')).labels).toEqual([])
+  })
+
+  it('relie le code à la cellule sélectionnée par son identifiant et conserve le texte après le curseur', async () => {
+    const editor = await complete('python', 'len(@ve)', 7)
+    expect(editor.labels).toEqual(['@ventes'])
+    expect(editor.onReference).not.toHaveBeenCalled()
+    expect(editor.choose('@ventes')).toBe('len(ventes)')
+    expect(editor.onReference).toHaveBeenCalledWith('prices')
+    expect(editor.onRun).not.toHaveBeenCalled()
+  })
+
+  it('lit la valeur d’un paramètre en SQL', async () => {
+    const editor = await complete('sql', 'SELECT 42 * @ta')
+    expect(editor.choose('@taux')).toBe('SELECT 42 * (SELECT value FROM taux)')
+    expect(editor.onReference).toHaveBeenCalledWith('vat')
+  })
+})
+
+function pythonResult({ doc, outputs }: ReturnType<typeof fixture>) {
+  doc.cells.push({ id: 'tax', name: 'tarifs', type: 'python', source: '', dependsOn: [] })
+  outputs.tax = {
+    value: 42,
+    stdout: '',
+    ms: 1,
+    revision: 3,
+    functions: [
+      { name: 'calculTTC', signature: 'calculTTC(prix: int) -> float', documentation: 'Prix TTC.' },
+    ],
+  }
+}
+
+describe('Appeler une fonction Python depuis une autre cellule', () => {
+  it.each(['typescript', 'javascript'] as const)(
+    'propose la documentation et insère un appel depuis %s',
+    async (type) => {
+      const prefix = 'const prix = '
+      const editor = await complete(type, prefix + '@calc', undefined, pythonResult)
+      const fn = editor.options.find((option) => option.label === '@calculTTC')
+      expect(fn?.detail).toBe('Python · tarifs · v3')
+      expect(fn?.info).toContain('calculTTC(prix: int) -> float')
+      expect(fn?.info).toContain('Prix TTC.')
+      expect(editor.onReference).not.toHaveBeenCalled()
+      expect(editor.choose('@calculTTC')).toBe(prefix + 'calculTTC()')
+      expect(editor.cursor()).toBe((prefix + 'calculTTC(').length)
+      expect(editor.onReference).toHaveBeenCalledWith('tax', 'calculTTC', 'calculTTC')
+      expect(editor.onRun).not.toHaveBeenCalled()
+    },
+  )
+
+  it('propose également un préfixe sans @ et préserve les arguments existants', async () => {
+    const editor = await complete('typescript', 'cal(19)', 3, pythonResult)
+    expect(editor.choose('calculTTC')).toBe('calculTTC(19)')
+    expect(editor.cursor()).toBe('calculTTC('.length)
+  })
+
+  it('conserve la valeur scalaire quand aucune fonction de la cellule n’est liée', async () => {
+    const editor = await complete('javascript', '@tar', undefined, pythonResult)
+    expect(editor.choose('@tarifs')).toBe('tarifs')
+    expect(editor.onReference).toHaveBeenCalledWith('tax')
+  })
+
+  it('évite les noms occupés par les entrées JSON et les fonctions déjà liées', async () => {
+    const editor = await complete('javascript', '@ven', undefined, (props) => {
+      pythonResult(props)
+      props.outputs.tax.functions![0].name = 'ventes'
+      props.cell.dependsOn = ['prices', 'other']
+      props.doc.cells.push({ id: 'other', type: 'python', name: 'autre', source: '', dependsOn: [] })
+      props.cell.bindings = [{ cellId: 'other', name: 'vente', alias: 'tarifs_ventes' }]
+    })
+    expect(editor.choose('@ventes', 'Python · tarifs · v3')).toBe('tarifs_ventes_2()')
+    expect(editor.onReference).toHaveBeenCalledWith('tax', 'ventes', 'tarifs_ventes_2')
+  })
+
+  it('reprend un alias existant et masque la variable JSON de la cellule liée par fonction', async () => {
+    const editor = await complete('typescript', '@', undefined, (props) => {
+      pythonResult(props)
+      props.cell.dependsOn = ['tax']
+      props.cell.bindings = [{ cellId: 'tax', name: 'calculTTC', alias: 'calcul_client' }]
+    })
+    expect(editor.labels).not.toContain('@tarifs')
+    expect(editor.choose('@calculTTC')).toBe('calcul_client()')
+    expect(editor.onReference).toHaveBeenCalledWith('tax', 'calculTTC', 'calcul_client')
+  })
+
+  it('ignore les résultats périmés, en erreur, en aval et les appels dans une chaîne', async () => {
+    for (const patch of [{ stale: true }, { error: 'Erreur' }]) {
+      const editor = await complete('javascript', '@cal', undefined, (props) => {
+        pythonResult(props)
+        props.outputs.summary = props.outputs.tax
+        props.outputs.tax = { ...props.outputs.tax, ...patch }
+      })
+      expect(editor.labels).not.toContain('@calculTTC')
+    }
+    for (const type of ['sql', 'python', 'markdown'] as const) {
+      expect((await complete(type, '@cal', undefined, pythonResult)).labels).not.toContain('@calculTTC')
+    }
+    for (const source of ['objet.cal', '"cal', '// cal']) {
+      expect((await complete('javascript', source, undefined, pythonResult)).labels).not.toContain(
+        'calculTTC',
+      )
+    }
+  })
+})
+
+function linkedTable({ cell, outputs }: ReturnType<typeof fixture>) {
+  cell.dependsOn = ['prices']
+  outputs.prices = {
+    value: [
+      { id: 1, 'Prix TTC': 42, 'un "titre"': 1 },
+      { id: 2, quantité: 4, order: 1 },
+    ],
+    stdout: '',
+    ms: 0,
+  }
+}
+
+describe('Écrire une requête sur les tableaux du carnet', () => {
+  it.each(['SELECT * FROM ve', 'SELECT * FROM @ve', 'SELECT * FROM factures JOIN ve'])(
+    'propose une table non liée et la relie lors du choix dans %s',
+    async (source) => {
+      const editor = await complete('sql', source)
+      const label = source.includes('@') ? '@ventes' : 'ventes'
+      expect(editor.choose(label)).toBe(source.replace(/@?ve$/, 'ventes'))
+      expect(editor.onReference).toHaveBeenCalledWith('prices')
+    },
+  )
+
+  it('protège les identifiants réservés et les guillemets SQL', async () => {
+    expect(sqlIdentifier('prix')).toBe('prix')
+    expect(sqlIdentifier('ORDER')).toBe('"ORDER"')
+    expect(sqlIdentifier('un "titre"')).toBe('"un ""titre"""')
+    const editor = await complete('sql', 'SELECT * FROM @or', undefined, ({ doc }) => {
+      doc.cells[1].name = 'order'
+    })
+    expect(editor.choose('@order')).toBe('SELECT * FROM "order"')
+  })
+
+  it('suggère les colonnes de toutes les lignes liées et gère un guillemet déjà ouvert', async () => {
+    const editor = await complete('sql', 'SELECT ', undefined, linkedTable)
+    expect(editor.labels).toEqual(expect.arrayContaining(['Prix TTC', 'quantité', 'order']))
+    expect(editor.choose('Prix TTC')).toBe('SELECT "Prix TTC"')
+    const quoted = await complete('sql', 'SELECT "un " FROM ventes', 'SELECT "un '.length, linkedTable)
+    expect(quoted.choose('un "titre"')).toBe('SELECT "un ""titre""" FROM ventes')
+  })
+
+  it('qualifie les colonnes communes et respecte les alias de table', async () => {
+    const join = (props: ReturnType<typeof fixture>) => {
+      linkedTable(props)
+      props.cell.dependsOn.push('clients')
+      props.doc.cells.push({ id: 'clients', name: 'clients', type: 'data', source: '', dependsOn: [] })
+      props.outputs.clients = { value: [{ id: 7, prenom: 'Ana' }], stdout: '', ms: 0 }
+    }
+    const sql = ' FROM ventes AS v JOIN clients c'
+    const editor = await complete('sql', 'SELECT i' + sql, 'SELECT i'.length, join)
+    expect(editor.choose('id', 'Colonne · ventes')).toBe('SELECT v.id' + sql)
+    const qualified = await complete('sql', 'SELECT c.' + sql, 'SELECT c.'.length, join)
+    expect(qualified.labels).not.toContain('Prix TTC')
+    expect(qualified.choose('prenom')).toBe('SELECT c.prenom' + sql)
+  })
+
+  it('ne propose pas de colonnes périmées, en erreur, non tabulaires ou non liées', async () => {
+    for (const patch of [{ stale: true }, { error: 'Erreur' }, { value: [1, 2] }]) {
+      const editor = await complete('sql', 'SELECT pr', undefined, (props) => {
+        linkedTable(props)
+        props.outputs.prices = { ...props.outputs.prices, ...patch }
+      })
+      expect(editor.labels).not.toContain('Prix TTC')
+    }
+    const unlinked = await complete('sql', 'SELECT pr', undefined, (props) => {
+      linkedTable(props)
+      props.cell.dependsOn = []
+    })
+    expect(unlinked.labels).not.toContain('Prix TTC')
+  })
+})
