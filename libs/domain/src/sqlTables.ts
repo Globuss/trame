@@ -1,6 +1,7 @@
 /** Positions UTF-16 dans le SQL d'origine, hors alias. Zéro signale une version
  * incomplète, invalide ou hors limite. L'exécution doit alors être refusée. */
 export type SqlTable = { name: string; revision?: number; from: number; to: number }
+export type SqlMutation = { operation: 'UPDATE' | 'INSERT' | 'DELETE'; name: string }
 
 type Token = { text: string; from: number; to: number }
 
@@ -36,16 +37,21 @@ function lexer(source: string) {
   }
 }
 
-function reference(table: Token, next: ReturnType<typeof lexer>): SqlTable | undefined {
+function reference(
+  table: Token,
+  next: ReturnType<typeof lexer>,
+  mode: 'read' | 'write' = 'read',
+): SqlTable | undefined {
   const { text, from, to } = table
   const quoted = /^(".*"|`.*`|\[.*\])$/.test(text)
   const name = quoted ? text.slice(1, -1) : text
   if (!/^[a-z][a-z0-9_]{0,63}$/.test(name)) return
   const after = next(to)
-  if (after.text === '.' || after.text === '(') return // schéma ou fonction de table
+  // En écriture, la parenthèse peut ouvrir la liste de colonnes d'un INSERT.
+  if (after.text === '.' || (mode === 'read' && after.text === '(')) return
   let version: Token
   let digits: string
-  if (after.from === to && after.text.startsWith('@')) {
+  if ((after.from === to || mode === 'write') && after.text.startsWith('@')) {
     version = after
     digits = /^@v(\d+)$/.exec(after.text)?.[1] ?? ''
   } else {
@@ -64,6 +70,54 @@ function reference(table: Token, next: ReturnType<typeof lexer>): SqlTable | und
     n > 0 &&
     !/^[-+./*%|&^!?=<>:~@]/.test(next(version.to).text)
   return { name, from, to: version.to, revision: valid ? n : 0 }
+}
+
+function mutationHead(next: ReturnType<typeof lexer>) {
+  let first = next(0)
+  while (first.text === ';') first = next(first.to)
+  const operation = first.text.toUpperCase()
+  if (operation !== 'UPDATE' && operation !== 'INSERT' && operation !== 'DELETE') return
+
+  let target = next(first.to)
+  // INSERT OR REPLACE, UPDATE OR IGNORE, etc.
+  if (operation !== 'DELETE' && target.text === 'or') target = next(next(target.to).to)
+  if (operation !== 'UPDATE') {
+    if (target.text !== (operation === 'INSERT' ? 'into' : 'from')) return
+    target = next(target.to)
+  }
+  const table = reference(target, next, 'write')
+  if (table) return { operation, table } as const
+}
+
+/** Cible et positions pour le graphe et l'éditeur, même en cours de saisie.
+ * La lecture s'arrête après la référence à la table. */
+export function sqlMutationTarget(source: string): SqlTable | undefined {
+  return mutationHead(lexer(source))?.table
+}
+
+/** Une écriture directe sur une table du carnet produit une seule version.
+ * Les scripts commençant par CREATE, BEGIN ou WITH restent gérés par le moteur. */
+export function sqlMutation(source: string): SqlMutation | undefined {
+  const next = lexer(source)
+  const head = mutationHead(next)
+  if (!head) return
+  const { operation, table } = head
+  if (table.revision !== undefined) {
+    throw new Error(
+      `Les versions historiques sont en lecture seule. Modifiez la table « ${table.name} » sans préciser de version.`,
+    )
+  }
+
+  let terminated = false
+  for (let t = next(table.to); t.from < source.length; t = next(t.to)) {
+    if (t.text === ';') terminated = true
+    else if (terminated) {
+      throw new Error(
+        'Pour créer une version de la table, placez chaque instruction SQL dans une cellule distincte.',
+      )
+    }
+  }
+  return { operation, name: table.name }
 }
 
 const clauseEnd =

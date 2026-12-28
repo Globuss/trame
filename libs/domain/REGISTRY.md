@@ -6,6 +6,12 @@ Chaque instance de `RevisionRegistry` suit les calculs réussis d’un carnet. E
 - `history(cellId)` présente les révisions d’une cellule de la plus récente à la plus ancienne. `history()` inclut toutes les cellules du registre, y compris les cellules supprimées. `latest` et `get` sélectionnent la dernière exécution et un numéro précis. `at` sélectionne la date la plus récente antérieure ou égale à l’instant ISO demandé. En cas d’égalité, la dernière exécution l’emporte.
 - Une révision absente renvoie `undefined`. Si sa fiche existe encore, vérifier `available` avant d’utiliser `value`. Une valeur `null`, `false` ou `0` peut être disponible. Le registre ne substitue jamais une ancienne valeur à une révision indisponible.
 
+## Écritures SQL
+
+`recordMutation` vérifie la version courante de la table et prépare deux révisions avant de publier l’une ou l’autre. La cible reçoit le tableau complet, la cellule SQL reçoit un reçu léger. Elles partagent la date, les entrées et le champ `mutation` qui relie l’opération, la version précédente, la nouvelle version, la cellule d’écriture et son numéro de révision. `rows` indique le nombre total de lignes après écriture. Si la dernière ligne est supprimée, `emptySchema` conserve les noms et types de colonnes pour DuckDB.
+
+La première référence à la cible dans les entrées désigne sa version courante avant écriture. Une même table peut aussi fournir une version historique en lecture. Un conflit de révision ou un dépassement du budget pour les deux publications annule l’opération. Les anciennes versions suivent les règles d’éviction habituelles.
+
 ## Limites par registre
 
 Les résultats sont conservés sous forme de JSON UTF-8. Le constructeur accepte un plafond en octets, fixé à 16 Mio par défaut. Un résultat trop grand pour ce plafond garde uniquement sa fiche (`reason: "oversized"`). Sinon, les valeurs les plus anciennes du carnet sont retirées en premier pour libérer la place nécessaire (`reason: "evicted"`). Les consultations ne modifient pas cet ordre.

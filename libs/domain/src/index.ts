@@ -12,6 +12,12 @@ export {
   serializeNotebook,
   serializeTemplate,
 } from './document'
-export { RevisionRegistry, type Revision, type RevisionInput, type RevisionFunction } from './registry'
-export { sqlTables, type SqlTable } from './sqlTables'
+export {
+  RevisionRegistry,
+  writableTable,
+  type Revision,
+  type RevisionInput,
+  type RevisionFunction,
+} from './registry'
+export { sqlMutation, sqlMutationTarget, sqlTables, type SqlMutation, type SqlTable } from './sqlTables'
 export type { RevisionCall } from './calls'

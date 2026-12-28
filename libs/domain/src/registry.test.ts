@@ -213,6 +213,143 @@ describe('Respecter le budget commun des sorties', () => {
   })
 })
 
+describe('Publier une opération SQL et sa version de table', () => {
+  const writer: Cell = {
+    id: 'm',
+    name: 'correction',
+    type: 'sql',
+    engine: 'duckdb',
+    source: 'UPDATE ventes SET prix = 10 /* privé */',
+    dependsOn: [data.id, report.id],
+  }
+  const first = [{ cellId: data.id, revision: 1 }]
+
+  it('conserve les lectures historiques, la table précédente et le reçu du calcul au même instant', () => {
+    vi.useFakeTimers()
+    const registry = new RevisionRegistry()
+    const old = registry.record(data, output([{ prix: 7 }]), [])
+    registry.record(report, output(10), [])
+    for (let i = 0; i < 3; i++) registry.record(data, output([{ prix: 8 }]), [])
+    vi.advanceTimersByTime(10)
+    const inputs = [{ cellId: data.id, revision: 4 }, { cellId: report.id, revision: 1 }, ...first]
+    const runner = { id: 'analyse', version: 'a'.repeat(64) }
+    const rows = [{ prix: 10 }]
+    const change = registry.recordMutation(data, writer, output(rows), inputs, 'UPDATE', { runner })
+    rows[0].prix = 99
+    const expected = {
+      tableId: data.id,
+      tableName: data.name,
+      previousRevision: 4,
+      revision: 5,
+      rows: 1,
+      writerId: writer.id,
+      writerName: writer.name,
+      writerRevision: 1,
+      operation: 'UPDATE',
+    }
+    expect(change.target).toMatchObject({
+      cellId: data.id,
+      revision: 5,
+      value: [{ prix: 10 }],
+      tabular: true,
+      inputs,
+      runner,
+      mutation: expected,
+    })
+    expect(change.writer).toMatchObject({
+      cellId: writer.id,
+      revision: 1,
+      at: change.target.at,
+      inputs,
+      runner,
+      value: { table: data.name, operation: 'UPDATE', previousRevision: 4, revision: 5, rows: 1 },
+      summary: 'UPDATE sur ventes v5',
+      mutation: expected,
+    })
+    expect(change.writer.tabular).toBeUndefined()
+    expect(JSON.stringify(registry.history())).not.toMatch(/privé|SET prix/)
+    expect(registry.at(data.id, old.at)?.value).toEqual([{ prix: 8 }])
+    expect(registry.at(data.id, change.target.at)?.value).toEqual([{ prix: 10 }])
+    expect(registry.get(data.id, 4)?.value).toEqual([{ prix: 8 }])
+    const next = registry.recordMutation(
+      data,
+      writer,
+      output([]),
+      [{ cellId: data.id, revision: 5 }],
+      'DELETE',
+    )
+    expect(next.target).toMatchObject({ revision: 6, tabular: true, value: [] })
+    expect(next.writer.mutation).toMatchObject({ writerRevision: 2, rows: 0, operation: 'DELETE' })
+  })
+
+  it('refuse un conflit, une cible liée ou un résultat invalide sans toucher au registre', () => {
+    const registry = new RevisionRegistry()
+    registry.record(data, output([{ prix: 7 }]), [])
+    const write = (value: unknown, inputs = first, target = data) =>
+      registry.recordMutation(target, writer, output(value), inputs, 'UPDATE')
+    expect(() => write([], [])).toThrow(/version/)
+    expect(() => write([], [{ cellId: data.id, revision: 2 }])).toThrow(/version/)
+    expect(() => write([], first, { ...data, delimited: 'csv' })).toThrow(/fichier/)
+    expect(() => write([], first, { ...data, type: 'parameter' })).toThrow(/table/)
+    expect(() =>
+      registry.recordMutation(data, { ...writer, dependsOn: [] }, output([]), first, 'DELETE'),
+    ).toThrow(/entrées/)
+    expect(() => write([], first, writer)).toThrow(/distincte/)
+    for (const bad of [null, [0], [null], [[]], [{ prix: Infinity }]]) expect(() => write(bad)).toThrow()
+    expect(registry.history()).toHaveLength(1)
+    write([{ prix: 9 }])
+    expect(() => write([])).toThrow(/version/)
+    expect(registry.latest(data.id)).toMatchObject({ revision: 2, value: [{ prix: 9 }] })
+    expect(registry.latest(writer.id)?.revision).toBe(1)
+  })
+
+  it('conserve uniquement les noms et types des colonnes de la table devenue vide', () => {
+    const registry = new RevisionRegistry()
+    registry.record(data, output([{ prix: 7 }]), [])
+    const emptySchema = [{ name: 'prix', type: 'BIGINT' as const, value: 'privé' }]
+    const empty = registry.recordMutation(data, writer, { ...output([]), emptySchema }, first, 'DELETE')
+    emptySchema[0].name = 'autre'
+    expect(registry.latest(data.id)?.emptySchema).toEqual([{ name: 'prix', type: 'BIGINT' }])
+    expect(empty.writer.emptySchema).toBeUndefined()
+    const filled = registry.recordMutation(
+      data,
+      writer,
+      { ...output([{ prix: 1 }]), emptySchema },
+      [{ cellId: data.id, revision: 2 }],
+      'INSERT',
+    )
+    expect(filled.target.emptySchema).toBeUndefined()
+  })
+
+  it('valide le reçu et son coût avant de publier la table ou d’évincer une version', () => {
+    const registry = new RevisionRegistry(128)
+    const old = registry.record(data, output([{ prix: 7 }]), [])
+    const generation = registry.generation
+    expect(() =>
+      registry.recordMutation(data, { ...writer, id: '' }, output([]), first, 'DELETE'),
+    ).toThrow(/Identifiant/)
+    // Chacun des deux objets tient seul dans le registre.
+    expect(() =>
+      registry.recordMutation(data, writer, output([{ note: 'x'.repeat(90) }]), first, 'INSERT'),
+    ).toThrow(/budget/)
+    expect(registry.generation).toBe(generation)
+    expect(old.available).toBe(true)
+    expect(registry.history()).toHaveLength(1)
+    const next = registry.recordMutation(
+      data,
+      writer,
+      output([{ note: 'x'.repeat(30) }]),
+      first,
+      'INSERT',
+    )
+    expect(next.target).toMatchObject({ revision: 2, available: true })
+    expect(next.writer).toMatchObject({ revision: 1, available: true })
+    expect(old.available).toBe(false)
+    expect(registry.get(data.id, 1)?.reason).toBe('evicted')
+    expect(registry.get(data.id, 2)?.mutation?.previousRevision).toBe(1)
+  })
+})
+
 it('rattache les appels à leur version sans copier les valeurs des arguments', () => {
   const registry = new RevisionRegistry()
   const fn = {

@@ -1,13 +1,36 @@
 import { callProvenance, declaredTypes, type RevisionCall } from './calls'
 import type { CallSummary, PublishedFunction } from '../../execution-contract/src/functions'
-import type { Cell, CellType } from './types'
+import type { SqlMutation } from './sqlTables'
+import { linkedFormat, type Cell, type CellType } from './types'
 
 export type RevisionInput = { cellId: string; revision: number }
 export type RevisionFunction = PublishedFunction
 
 type Runner = { id: string; version: string }
+const columnTypes = ['BIGINT', 'DOUBLE', 'VARCHAR', 'BOOLEAN'] as const
+type EmptySchema = readonly { name: string; type: (typeof columnTypes)[number] }[]
+type Output = {
+  value: unknown
+  ms: number
+  functions?: readonly RevisionFunction[]
+  calls?: readonly CallSummary[]
+}
+type Options = { interactive?: boolean; runner?: Runner }
+type Mutation = {
+  operation: SqlMutation['operation']
+  tableId: string
+  tableName: string
+  previousRevision: number
+  revision: number
+  writerId: string
+  writerName: string
+  writerRevision: number
+  rows: number
+}
 type Details = {
   runner?: Runner
+  mutation?: Mutation
+  emptySchema?: EmptySchema
   cellId: string
   revision: number
   name: string
@@ -68,6 +91,25 @@ function describe(value: unknown) {
   if (typeof value === 'boolean') return 'Booléen'
   const count = Object.keys(value as object).length
   return count + (count > 1 ? ' champs' : ' champ')
+}
+
+function isTable(value: unknown): value is unknown[] {
+  return (
+    Array.isArray(value) &&
+    value.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
+  )
+}
+
+export function writableTable(cell: Cell) {
+  return !linkedFormat(cell) && (cell.type === 'data' || cell.type === 'sql')
+}
+
+function emptyTableSchema(columns: EmptySchema): EmptySchema {
+  return columns.map(({ name, type }) => {
+    if (typeof name !== 'string' || !name || name.includes('\0') || !columnTypes.includes(type))
+      throw new Error('Colonne invalide dans le schéma de la table vide.')
+    return { name, type }
+  })
 }
 
 function identity(id: string) {
@@ -148,29 +190,80 @@ export class RevisionRegistry {
     this.#limit = byteLimit
   }
 
-  record(
-    cell: Cell,
-    output: {
-      value: unknown
-      ms: number
-      functions?: readonly RevisionFunction[]
-      calls?: readonly CallSummary[]
-    },
+  record(cell: Cell, output: Output, inputs: readonly RevisionInput[], options: Options = {}): Revision {
+    return this.#append(this.#prepare(cell, output, inputs, options))
+  }
+
+  recordMutation(
+    target: Cell,
+    writer: Cell,
+    output: Pick<Output, 'value' | 'ms'> & { emptySchema?: EmptySchema },
     inputs: readonly RevisionInput[],
-    options: { interactive?: boolean; runner?: Runner } = {},
-  ): Revision {
+    operation: SqlMutation['operation'],
+    options: Pick<Options, 'runner'> = {},
+  ): { target: Revision; writer: Revision } {
+    const { value, ms, emptySchema } = output
+    if (writer.type !== 'sql' || writer.id === target.id || !writableTable(target))
+      throw new Error('Choisissez une table distincte de la cellule SQL et du fichier lié.')
+    if (!writer.dependsOn.includes(target.id))
+      throw new Error('Liez la table aux entrées de la cellule SQL avant de la modifier.')
+    if (!['UPDATE', 'INSERT', 'DELETE'].includes(operation) || !isTable(value))
+      throw new Error('La modification SQL doit produire un tableau.')
+    // Les entrées courantes précèdent les lectures historiques de la même table.
+    const previousRevision = inputs.find((input) => input.cellId === target.id)?.revision
+    if (!previousRevision || previousRevision !== this.#cells.get(target.id)?.last)
+      throw new Error('La version de la table a changé. Relancez la modification.')
+
+    const rows = value.length
+    const revision = previousRevision + 1
+    const mutation: Mutation = {
+      operation,
+      tableId: target.id,
+      tableName: target.name,
+      previousRevision,
+      revision,
+      writerId: writer.id,
+      writerName: writer.name,
+      writerRevision: (this.#cells.get(writer.id)?.last ?? 0) + 1,
+      rows,
+    }
+    const receipt = { table: target.name, operation, previousRevision, revision, rows }
+    const change = {
+      timestamp: Date.now(),
+      mutation,
+      emptySchema: !rows && emptySchema ? emptyTableSchema(emptySchema) : undefined,
+    }
+    // Les deux entrées sont validées avant toute éviction ou attribution d’un numéro.
+    const table = this.#prepare(target, { value, ms }, inputs, options, change)
+    const result = this.#prepare(writer, { value: receipt, ms }, inputs, options, change)
+    if (table.details.byteLength + result.details.byteLength > MAX_METADATA)
+      throw new Error('Métadonnées de modification trop volumineuses.')
+    if (table.value.byteLength + result.value.byteLength > this.#limit)
+      throw new Error(
+        'La nouvelle version dépasse le budget du registre. Réduisez la taille du tableau.',
+      )
+    return { target: this.#append(table), writer: this.#append(result) }
+  }
+
+  #prepare(
+    cell: Cell,
+    output: Output,
+    inputs: readonly RevisionInput[],
+    options: Options,
+    change?: { timestamp: number; mutation: Mutation; emptySchema?: EmptySchema },
+  ) {
     const cellId = identity(cell.id)
     const previous = this.#cells.get(cellId)
     if (!previous && this.#cells.size >= MAX_CELLS) {
       throw new Error('Trop de cellules distinctes. Effacez le registre avant de continuer.')
     }
-    const stream = previous ?? { last: 0, entries: [] }
-    const revision = stream.last + 1
+    const revision = (previous?.last ?? 0) + 1
     if (!Number.isSafeInteger(revision) || !Number.isFinite(output.ms) || output.ms < 0) {
       throw new Error('Numéro de révision ou durée invalide.')
     }
     const value = encodeValue(output.value)
-    const timestamp = Date.now()
+    const timestamp = change?.timestamp ?? Date.now()
+    const mutation = change?.mutation
     if (
       options.runner &&
       (!/^[a-z][a-z0-9-]{0,47}$/.test(options.runner.id) ||
@@ -178,6 +271,8 @@ export class RevisionRegistry {
     )
       throw new Error('Profil de calcul invalide.')
     const info: Details = {
+      mutation,
+      emptySchema: mutation?.tableId === cellId ? change?.emptySchema : undefined,
       ...(options.runner ? { runner: { id: options.runner.id, version: options.runner.version } } : {}),
       cellId,
       revision,
@@ -186,10 +281,7 @@ export class RevisionRegistry {
       ...(cell.type === 'sql' ? { engine: cell.engine ?? 'sqlite' } : {}),
       ...(cell.parquet ? { parquet: true } : {}),
       ...(cell.delimited && { delimited: cell.delimited }),
-      ...(Array.isArray(output.value) &&
-      output.value.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
-        ? { tabular: true as const }
-        : {}),
+      tabular: (mutation ? mutation.tableId === cellId : isTable(output.value)) || undefined,
       at: new Date(timestamp).toISOString(),
       ms: output.ms,
       inputs: provenance(inputs),
@@ -197,11 +289,19 @@ export class RevisionRegistry {
       ...descriptors(output.functions ?? []),
       interactive: options.interactive === true,
       bytes: value.byteLength,
-      summary: describe(output.value),
+      summary:
+        mutation?.writerId === cellId
+          ? mutation.operation + ' sur ' + mutation.tableName + ' v' + mutation.revision
+          : describe(output.value),
     }
     const details = encoder.encode(JSON.stringify(info))
     if (details.byteLength > MAX_METADATA) throw new Error('Métadonnées de révision trop volumineuses.')
+    return { cellId, revision, timestamp, details, value }
+  }
 
+  #append({ cellId, revision, timestamp, details, value }: Required<Entry>): Revision {
+    const previous = this.#cells.get(cellId)
+    const stream = previous ?? { last: 0, entries: [] }
     // Ne jamais réutiliser un numéro si une cellule a perdu tout son historique.
     while (this.#entries.length >= MAX_ENTRIES || this.#metadata + details.byteLength > MAX_METADATA) {
       const oldest = this.#entries.shift()!
