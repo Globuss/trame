@@ -1,3 +1,5 @@
+export * from './rust'
+
 // DuckDB est un moteur de cellule SQL. Le document conserve le type « sql ».
 export const cellLanguages = ['python', 'sql', 'javascript', 'typescript', 'rust', 'r'] as const
 export const kernelLanguages = [...cellLanguages, 'duckdb'] as const

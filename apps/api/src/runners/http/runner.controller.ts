@@ -4,6 +4,7 @@ import { Execution } from '../application/execute'
 import { RunnerError } from '../domain/errors'
 
 const errors = {
+  compilation: [412, 'Le module Rust a expiré. Relancez la cellule Rust puis le calcul.'],
   invalid: [400, 'Requête ou fichier Parquet invalide.'],
   limit: [413, 'La taille du code, des entrées ou des fichiers dépasse le plafond du profil.'],
   space: [507, 'Espace temporaire insuffisant. Prévoyez la taille des fichiers et 4 Gio libres.'],

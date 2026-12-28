@@ -16,6 +16,7 @@ export interface Profile {
   images: Partial<Record<Language, string>>
   capabilities?: Partial<Record<Language, KernelCapabilities>>
   reuseParquet?: true
+  rustFunctions?: true
   memoryMiB: number
   timeoutMs: number
   cpus: number
@@ -33,6 +34,7 @@ function profile(raw: unknown): Profile {
     'images',
     'jupyter',
     'reuseParquet',
+    'rustFunctions',
     'memoryMiB',
     'timeoutMs',
     'cpus',
@@ -54,6 +56,11 @@ function profile(raw: unknown): Profile {
     images[key] = value
   }
   if (!Object.keys(images).length) reject('invalid')
+  if (
+    p.rustFunctions !== undefined &&
+    (p.rustFunctions !== true || !images.rust || !(images.javascript || images.typescript))
+  )
+    reject('invalid')
   if (p.reuseParquet !== undefined && (p.reuseParquet !== true || !images.duckdb)) reject('invalid')
   const capabilities: Profile['capabilities'] = {}
   if (p.jupyter !== undefined) {
@@ -79,6 +86,7 @@ function profile(raw: unknown): Profile {
     label,
     images,
     ...(p.reuseParquet && { reuseParquet: true as const }),
+    ...(p.rustFunctions && { rustFunctions: true as const }),
     ...(p.jupyter && { capabilities }),
     cpus: bounded(p.cpus ?? 1, 1, 8),
     memoryMiB: bounded(p.memoryMiB ?? 512, 128, 8192),

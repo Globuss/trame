@@ -1,4 +1,5 @@
 import { compilation } from './compilation'
+import { resolveRustModules } from './rust-modules'
 import {
   isKernelLanguage,
   type ParquetRequest,
@@ -31,7 +32,18 @@ function validName(name: string) {
 }
 
 export function plan(raw: unknown, profiles: Profile[]) {
-  const { profile, version, language, source, inputs, files, ticket, session, parquet } = exact(raw, [
+  const {
+    profile,
+    version,
+    language,
+    source,
+    inputs,
+    files,
+    ticket,
+    session,
+    parquet,
+    rustModules: links,
+  } = exact(raw, [
     'profile',
     'version',
     'language',
@@ -39,6 +51,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
     'inputs',
     'files',
     'ticket',
+    'rustModules',
     'session',
     'parquet',
   ])
@@ -85,14 +98,15 @@ export function plan(raw: unknown, profiles: Profile[]) {
     if (size > env.maxFileMiB * MiB) reject('limit')
     return { name, size: bytes }
   })
-  const cache = language === 'rust' ? compilation(env.version, source) : undefined
+  const cache = language === 'rust' ? compilation(env.version, source, ticket) : undefined
   if (ticket !== undefined && !cache) reject('invalid')
-  const wasm = cache?.restore(ticket)
+  const wasm = cache?.cached?.wasm
+  const rustModules = resolveRustModules(links, env, language, names)
   const stdin = Buffer.from(
     JSON.stringify(
       control?.cursor !== undefined
         ? { language, op: control.action, source, cursor: control.cursor }
-        : { language, source, inputs, wasm, files: attachments.map((a) => a.name) },
+        : { language, source, inputs, wasm, rustModules, files: attachments.map((a) => a.name) },
     ),
   )
   return {
@@ -113,6 +127,7 @@ export function result(bytes: Buffer, cache?: ReturnType<typeof compilation>) {
       'stdout',
       'error',
       'wasm',
+      'functions',
     ])
     if (
       typeof data.error === 'string' &&
@@ -137,10 +152,16 @@ export function result(bytes: Buffer, cache?: ReturnType<typeof compilation>) {
       return entry
     })
     if (Buffer.byteLength(encoded) > MAX_RESULT) reject('limit')
-    const response = { value: data.value, stdout: data.stdout }
+    if (Object.hasOwn(data, 'functions') && !Object.hasOwn(data, 'wasm')) reject('failure')
+    const functions = cache?.cached?.functions ?? data.functions
+    const response = {
+      value: data.value,
+      stdout: data.stdout,
+      ...(functions !== undefined && { functions }),
+    }
     if (!Object.hasOwn(data, 'wasm')) return response
-    if (!cache) return reject('failure')
-    return { ...response, ticket: cache.seal(data.wasm) }
+    if (!cache || cache.cached) return reject('failure')
+    return { ...response, ticket: cache.seal(data.wasm, functions) }
   } catch {
     return reject('failure')
   }

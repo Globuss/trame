@@ -1,5 +1,14 @@
 export type Problem =
-  'invalid' | 'limit' | 'conflict' | 'busy' | 'unavailable' | 'failure' | 'timeout' | 'space' | 'expired'
+  | 'compilation'
+  | 'invalid'
+  | 'limit'
+  | 'conflict'
+  | 'busy'
+  | 'unavailable'
+  | 'failure'
+  | 'timeout'
+  | 'space'
+  | 'expired'
 export class RunnerError extends Error {
   constructor(readonly problem: Problem) {
     super(problem)

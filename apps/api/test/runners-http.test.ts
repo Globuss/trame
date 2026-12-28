@@ -371,3 +371,100 @@ test('réutiliser une compilation Rust uniquement pour son code et son profil, i
   assert.equal((await api.post(frame({ ...fields, wasm }))).status, 400)
   assert.equal((await api.post(frame({ ...fields, ticket: 42 }))).status, 400)
 })
+
+test('restreint les exports Rust au profil de compilation et aux fonctions liées', async (t) => {
+  const wasm = 'AGFzbQEAAAA='
+  const functions = ['risque', 'somme'].map((name) => ({
+    name,
+    signature: name + '(x: &[f64]) -> f64',
+    documentation: 'calcul',
+    params: ['&[f64]'],
+    returns: 'f64',
+  }))
+  const enabled = {
+    ...configuration,
+    rustFunctions: true,
+    images: { rust: image, typescript: image, javascript: image },
+  }
+  const env = { TRAME_RUNNERS: JSON.stringify([enabled, { ...enabled, id: 'autre' }]) }
+  const [first, other] = profiles(env)
+  const api = await listen(t, {
+    env,
+    execute: async ({ stdin }) => {
+      const job = JSON.parse(stdin.toString())
+      if (job.language !== 'rust' || job.wasm) return json(success)
+      return json({ ...success, wasm, functions })
+    },
+  })
+  const fields = {
+    version: first.version,
+    language: 'rust',
+    source: 'pub fn somme(x: &[f64]) -> f64 { x.iter().sum() }',
+  }
+  const response = await (await api.post(frame(fields))).json()
+  assert.deepEqual(response.functions, functions)
+  const ticket = response.ticket
+  assert.ok(ticket)
+  const cached = await (await api.post(frame({ ...fields, ticket }))).json()
+  assert.deepEqual(cached, { ...success, functions })
+  const link = { namespace: 'finance', names: ['risque'], ticket }
+  const call = {
+    ...fields,
+    language: 'typescript',
+    source: 'finance.risque([3,4])',
+    rustModules: [link],
+  }
+  for (const language of ['typescript', 'javascript']) {
+    assert.equal((await api.post(frame({ ...call, language }))).status, 200)
+    assert.deepEqual(JSON.parse(api.jobs.at(-1)!.stdin.toString()).rustModules, [
+      {
+        namespace: 'finance',
+        wasm,
+        functions: [{ name: 'risque', params: ['&[f64]'], returns: 'f64' }],
+      },
+    ])
+  }
+  const before = api.jobs.length
+  for (const patch of [
+    { language: 'rust' },
+    { inputs: { finance: 0 } },
+    { rustModules: [link, link] },
+    { rustModules: [{ ...link, namespace: 'console' }] },
+    { rustModules: [{ ...link, wasm }] },
+    { rustModules: [{ ...link, names: ['inconnue'] }] },
+    { rustModules: [{ ...link, names: ['risque', 'risque'] }] },
+    { rustModules: [{ ...link, names: ['then'] }] },
+    { rustModules: [{ ...link, ticket: undefined }] },
+  ])
+    assert.equal((await api.post(frame({ ...call, ...patch }))).status, 400)
+  for (const patch of [
+    { profile: other.id, version: other.version },
+    { rustModules: [{ ...link, ticket: ticket.slice(0, -2) + 'xx' }] },
+  ])
+    assert.equal((await api.post(frame({ ...call, ...patch }))).status, 412)
+  assert.equal(api.jobs.length, before)
+})
+
+test('refuse les descriptions de fonctions sans module Rust exportable ou de type inconnu', async (t) => {
+  const env = { TRAME_RUNNERS: JSON.stringify([{ ...configuration, images: { rust: image } }]) }
+  const [first] = profiles(env)
+  let response = {}
+  const api = await listen(t, { env, execute: async () => json({ ...success, ...response }) })
+  const fn = {
+    name: 'somme',
+    signature: 'somme() -> i32',
+    documentation: '',
+    params: [],
+    returns: 'i32',
+  }
+  for (const payload of [
+    { functions: [fn] },
+    { wasm: 'AGFzbQEAAAA=', functions: [{ ...fn, returns: 'Vec<f64>' }] },
+  ]) {
+    response = payload
+    assert.equal(
+      (await api.post(frame({ version: first.version, language: 'rust', source: '1' }))).status,
+      502,
+    )
+  }
+})
