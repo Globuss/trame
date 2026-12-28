@@ -13,7 +13,7 @@ Lancez `duckdb :memory:`, puis saisissez ces commandes dans la même connexion. 
 ```
 
 ```sql
-SELECT cell_name, revision, executed_at, ms
+SELECT cell_name, revision, sql_engine, parquet_preview, executed_at, ms
 FROM trame_latest
 ORDER BY cell_name;
 
@@ -38,13 +38,14 @@ import duckdb
 
 instant = "2026-03-01T10:08:00Z"
 with duckdb.connect(":memory:") as db:
-    db.execute(Path("tools/registry.sql").read_text(encoding="utf-8"))
+    db.execute(Path("tools/registry.sql").read_text(encoding="utf-8")).fetchall()
     print(db.execute("SELECT cell_name, revision FROM trame_latest").fetchall())
     print(db.execute("SELECT * FROM trame_provenance(?)", [instant]).fetchall())
 ```
 
 ## Lire le résultat
 
+- `sql_engine` identifie SQLite ou DuckDB pour les requêtes. `parquet_preview` signale une révision de l’aperçu d’un fichier. Sa taille correspond à l’aperçu sérialisé. L’export ne contient ni le fichier ni son empreinte et ne permet pas de vérifier que le même fichier a été relié. Pour les anciens exports sans ces champs, les deux colonnes valent respectivement `NULL` et `false`.
 - `trame_latest` sélectionne le numéro le plus élevé de chaque cellule. `trame_at(instant)` sélectionne la dernière date inférieure ou égale à l’instant demandé. À date égale, le plus grand numéro l’emporte.
 - `trame_provenance(instant)` donne une ligne par entrée directe des révisions sélectionnées. Si `bilan` a lu `ventes` en révision 1 et que `ventes` est depuis passée en révision 3, la jointure retrouve la révision 1 grâce à l’identifiant et au numéro enregistrés. Les calculs sans entrée n’ont aucune ligne dans cette vue de provenance.
 - Si la fiche d’une entrée a quitté le [registre en mémoire](../libs/domain/REGISTRY.md), `input_record_present` vaut `false`. L’identifiant et le numéro demandés restent visibles. `available_at_export` indique uniquement si Trame détenait encore la valeur au moment du téléchargement. L’export ne permet pas de reconstituer cette valeur.

@@ -42,6 +42,8 @@ export function applyCommand(
       const keepFunctions = command.to === 'typescript' || command.to === 'javascript'
       next.cells[index] = {
         ...current,
+        engine: command.engine,
+        parquet: command.parquet,
         bindings: keepFunctions
           ? current.bindings?.filter((b) => command.dependsOn.includes(b.cellId))
           : undefined,
@@ -83,7 +85,11 @@ export function applyCommand(
       const index = position(next.cells, command.id)
       const cell = next.cells[index]
       const { patch } = command
-      if (Object.keys(patch).some((key) => !['source', 'name', 'dependsOn', 'bindings'].includes(key))) {
+      if (
+        Object.keys(patch).some(
+          (key) => !['source', 'name', 'dependsOn', 'bindings', 'engine'].includes(key),
+        )
+      ) {
         throw new Error('Ce champ de cellule ne peut pas être modifié.')
       }
       next.cells[index] = { ...cell, ...patch }

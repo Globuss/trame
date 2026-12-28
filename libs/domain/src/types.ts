@@ -7,6 +7,9 @@ export interface Cell {
   name: string
   source: string
   dependsOn: string[]
+  engine?: 'sqlite' | 'duckdb'
+  /** Placeholder only. File handles belong to a live session. */
+  parquet?: true
   bindings?: { cellId: string; name: string; alias: string }[]
 }
 
@@ -21,12 +24,21 @@ export interface Notebook {
 export type Command =
   | { type: 'rename'; title: string }
   | { type: 'insert'; cell: Cell; index: number }
-  | { type: 'convert'; id: string; to: CellType; source: string; dependsOn: string[]; name?: string }
+  | {
+      type: 'convert'
+      id: string
+      to: CellType
+      source: string
+      dependsOn: string[]
+      name?: string
+      engine?: Cell['engine']
+      parquet?: true
+    }
   | { type: 'replace'; changes: { id: string; source: string }[] }
   | {
       type: 'update'
       id: string
-      patch: Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'bindings'>>
+      patch: Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'bindings' | 'engine'>>
     }
   | { type: 'remove'; id: string }
   | { type: 'move'; id: string; index: number }

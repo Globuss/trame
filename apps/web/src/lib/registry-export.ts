@@ -5,17 +5,34 @@ export function exportRegistry(registry: RevisionRegistry) {
   return JSON.stringify(
     registry
       .history()
-      .map(({ cellId, revision, name, type, at, ms, interactive, bytes, available, inputs }) => ({
-        cellId,
-        revision,
-        name,
-        type,
-        at,
-        ms,
-        interactive,
-        bytes,
-        available,
-        inputs,
-      })),
+      .map(
+        ({
+          cellId,
+          revision,
+          name,
+          type,
+          engine,
+          parquet,
+          at,
+          ms,
+          interactive,
+          bytes,
+          available,
+          inputs,
+        }) => ({
+          cellId,
+          revision,
+          name,
+          type,
+          engine,
+          parquet,
+          at,
+          ms,
+          interactive,
+          bytes,
+          available,
+          inputs,
+        }),
+      ),
   )
 }

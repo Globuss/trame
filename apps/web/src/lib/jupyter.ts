@@ -87,6 +87,8 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
         name: saved.name as string,
         dependsOn: saved.dependsOn as string[],
         bindings: saved.bindings as Cell['bindings'],
+        engine: saved.engine as Cell['engine'],
+        parquet: saved.parquet as Cell['parquet'],
         type: saved.type as CellType,
         source,
       })

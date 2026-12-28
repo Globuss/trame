@@ -142,6 +142,24 @@ export function compareVersions(saved: Notebook, current: Notebook): Difference[
         before: types[before.type],
         after: types[cell.type],
       })
+    if (
+      before.type === 'sql' &&
+      cell.type === 'sql' &&
+      (before.engine ?? 'sqlite') !== (cell.engine ?? 'sqlite')
+    )
+      differences.push({
+        cell: name,
+        change: 'Moteur SQL',
+        before: before.engine ?? 'sqlite',
+        after: cell.engine ?? 'sqlite',
+      })
+    if (!!before.parquet !== !!cell.parquet)
+      differences.push({
+        cell: name,
+        change: 'Source',
+        before: before.parquet ? 'Parquet' : 'Intégrée',
+        after: cell.parquet ? 'Parquet' : 'Intégrée',
+      })
     if (previousOrder.indexOf(cell.id) !== currentOrder.indexOf(cell.id)) {
       differences.push({
         cell: name,

@@ -8,6 +8,8 @@ type Details = {
   revision: number
   name: string
   type: CellType
+  engine?: Cell['engine']
+  parquet?: true
   at: string
   ms: number
   inputs: RevisionInput[]
@@ -156,6 +158,8 @@ export class RevisionRegistry {
       revision,
       name: cell.name,
       type: cell.type,
+      ...(cell.type === 'sql' ? { engine: cell.engine ?? 'sqlite' } : {}),
+      ...(cell.parquet ? { parquet: true } : {}),
       at: new Date(timestamp).toISOString(),
       ms: output.ms,
       inputs: provenance(inputs),

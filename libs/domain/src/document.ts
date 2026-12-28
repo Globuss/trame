@@ -93,7 +93,11 @@ function readBindings(value: unknown, type: string, inputs: string[]) {
 }
 
 function readCell(input: unknown): Cell {
-  const { id, type, name, source, dependsOn, bindings } = record(input)
+  const { id, type, name, source, dependsOn, bindings, engine, parquet } = record(input)
+  if (engine !== undefined && (type !== 'sql' || (engine !== 'sqlite' && engine !== 'duckdb')))
+    throw new Error('Moteur SQL invalide.')
+  if (parquet !== undefined && (type !== 'data' || parquet !== true || source !== ''))
+    throw new Error('Une source Parquet doit rester vide dans le document.')
   if (typeof type !== 'string' || !cellTypes.has(type)) {
     throw new Error('Type de cellule inconnu.')
   }
@@ -119,6 +123,8 @@ function readCell(input: unknown): Cell {
     name,
     source,
     dependsOn: dependsOn.map(identifier),
+    ...(engine === 'duckdb' || engine === 'sqlite' ? { engine } : {}),
+    ...(parquet ? { parquet: true } : {}),
     ...(functions.length ? { bindings: functions } : {}),
   }
 }
