@@ -1,0 +1,97 @@
+import { FileSpreadsheet, SlidersHorizontal, Upload } from 'lucide-react'
+import type { Cell } from '@trame/domain'
+import type { Session } from '@/lib/session'
+import { Button } from '@/components/ui/button'
+import { ParameterField } from './Parameter'
+
+type Props = {
+  session: Session
+  state: ReturnType<Session['snapshot']>
+  untrusted: boolean
+  upload: (cell: Cell) => void
+}
+
+export function ApplicationForm({ session, state, untrusted, upload }: Props) {
+  const { doc, results, running } = state
+  const fields = doc.cells.filter((c) => c.type === 'parameter')
+  const files = doc.cells.filter((c) => c.type === 'data')
+  const attached = (cell: Cell) => !!cell.source.trim() || session.hasFile(cell.id)
+  const missing = files.filter((c) => !attached(c)).length
+  const stale = doc.cells.some((c) => results[c.id]?.stale)
+  return (
+    <div className="mb-6 space-y-3">
+      {untrusted && (
+        <p className="rounded-lg border border-warning/25 bg-warning/5 px-4 py-3 text-ui text-warning">
+          Aucun code exécuté à l’ouverture. Utilisez « Modifier » pour le vérifier avant le premier
+          calcul.
+        </p>
+      )}
+      {!!(fields.length + files.length) && (
+        <section className="overflow-hidden rounded-lg border" aria-label="Entrées de l’application">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-sage px-4 py-3">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-heading">
+              <SlidersHorizontal className="size-4 text-primary" />
+              Entrées
+            </h2>
+            <p role="status" className="text-xs text-subtle">
+              {running
+                ? 'Calcul en cours…'
+                : missing === 1
+                  ? 'Un fichier à fournir'
+                  : missing
+                    ? missing + ' fichiers à fournir'
+                    : stale
+                      ? 'Valeurs modifiées · cliquez sur « Actualiser »'
+                      : 'Ajustez les valeurs puis cliquez sur « Actualiser ».'}
+            </p>
+          </div>
+          <div className="divide-y">
+            {fields.map((cell) => (
+              <div key={cell.id} id={'cell-' + cell.id}>
+                <ParameterField cell={cell} session={session} disabled={!!running} />
+              </div>
+            ))}
+            {files.map((cell) => {
+              const result = results[cell.id]
+              const ready = attached(cell)
+              const label = !ready
+                ? cell.parquet
+                  ? 'Parquet attendu'
+                  : 'CSV ou Excel attendu'
+                : cell.parquet
+                  ? 'Parquet lié'
+                  : result?.stale
+                    ? 'Données modifiées'
+                    : Array.isArray(result?.value)
+                      ? result.value.length.toLocaleString('fr-FR') +
+                        (result.value.length === 1 ? ' ligne' : ' lignes')
+                      : 'Données incluses'
+              return (
+                <div
+                  key={cell.id}
+                  id={'cell-' + cell.id}
+                  className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-ui"
+                >
+                  <FileSpreadsheet className="size-4 text-muted-foreground" />
+                  <strong className="font-medium wrap-anywhere">{cell.name.replaceAll('_', ' ')}</strong>
+                  <span className="text-xs text-muted-foreground">{result?.error || label}</span>
+                  <Button
+                    size="sm"
+                    className="ml-auto"
+                    variant={ready ? 'ghost' : 'outline'}
+                    disabled={!!running}
+                    aria-label={(ready ? 'Remplacer ' : 'Charger ') + cell.name}
+                    onClick={() => upload(cell)}
+                  >
+                    <Upload />
+                    {ready ? 'Remplacer' : 'Charger'}
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}

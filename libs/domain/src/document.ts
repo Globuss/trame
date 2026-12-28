@@ -166,7 +166,8 @@ export function readDocument(input: unknown): { notebook: Notebook; json: string
   return { notebook: doc, json }
 }
 
-export function parseNotebook(json: string): Notebook {
+/** La vue initiale est une préférence de présentation du fichier, jamais une autorisation. */
+export function openNotebook(json: string) {
   if (typeof json !== 'string') throw new Error('Un fichier JSON est attendu.')
   assertSize(json, MAX_FILE, 'Le fichier dépasse 8 Mio.')
   let input: unknown
@@ -175,7 +176,22 @@ export function parseNotebook(json: string): Notebook {
   } catch {
     throw new Error('Le fichier ne contient pas de JSON valide.')
   }
-  return readDocument(input).notebook
+  const { notebook } = readDocument(input)
+  return { notebook, application: record(input).openIn === 'application' }
+}
+
+export function parseNotebook(json: string): Notebook {
+  return openNotebook(json).notebook
+}
+
+export function serializeApplication(doc: Notebook, includeData = false): string {
+  const { notebook } = readDocument(doc)
+  if (!includeData) {
+    for (const cell of notebook.cells) if (cell.type === 'data') cell.source = ''
+  }
+  const json = JSON.stringify({ ...notebook, openIn: 'application' })
+  assertSize(json, MAX_FILE, 'L’application dépasse 8 Mio.')
+  return json
 }
 
 export function serializeNotebook(doc: Notebook): string {

@@ -51,6 +51,7 @@ service-account*.json
 !exemples/parametres.csv
 !exemples/suivi.csv
 !exemples/livraisons-modele.trame.json
+!exemples/livraisons.app.trame.json
 
 # Local market research and prototype
 /ANALYSE.md

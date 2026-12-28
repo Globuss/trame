@@ -1,0 +1,211 @@
+import { useState } from 'react'
+import {
+  AppWindow,
+  ArrowDownToLine,
+  ChevronRight,
+  FileJson2,
+  FileText,
+  Layers3,
+  NotebookText,
+  Printer,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { serializeApplication, serializeNotebook, serializeTemplate, type Notebook } from '@trame/domain'
+import { Button } from '@/components/ui/button'
+import { fileFormat } from '@/components/ui/notebook'
+import { exportJupyter } from '@/lib/jupyter'
+import { asError } from '@/lib/session'
+import { download } from './Common'
+import { Modal, exportMarkdown } from './Panels'
+
+const formats = {
+  json: {
+    title: 'Carnet Trame',
+    description: 'Continuer le travail avec les données et le code.',
+    icon: FileJson2,
+    serialize: serializeNotebook,
+    suffix: '.trame.json',
+    mime: 'application/json',
+  },
+  template: {
+    title: 'Modèle Trame',
+    description: 'Réutiliser la méthode avec des cellules de données vides.',
+    icon: Layers3,
+    serialize: serializeTemplate,
+    suffix: '-modele.trame.json',
+    mime: 'application/json',
+  },
+  ipynb: {
+    title: 'Jupyter',
+    description: 'Carnet .ipynb avec un noyau principal.',
+    icon: NotebookText,
+    serialize: exportJupyter,
+    suffix: '.ipynb',
+    mime: 'application/x-ipynb+json',
+  },
+  markdown: {
+    title: 'Document Markdown',
+    description: 'Texte, blocs de code et données intégrées.',
+    icon: FileText,
+    serialize: exportMarkdown,
+    suffix: '.md',
+    mime: 'text/markdown',
+  },
+}
+
+export function Sharing({
+  doc,
+  close,
+  markExported,
+  preview,
+  report,
+  running,
+}: {
+  doc: Notebook
+  close: () => void
+  markExported: () => void
+  preview: () => void
+  report: () => void
+  running: boolean
+}) {
+  const [application, configure] = useState(false)
+  const [includeData, include] = useState(false)
+  const tables = doc.cells.filter((c) => c.type === 'data')
+  const embedded = tables.filter((c) => !!c.source.trim())
+  const required = tables.length - (includeData ? embedded.length : 0)
+  const parameters = doc.cells.filter((c) => c.type === 'parameter')
+  const save = (format: keyof typeof formats | 'app') => {
+    try {
+      const title = doc.title.trim() || 'Sans titre'
+      if (format === 'app')
+        download(serializeApplication(doc, includeData), title + '.app.trame.json', 'application/json')
+      else {
+        const { serialize, suffix, mime } = formats[format]
+        download(serialize(doc), title + suffix, mime)
+        if (format === 'json') markExported()
+      }
+      toast.success('Téléchargement demandé. Vérifiez le fichier avant de quitter.')
+      close()
+    } catch (e) {
+      toast.error(asError(e))
+    }
+  }
+  if (application)
+    return (
+      <Modal
+        title="Partager une application"
+        close={close}
+        body="Votre collègue importe le fichier dans Trame, renseigne les champs et lance le calcul. Le code reste consultable en mode Édition."
+      >
+        <div className="space-y-3 text-ui">
+          <div className="rounded-lg bg-sage p-3">
+            <b className="font-semibold">{doc.title || 'Sans titre'}</b>
+            <p className="mt-1 text-muted-foreground">
+              {parameters.length
+                ? parameters.length + (parameters.length === 1 ? ' champ' : ' champs') + ' à remplir · '
+                : ''}
+              {required === 0
+                ? 'Aucun fichier à fournir'
+                : required === 1
+                  ? '1 fichier à fournir'
+                  : required + ' fichiers à fournir'}
+            </p>
+            {!!tables.length && (
+              <ul className="mt-2 border-t pt-2">
+                {tables.map((c) => (
+                  <li className="flex items-center justify-between gap-2 py-1" key={c.id}>
+                    <code className="truncate">{c.name}</code>
+                    <span className="shrink-0 text-muted-foreground">
+                      {c.parquet
+                        ? 'Parquet à relier'
+                        : includeData && c.source.trim()
+                          ? 'Inclus'
+                          : 'CSV ou Excel à fournir'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {!!embedded.length && (
+            <label className="flex cursor-pointer items-start gap-2">
+              <input
+                className="mt-0.5 size-4 shrink-0"
+                type="checkbox"
+                checked={includeData}
+                onChange={(e) => include(e.target.checked)}
+              />
+              Inclure les données intégrées dans le fichier
+            </label>
+          )}
+          <p className="leading-relaxed text-muted-foreground">
+            Les notes, le code et les valeurs des paramètres sont toujours inclus. Relisez-les avant de
+            partager. Les résultats, le journal et les fichiers Parquet restent ici.
+          </p>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" className="mr-auto" onClick={() => configure(false)}>
+            Retour
+          </Button>
+          <Button variant="outline" onClick={preview}>
+            Voir la vue Application
+          </Button>
+          <Button onClick={() => save('app')}>
+            <ArrowDownToLine /> Télécharger
+          </Button>
+        </div>
+      </Modal>
+    )
+  return (
+    <Modal
+      title="Partager et exporter"
+      close={close}
+      body="Choisissez ce que la personne pourra faire avec votre travail. Aucun fichier n’est envoyé automatiquement."
+    >
+      <div className="grid gap-2">
+        <button className={fileFormat} onClick={() => configure(true)}>
+          <AppWindow />
+          <span>
+            <b>Application Trame</b>
+            <small>Remplir les champs et actualiser les résultats sans éditer le code.</small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button className={fileFormat + ' disabled:opacity-50'} onClick={report} disabled={running}>
+          <Printer />
+          <span>
+            <b>Rapport PDF</b>
+            <small>
+              {running
+                ? 'Attendez la fin du calcul.'
+                : 'Choisir les notes et les résultats à imprimer, sans les sources.'}
+            </small>
+          </span>
+          <ChevronRight />
+        </button>
+      </div>
+      <div className="grid gap-2">
+        <h3 className="text-xs font-medium text-muted-foreground">
+          Fichiers de travail · sans les résultats ni le journal
+        </h3>
+        {(Object.keys(formats) as (keyof typeof formats)[]).map((key) => {
+          const { title, description, icon: Icon } = formats[key]
+          return (
+            <button key={key} className={fileFormat} onClick={() => save(key)}>
+              <Icon />
+              <span>
+                <b>{title}</b>
+                <small>{description}</small>
+              </span>
+              <ArrowDownToLine />
+            </button>
+          )
+        })}
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Vérifiez les notes, le code et les paramètres avant tout partage. Un modèle les conserve
+        également.
+      </p>
+    </Modal>
+  )
+}

@@ -1,0 +1,141 @@
+import { useState } from 'react'
+import { ArrowLeft, Printer } from 'lucide-react'
+import { parseParameter, type Cell, type Notebook } from '@trame/domain'
+import { Button } from '@/components/ui/button'
+import { type Outputs, describeValue } from '@/lib/dynamic'
+import { chartConfig } from '@/lib/session'
+import { asTable } from '@/lib/tabular'
+import { Note } from './OutputView'
+import { Plot } from './Plot'
+
+function reportable(cell: Cell, results: Outputs) {
+  if (cell.type === 'data') return false
+  if (cell.type === 'markdown') return !!cell.source.trim()
+  if (cell.type === 'parameter') return true
+  const output = results[cell.id]
+  return !!output && !output.stale && !output.error && output.value != null
+}
+
+function displayText(v: unknown) {
+  if (typeof v === 'number' || typeof v === 'boolean' || v == null) return describeValue(v)
+  const text = typeof v === 'string' ? v : JSON.stringify(v)
+  return text.length > 3000 ? text.slice(0, 3000) + '… (extrait)' : text
+}
+
+function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: Outputs }) {
+  if (cell.type === 'markdown') return <Note source={cell.source} doc={doc} results={results} />
+  if (cell.type === 'parameter') {
+    const param = parseParameter(cell.source)
+    return (
+      <p className="text-sm text-subtle">
+        {param.label} · <strong>{displayText(param.value)}</strong>
+      </p>
+    )
+  }
+  const { value } = results[cell.id]
+  const rows = asTable(value)
+  if (cell.type === 'chart' && rows?.length)
+    return (
+      <div className="break-inside-avoid rounded-lg border">
+        <Plot config={chartConfig(cell)} rows={rows} />
+      </div>
+    )
+  const keys = rows ? [...new Set(rows.flatMap((r) => Object.keys(r)))] : []
+  const columns = keys.slice(0, 8)
+  return (
+    <div className="space-y-2">
+      <h2 className="break-after-avoid font-semibold first-letter:uppercase">
+        {cell.name.replaceAll('_', ' ')}
+      </h2>
+      {!rows ? (
+        <p className="whitespace-pre-wrap">{displayText(value)}</p>
+      ) : !rows.length ? (
+        <p>Aucun résultat.</p>
+      ) : (
+        <>
+          {(rows.length > 50 || keys.length > columns.length) && (
+            <p className="text-xs text-muted-foreground">
+              Extrait · {Math.min(50, rows.length)} lignes sur {rows.length} · {columns.length} colonnes
+              sur {keys.length}
+            </p>
+          )}
+          <table className="w-full table-fixed text-left text-xs tabular-nums [&_tr]:break-inside-avoid [&_:is(td,th)]:border-b [&_:is(td,th)]:p-2 [&_:is(td,th)]:align-top">
+            <thead className="bg-sage">
+              <tr>
+                {columns.map((k) => (
+                  <th key={k}>{k}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, 50).map((r, i) => (
+                <tr key={i}>
+                  {columns.map((k) => (
+                    <td key={k}>{displayText(Object.hasOwn(r, k) ? r[k] : null)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function Report({ doc, results, close }: { doc: Notebook; results: Outputs; close: () => void }) {
+  const [excluded, setExcluded] = useState<Set<string>>(new Set())
+  const cells = doc.cells.filter((c) => reportable(c, results))
+  const unavailable = doc.cells.some(
+    (c) =>
+      !['data', 'markdown', 'parameter'].includes(c.type) &&
+      (!results[c.id] || results[c.id].error || results[c.id].stale),
+  )
+  return (
+    <div className="h-dvh overflow-auto bg-sage print:h-auto print:overflow-visible print:bg-background">
+      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-background px-5 py-3 print:hidden">
+        <Button autoFocus variant="ghost" onClick={close}>
+          <ArrowLeft /> Retour
+        </Button>
+        <h1 className="text-sm font-semibold">Aperçu du rapport</h1>
+        <Button disabled={!cells.some((c) => !excluded.has(c.id))} onClick={() => window.print()}>
+          <Printer />
+          Imprimer ou enregistrer en PDF
+        </Button>
+      </header>
+      <div className="mx-auto my-6 max-w-3xl space-y-3 px-5 text-ui text-subtle print:hidden">
+        <p>
+          Décochez les sections à masquer. Les notes peuvent citer des données. Dans la fenêtre
+          d’impression, choisissez « Enregistrer au format PDF ».
+        </p>
+        {unavailable && (
+          <p role="status" className="text-warning">
+            Des calculs sont manquants, en erreur ou à relancer. Leurs résultats sont exclus du rapport.
+          </p>
+        )}
+        {!cells.length && <p>Ajoutez une note ou exécutez un calcul pour créer votre rapport.</p>}
+      </div>
+      <main className="mx-auto mb-12 max-w-3xl space-y-6 bg-background p-6 wrap-anywhere shadow-sm sm:p-12 print:m-0 print:max-w-none print:p-0 print:shadow-none">
+        <p className="border-b pb-4 font-serif text-3xl tracking-tight">{doc.title || 'Sans titre'}</p>
+        {cells.map((c) => (
+          <section key={c.id} className={excluded.has(c.id) ? 'print:hidden' : ''}>
+            <label className="mb-2 flex w-fit cursor-pointer items-center gap-2 font-mono text-xs text-muted-foreground print:hidden">
+              <input
+                type="checkbox"
+                checked={!excluded.has(c.id)}
+                onChange={(event) => {
+                  const next = new Set(excluded)
+                  if (event.target.checked) next.delete(c.id)
+                  else next.add(c.id)
+                  setExcluded(next)
+                }}
+              />
+              {c.name}
+            </label>
+            {!excluded.has(c.id) && <Content cell={c} doc={doc} results={results} />}
+          </section>
+        ))}
+      </main>
+    </div>
+  )
+}
