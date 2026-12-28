@@ -1,5 +1,7 @@
 import {
   type KernelLanguage,
+  isPythonAlias,
+  isPythonFunctionName,
   MAX_INPUTS,
   MAX_LOG,
   MAX_RESULT,
@@ -43,19 +45,6 @@ export type KernelResponse = { result: KernelResult } | { error: string }
 
 export const MAX_BINDINGS = 64
 
-const reserved = new Set(
-  `arguments await break case catch class const continue debugger default delete do else enum
-   eval export extends false finally for function if implements import in instanceof interface
-   let new null package private protected public return static super switch this throw true try
-   typeof var void while with yield console globalThis undefined constructor prototype
-   isFinite isNaN parseFloat parseInt decodeURI decodeURIComponent encodeURI encodeURIComponent
-   escape unescape document exports module process require self window`.split(/\s+/),
-)
-
-export function isFunctionName(name: string) {
-  return /^[a-z][A-Za-z0-9_]{0,63}$/.test(name) && !reserved.has(name)
-}
-
 const encoder = new TextEncoder()
 function checkSize(text: string, bytes: number, message: string): void {
   if (text.length > bytes || encoder.encode(text).length > bytes) throw new Error(message)
@@ -69,7 +58,7 @@ export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs)
   const aliases = new Set(Object.keys(inputs))
   let bytes = 0
   for (const { alias, name, cellId, source } of bindings) {
-    if (!isFunctionName(name) || !/^[a-z][A-Za-z0-9_]{0,159}$/.test(alias) || reserved.has(alias))
+    if (!isPythonFunctionName(name) || !isPythonAlias(alias))
       throw new Error('Nom ou alias de fonction Python invalide.')
     if (aliases.has(alias)) throw new Error('Plusieurs entrées utilisent le nom « ' + alias + ' ».')
     aliases.add(alias)

@@ -71,6 +71,43 @@ describe('Exécuter le carnet des expéditions', () => {
 })
 
 describe('Maîtriser les calculs déclenchés par une cellule', () => {
+  it('refuse dès la lecture et la saisie les liaisons Python que le moteur rejetterait', () => {
+    const doc = example()
+    const caller = doc.cells[1]
+    const fn = { cellId: 'id-colis', name: 'calculTTC', alias: 'prixTTC' }
+    for (const word of ['globalThis', 'parseInt', 'isNaN', 'encodeURIComponent', 'escape']) {
+      for (const binding of [
+        { ...fn, name: word },
+        { ...fn, alias: word },
+      ]) {
+        const patch = { bindings: [binding] }
+        expect(() => applyCommand(doc, { type: 'update', id: caller.id, patch })).toThrow(
+          /Fonction liée/,
+        )
+        const cells = doc.cells.map((c) => (c === caller ? { ...c, ...patch } : c))
+        expect(() => parseNotebook(JSON.stringify({ ...doc, cells }))).toThrow(/Fonction liée/)
+      }
+    }
+  })
+
+  it('distingue les noms de cellule, les fonctions Python et les membres Rust qualifiés', () => {
+    const data = cell('parseint', 'data')
+    const python = cell('tarifs', 'python')
+    const rust = cell('outils', 'rust')
+    const caller = cell('bilan', 'typescript', data.id, python.id, rust.id)
+    caller.bindings = [
+      { cellId: python.id, name: 'calculTTC', alias: 'montantTTC' },
+      { cellId: rust.id, name: 'parseInt', alias: 'outils.parseInt' },
+    ]
+    const doc = { ...example(), cells: [data, python, rust, caller] }
+    expect(parseNotebook(serializeNotebook(doc))).toEqual(doc)
+    for (const name of ['parseInt', 'globalThis', 'globalthis']) {
+      expect(() => applyCommand(doc, { type: 'update', id: data.id, patch: { name } })).toThrow(
+        /Nom de cellule/,
+      )
+    }
+  })
+
   it('préserve les dépendances Python, Rust et TypeScript à la réouverture', () => {
     const source = cell('mesures', 'python')
     const sum = cell('cumul', 'rust', source.id)

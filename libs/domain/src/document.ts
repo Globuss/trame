@@ -1,4 +1,12 @@
-import { cellLanguages, isRustName, MAX_SOURCE, MiB } from '../../execution-contract/src'
+import {
+  cellLanguages,
+  isPythonAlias,
+  isPythonFunctionName,
+  isRustName,
+  isValidCellName,
+  MAX_SOURCE,
+  MiB,
+} from '../../execution-contract/src'
 import { planExecution } from './graph'
 import { imageFieldBytes, readImages } from './images'
 import { parseParameter } from './parameter'
@@ -14,22 +22,6 @@ const cellTypes: ReadonlySet<string> = new Set<CellType>([
   'chart',
   'parameter',
 ])
-
-// Names are bound as identifiers in Python and JavaScript. SQL adapters quote them.
-const reserved = new Set(
-  `
-  and as assert async await break class continue def del elif else except false
-  finally for from global if import in is lambda none nonlocal not or pass raise
-  return true try while with yield
-  case catch const debugger default delete do enum export extends function
-  implements instanceof interface let new null package private protected public
-  static super switch this throw typeof var void
-  arguments console constructor document eval exports globalthis module process
-  prototype require self undefined window
-`
-    .trim()
-    .split(/\s+/),
-)
 
 function assertSize(value: string, limit: number, message: string): void {
   if (value.length > limit || utf8.encode(value).byteLength > limit) throw new Error(message)
@@ -60,17 +52,10 @@ function identifier(value: unknown): string {
   return value
 }
 
-export function isValidCellName(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length <= 64 &&
-    /^[a-z][a-z0-9_]*$/.test(value) &&
-    !reserved.has(value)
-  )
-}
+export { isValidCellName }
 
-function validAlias(alias: string, name: string) {
-  if (!alias.includes('.')) return /^[a-z][A-Za-z0-9_]{0,159}$/.test(alias) && !reserved.has(alias)
+function validBinding(alias: string, name: string) {
+  if (!alias.includes('.')) return isPythonFunctionName(name) && isPythonAlias(alias)
   const namespace = alias.slice(0, alias.indexOf('.'))
   return isValidCellName(namespace) && isRustName(name) && alias === namespace + '.' + name
 }
@@ -90,9 +75,8 @@ function readBindings(value: unknown, type: string, inputs: string[]) {
       typeof cellId !== 'string' ||
       !inputs.includes(cellId) ||
       typeof name !== 'string' ||
-      !/^[a-z][A-Za-z0-9_]{0,63}$/.test(name) ||
       typeof alias !== 'string' ||
-      !validAlias(alias, name) ||
+      !validBinding(alias, name) ||
       aliases.has(alias)
     )
       throw new Error('Fonction liée invalide ou nom déjà utilisé.')

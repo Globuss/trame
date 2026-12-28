@@ -19,6 +19,16 @@ function setup(cell: Cell) {
 }
 
 describe('Commandes de cellule', () => {
+  it.each(['none', 'globalthis'])('choisit un alias valide pour la fonction Python %s', (name) => {
+    const python = makeCell('python', 'calcul', 'def ' + name + '(): return 42')
+    const { session, commands } = setup(python)
+    commands.insertCall(python, name)
+    expect(session.snapshot().doc.cells[1]).toMatchObject({
+      source: 'calcul_' + name + '()',
+      bindings: [{ name, cellId: python.id, alias: 'calcul_' + name }],
+    })
+  })
+
   it('insère un appel TypeScript qualifié juste après sa cellule Rust, sans l’exécuter', () => {
     const rust = makeCell('rust', 'finance', 'pub fn calcul() -> i32 { 42 }')
     const { session, commands, run } = setup(rust)

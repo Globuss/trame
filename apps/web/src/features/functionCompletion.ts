@@ -1,6 +1,7 @@
 import { pickedCompletion, type Completion } from '@codemirror/autocomplete'
 import type { Cell, Notebook } from '@trame/domain'
-import { functionAliases, referenceCandidates } from '@/lib/detection'
+import { referenceCandidates } from '@/lib/detection'
+import { functionAliases } from '@/lib/functionAliases'
 import type { Output } from '@/lib/session'
 import { types } from '@/lib/templates'
 

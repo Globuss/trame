@@ -1,6 +1,6 @@
+import { isPythonFunctionName } from '@trame/execution-contract'
 import type { PyodideAPI } from 'pyodide'
 import {
-  isFunctionName,
   MAX_BINDINGS,
   MAX_LOG,
   MAX_RESULT,
@@ -134,7 +134,7 @@ _describe()
   const result: FunctionDescriptor[] = []
   let bytes = 2
   for (const desc of JSON.parse(data) as FunctionDescriptor[]) {
-    if (!isFunctionName(desc.name)) continue
+    if (!isPythonFunctionName(desc.name)) continue
     bytes += encoder.encode(JSON.stringify(desc)).length + 1
     if (bytes > MAX_LOG || result.length >= MAX_BINDINGS) break
     result.push(desc)

@@ -129,4 +129,14 @@ describe('Interopérabilité Python vers QuickJS', () => {
       session.run('javascript', '', {}, false, [{ ...binding, alias: 'a;1' }]),
     ).rejects.toThrow(/alias/)
   })
+
+  it('valide séparément le nom Python et son alias JavaScript sans modifier la casse', () => {
+    for (const alias of ['globalThis', 'globalthis', 'isNaN', 'parseInt', 'def', 'a'.repeat(161)]) {
+      expect(() => groupBindings([{ ...binding, alias }], {})).toThrow(/alias/)
+    }
+    const alias = 'b'.repeat(160)
+    expect(groupBindings([{ ...binding, name: 'globalthis', alias }], {})[0].names).toEqual({
+      [alias]: 'globalthis',
+    })
+  })
 })

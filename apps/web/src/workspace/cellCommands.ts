@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import type { Cell, CellType } from '@trame/domain'
 import type { InsertType } from '@/features/Common'
+import { functionAliases } from '@/lib/functionAliases'
 import { freshName, makeCell, types } from '@/lib/templates'
 import { isQueryVersion } from '@/lib/sql-query'
 import { emptyNote, planConversion, planInsertion, requiresConfirmation } from './cellPlans'
@@ -25,8 +26,9 @@ export function cellCommands(
 
   function insertCall(cell: Cell, name: string) {
     safe(() => {
-      const alias = cell.type === 'rust' ? cell.name + '.' + name : name
-      const caller = makeCell('typescript', freshName(doc, 'appel_' + name), alias + '()', [cell.id])
+      const caller = makeCell('typescript', freshName(doc, 'appel_' + name), '', [cell.id])
+      const alias = functionAliases(doc, caller)(cell, name)
+      caller.source = alias + '()'
       caller.bindings = [{ cellId: cell.id, name, alias }]
       insert(caller, doc.cells.findIndex((c) => c.id === cell.id) + 1)
     })
