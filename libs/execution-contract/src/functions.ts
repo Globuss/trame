@@ -11,6 +11,8 @@ export type ResolvedFunction = FunctionReference & {
   language: 'python' | 'rust'
   revision: number
   source: string
+  /** Identité éphémère de la définition dans le kernel, hors du document et du registre. */
+  publication?: string
 }
 
 export const MAX_BINDINGS = 64

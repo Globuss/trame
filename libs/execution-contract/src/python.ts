@@ -2,6 +2,8 @@ import type { PublishedFunction } from './functions'
 import { isPythonFunctionName } from './identifiers'
 
 export type PythonBindingGroup = { source: string; names: Record<string, string> }
+export type LivePythonBinding = { alias: string; name: string; publication: string }
+export type PythonSessionLink = { id: string; bindings: LivePythonBinding[] }
 export type PythonFunction = PublishedFunction
 export const MAX_PYTHON_FUNCTIONS = 64
 
