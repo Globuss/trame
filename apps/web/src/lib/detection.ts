@@ -17,6 +17,7 @@ const fencedLanguages: Record<string, Language> = {
   ts: 'typescript',
   rust: 'rust',
   rs: 'rust',
+  r: 'r',
 }
 
 // Un échantillon suffit pour proposer un import. Sa validation complète se fait
@@ -95,6 +96,8 @@ export function detectContent(source: string): Suggestion | null {
   const body = text.replace(/^(?:(?:#|\/\/)[^\n]*\n\s*)+/, '')
   if (pythonPatterns.some((pattern) => pattern.test(body))) return code('python')
   if (rustPatterns.some((pattern) => pattern.test(body))) return code('rust')
+  if (/^(?:[a-zA-Z.][\w.]*[ \t]*<-[ \t]*\S|(?:library|data\.frame|as\.numeric)\s*\()/.test(body))
+    return code('r')
   if (typescriptPatterns.some((pattern) => pattern.test(body))) return code('typescript')
   if (javascriptPatterns.some((pattern) => pattern.test(body))) return code('javascript', 'typescript')
 
@@ -110,6 +113,7 @@ export const commands: SlashCommand[] = [
   { label: '/js', detail: 'JavaScript', action: 'javascript' },
   { label: '/ts', detail: 'TypeScript', action: 'typescript' },
   { label: '/rust', detail: 'Rust avec Podman', action: 'rust' },
+  { label: '/r', detail: 'R avec Podman', action: 'r' },
   { label: '/chart', detail: 'Graphique', action: 'chart' },
   { label: '/data', detail: 'Table de données', action: 'data' },
   { label: '/param', detail: 'Paramètre', action: 'parameter' },
@@ -120,11 +124,16 @@ export const commands: SlashCommand[] = [
 
 export function matchingCommands(prefix: string, type: CellType, hasTextAfter: boolean) {
   if (!/^\/[a-z]*$/i.test(prefix) || (hasTextAfter && type !== 'markdown')) return []
-  return commands.filter(
+  const query = prefix.toLowerCase()
+  const matches = commands.filter(
     ({ label, action }) =>
-      label.startsWith(prefix.toLowerCase()) &&
+      label.startsWith(query) &&
       (!hasTextAfter || action === 'markdown' || cellLanguages.some((language) => language === action)),
   )
+  // La saisie de /r doit pouvoir être validée par Entrée même si /rust est proposé.
+  const exact = matches.findIndex(({ label }) => label === query)
+  if (exact > 0) matches.unshift(...matches.splice(exact, 1))
+  return matches
 }
 
 export function referenceCandidates(doc: Notebook, cell: Cell) {
@@ -134,7 +143,7 @@ export function referenceCandidates(doc: Notebook, cell: Cell) {
     (candidate) =>
       candidate.type !== 'markdown' &&
       !excluded.has(candidate.id) &&
-      (!candidate.parquet || cell.type === 'sql'),
+      (!candidate.parquet || cell.type === 'sql' || cell.type === 'python'),
   )
 }
 

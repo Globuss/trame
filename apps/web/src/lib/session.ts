@@ -9,10 +9,10 @@ import {
   type Notebook,
   type RevisionInput,
 } from '@trame/domain'
-import { KernelSession, type KernelResult } from '@trame/kernels'
+import { KernelSession, type KernelLanguage, type KernelResult } from '@trame/kernels'
 import type { ExecutionPort, ProfileExecution, RunnerProfile } from '../runners/application/execution'
 import { nativeResult, runCell, previewFile } from './cellRuntime'
-import { checkProfile } from '../runners/application/capabilities'
+import { checkProfile, interactiveLanguages, usesSession } from '../runners/application/capabilities'
 import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
 import { asTable } from './tabular'
 import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
@@ -127,7 +127,7 @@ export class Session {
       inputs.push(...pinned.filter((i) => current.get(i.cellId) !== i.revision))
     }
     const { revision } = this.registry.record(cell, { ...result, ms }, inputs, {
-      interactive: this.state.interactive && !cell.parquet && cell.engine !== 'duckdb',
+      interactive: this.state.interactive && usesSession(cell, this.isolated?.profile),
       runner:
         this.isolated &&
         cell.type !== 'chart' &&
@@ -143,7 +143,10 @@ export class Session {
   }
   private detachMissing(doc: Notebook) {
     for (const id of this.files.keys()) {
-      if (!doc.cells.some((c) => c.id === id && c.parquet)) this.files.delete(id)
+      if (!doc.cells.some((c) => c.id === id && c.parquet)) {
+        this.files.delete(id)
+        this.isolated?.releaseFiles?.()
+      }
     }
   }
   // Valider l’aperçu avant de modifier le document. En cas d’échec conserver
@@ -162,8 +165,10 @@ export class Session {
     try {
       const sample = await previewFile(this.kernels, file)
       if (token !== this.token) return false
-      if (!asTable(sample.value)?.length)
+      if (!asTable(sample.value)?.length) {
+        this.isolated?.releaseFiles?.()
         throw new Error('Aperçu Parquet indisponible. Vérifiez le contenu et le nombre de colonnes.')
+      }
       this.set({ running: undefined })
       if (!previous) this.dispatch({ type: 'insert', cell, index })
       else if (!previous.parquet)
@@ -211,8 +216,8 @@ export class Session {
     this.set({ baseline: undefined })
   }
   setInteractive(interactive: boolean) {
-    if (interactive && this.isolated)
-      throw new Error('Le mode interactif nécessite un environnement navigateur.')
+    if (interactive && this.isolated && !interactiveLanguages(this.isolated.profile).length)
+      throw new Error('Ce profil ne propose pas le mode interactif.')
     this.stop()
     this.kernels.dispose()
     this.set(
@@ -220,9 +225,19 @@ export class Session {
       this.record(interactive ? 'Session interactive démarrée' : 'Retour au mode reproductible'),
     )
   }
+  async queryKernel(
+    language: KernelLanguage,
+    action: 'complete' | 'inspect',
+    source: string,
+    cursor: number,
+  ) {
+    if (!this.state.interactive || this.state.running) return
+    return this.isolated?.queryKernel?.(language, action, source, cursor)
+  }
   release() {
     this.stop()
     if (this.state.interactive) this.setInteractive(false)
+    else this.isolated?.dispose()
   }
   snapshot = () => this.state
   subscribe = (cb: Listener) => {
@@ -404,6 +419,7 @@ export class Session {
       checkProfile(
         plan.map((id) => cells.get(id)!),
         this.isolated?.profile,
+        this.state.interactive,
       )
     }
     if (this.state.interactive && !target) {
@@ -436,7 +452,7 @@ export class Session {
           this.state.results,
           this.files,
           this.kernels,
-          this.state.interactive,
+          this.state.interactive && usesSession(cell, this.isolated?.profile),
           sql?.values,
         )
         const result = 'then' in pending ? await pending : pending

@@ -14,12 +14,14 @@ function service(status: number) {
       return 'Ouvrez Trame directement depuis le serveur local puis réessayez.'
     case 409:
       return 'Le profil a changé. Sélectionnez de nouveau l’environnement.'
+    case 410:
+      return 'Les variables en mémoire ont été perdues. Utilisez « Tout exécuter » pour redémarrer les moteurs et relancer le carnet.'
     case 413:
       return 'Réduisez la taille du code, des entrées ou des fichiers joints.'
     case 415:
       return 'Le serveur refuse le format envoyé. Vérifiez la version de Trame et le proxy.'
     case 429:
-      return 'Un calcul est déjà en cours. Attendez sa fin avant de relancer.'
+      return 'Attendez la fin du calcul ou fermez une session inactive avant de relancer.'
     case 502:
       return 'Vérifiez l’image du moteur et les limites du profil.'
     case 503:
@@ -55,6 +57,7 @@ function rustCompilation(detail: string): Diagnostic {
 export function diagnose(cell: Cell, error: unknown): Diagnostic {
   const detail = error instanceof Error ? error.message : ''
   if (error instanceof RunnerRequestError) {
+    if (error.status === 410) return { title: 'Session interactive expirée', hint: service(410) }
     const title = error.status
       ? 'Erreur du serveur de calcul (HTTP ' + error.status + ')'
       : 'Serveur de calcul inaccessible'

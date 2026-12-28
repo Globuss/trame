@@ -70,6 +70,7 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
     ),
     sql: key ? 'SELECT * FROM "' + key + '" LIMIT 10;' : 'SELECT 1 AS resultat;',
     python: 'sum([1, 2, 3])',
+    r: 'valeurs <- c(1, 2, 3)\nmean(valeurs)',
     javascript: '[1, 2, 3].map(n => n * 2)',
     typescript: 'const total: number = 1 + 2 + 3\ntotal',
     rust: 'let total: u64 = (1..=1_000).sum();\njson!({ "total": total })',

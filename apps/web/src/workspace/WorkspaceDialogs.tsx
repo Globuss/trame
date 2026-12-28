@@ -47,6 +47,7 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
           setError={files.setImportError}
           busy={busy}
           parquet={previous?.parquet}
+          environment={workspace.state.environment}
           replace={previous?.name}
           choose={chooseFile}
           drop={importFile}

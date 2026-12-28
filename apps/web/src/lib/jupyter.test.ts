@@ -98,13 +98,30 @@ describe('Jupyter nbformat 4', () => {
     expect(importJupyter(JSON.stringify(nb), 'test.ipynb').doc.cells[0].source).toBe('2 + 5')
   })
 
+  it('reconnaît le noyau IRkernel sans exécuter les sorties et conserve un carnet R exécutable', () => {
+    const nb = {
+      nbformat: 4,
+      metadata: { kernelspec: { name: 'ir' } },
+      cells: [{ cell_type: 'code', source: 'x <- 1', outputs: [{ text: 'privé' }] }],
+    }
+    const { doc, warnings } = importJupyter(JSON.stringify(nb), 'R.ipynb')
+    expect(doc.cells[0]).toMatchObject({ type: 'r', source: 'x <- 1' })
+    expect(warnings.join(' ')).toContain('Podman')
+    expect(JSON.parse(exportJupyter(doc))).toMatchObject({
+      metadata: { kernelspec: { name: 'ir', language: 'R' } },
+      cells: [{ cell_type: 'code', source: 'x <- 1', outputs: [] }],
+    })
+  })
+
   it('ne requalifie pas un langage inconnu en Python', () => {
     const nb = {
       nbformat: 4,
-      metadata: { kernelspec: { language: 'r' } },
-      cells: [{ cell_type: 'code', source: 'x <- 1' }],
+      metadata: { kernelspec: { language: 'julia' } },
+      cells: [{ cell_type: 'code', source: 'x = 1' }],
     }
-    expect(importJupyter(JSON.stringify(nb), 'R.ipynb').doc.cells[0]).toMatchObject({ type: 'markdown' })
+    expect(importJupyter(JSON.stringify(nb), 'test.ipynb').doc.cells[0]).toMatchObject({
+      type: 'markdown',
+    })
   })
 
   it('refuse les champs sources invalides et les graphes Trame falsifiés', () => {

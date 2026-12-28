@@ -46,6 +46,7 @@ export function notebookPrompt(instruction: string) {
     'Pour un réglage, utilise parameter sans dépendance et une source comme {"kind":"range","label":"Seuil","value":48,"min":0,"max":120,"step":1}. Référence le paramètre seuil avec {{seuil}} dans le Markdown, (SELECT value FROM seuil) en SQL ou son nom en code. Déclare-le dans dependsOn du code ou du SQL.',
     'Utilise sql (SQLite), python standard, javascript ou typescript synchrones. Termine les scripts par une expression sérialisable en JSON, sans return global.',
     'Si la consigne demande explicitement Rust, utilise le type rust avec Podman. ' + rustInstructions,
+    'Si la consigne demande le langage R, utilise le type r avec Podman et termine par une valeur ou un data.frame.',
     'Pas de réseau, de fichier externe, d’installation ni de résultat calculé. Signale les données fictives.',
     instruction,
   ].join('\n\n')

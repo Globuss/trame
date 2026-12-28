@@ -8,7 +8,7 @@ import { AddBlock } from '@/features/Common'
 import { ApplicationForm } from '@/features/ApplicationForm'
 import { InlineTitle } from './InlineTitle'
 import { FirstSteps } from './FirstSteps'
-import { labels, missingKernel } from '@/runners/application/capabilities'
+import { interactiveLabels, labels, missingKernel } from '@/runners/application/capabilities'
 import { RunnerControl } from '@/runners/RunnerControl'
 import { emptyNote } from './cellPlans'
 import { Horizon } from './Horizon'
@@ -152,7 +152,9 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             onClick={() => togglePanel('engine')}
           >
             <SlidersHorizontal size={14} />
-            Variables partagées en mode interactif
+            {state.environment
+              ? 'Mode interactif pour ' + interactiveLabels(state.environment)
+              : 'Variables partagées en mode interactif'}
           </button>
         )}
         {appMode && (

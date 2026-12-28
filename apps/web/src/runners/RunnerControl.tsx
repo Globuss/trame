@@ -14,14 +14,9 @@ import { Button } from '@/components/ui/button'
 import * as ui from '@/components/ui/notebook'
 import type { Session } from '@/lib/session'
 import { useRunnerControl, useRunWithProfile } from './useRunnerControl'
-import { labels, missingKernel } from './application/capabilities'
+import { interactiveLabels, labels, missingKernel } from './application/capabilities'
 import type { RunnerProfile } from './application/execution'
-
-function fileLimit(mib: number) {
-  return mib % 1024 === 0
-    ? (mib / 1024).toLocaleString('fr-FR') + ' Gio'
-    : mib.toLocaleString('fr-FR') + ' Mio'
-}
+import { KernelHelpNotice, parquetNotice } from './profileNotices'
 
 export function RunnerControl({ session, inline = false }: { session: Session; inline?: boolean }) {
   const {
@@ -97,14 +92,12 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
         {selected && (
           <div className="space-y-2 border-l-2 border-primary pl-3 text-ui leading-relaxed">
             <p>
-              Le serveur local recevra le code exécuté et ses entrées liées.{' '}
-              {selected.languages.includes('duckdb') && selected.maxFileMiB > 0
-                ? parquetNotice(selected)
-                : 'Ce profil ne permet pas de joindre des fichiers Parquet.'}
+              Le serveur local recevra le code exécuté et ses entrées liées. {parquetNotice(selected)}
             </p>
+            <KernelHelpNotice profile={selected} />
             <p className="text-muted-foreground">
-              Un conteneur par cellule, sans mode interactif ni appels de fonctions entre langages.
-              Utilisez uniquement des carnets de confiance.
+              Les appels de fonctions entre langages nécessitent le navigateur. Utilisez uniquement des
+              carnets de confiance.
             </p>
           </div>
         )}
@@ -122,14 +115,6 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
 }
 const option =
   'flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-medium transition-colors hover:bg-paper has-checked:border-ring has-checked:bg-active/40 has-disabled:cursor-default [&_input]:mt-1 [&_small]:mt-1 [&_small]:block [&_small]:text-xs [&_small]:font-normal [&_small]:text-subtle'
-
-function parquetNotice(profile: RunnerProfile) {
-  return (
-    'Chaque lecture, aperçu inclus, envoie une copie temporaire du fichier Parquet complet. Limite de ' +
-    fileLimit(profile.maxFileMiB) +
-    ' par calcul.'
-  )
-}
 
 function CatalogStatus({ catalog }: Pick<ReturnType<typeof useRunnerControl>, 'catalog'>) {
   if (catalog.isFetching)
@@ -186,6 +171,9 @@ function ProfileChoices({
             <small>
               {p.cpus} CPU, {p.memoryMiB} Mio de mémoire, {p.timeoutMs / 1000} s par cellule
             </small>
+            {interactiveLabels(p) && (
+              <small>Mode interactif disponible pour {interactiveLabels(p)}</small>
+            )}
           </span>
         </label>
       ))}
@@ -236,7 +224,12 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
               Profil {selected.label}
             </p>
           ))}
-        {selected && parquet && <p className={ui.muted}>{parquetNotice(selected)}</p>}
+        {selected && (parquet || selected.reuseParquet || interactiveLabels(selected)) && (
+          <div className={ui.muted}>
+            {(parquet || selected.reuseParquet) && <p>{parquetNotice(selected)}</p>}
+            <KernelHelpNotice profile={selected} />
+          </div>
+        )}
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">Annuler</Button>

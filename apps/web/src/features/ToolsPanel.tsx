@@ -13,6 +13,9 @@ import { Glyph } from './Common'
 import { PanelFrame } from './PanelFrame'
 import { Modal } from './Panels'
 import { types } from '@/lib/templates'
+import { interactiveLabels } from '@/runners/application/capabilities'
+import { KernelHelpNotice } from '@/runners/profileNotices'
+import { KERNEL_IDLE_MS, KERNEL_LIFETIME_MS } from '@trame/execution-contract'
 
 export type ExtraPanel = 'find' | 'graph' | 'compare' | 'engine'
 type Props = { type: ExtraPanel; session: Session; close: () => void; jump: (id: string) => void }
@@ -42,6 +45,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
     session.snapshot,
   )
   const [heading, Icon] = headings[type]
+  const shared = environment && interactiveLabels(environment)
   const found = doc.cells.filter((c) => c.name.includes(query) || c.source.includes(query))
   const changed = found.filter(
     (c) => !['data', 'chart', 'parameter'].includes(c.type) && c.source.includes(query),
@@ -213,34 +217,46 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
           </button>
           <button
             className={ui.traceCard}
-            disabled={!!environment}
+            disabled={!!environment && !shared}
             aria-pressed={interactive}
             onClick={() => {
-              if (!interactive && !environment) session.setInteractive(true)
+              if (!interactive) session.setInteractive(true)
             }}
           >
             Interactif{' '}
             <small>
-              Les cellules d’un même langage partagent leurs variables en mémoire. SQLite conserve les
-              tables créées. Une exécution complète redémarre les moteurs.
+              {environment
+                ? shared
+                  ? 'Mémoire partagée entre cellules du même langage (' +
+                    shared +
+                    '). Les autres moteurs restent isolés.'
+                  : 'Ce profil fonctionne uniquement en mode reproductible.'
+                : 'Les cellules d’un même langage partagent leurs variables en mémoire. SQLite conserve les tables créées.'}
             </small>
           </button>
-          {environment && (
-            <p>
-              Le profil Podman « {environment.label} » fonctionne uniquement en mode reproductible. Pour
-              partager des variables, choisissez le navigateur dans Environnement.
-            </p>
+          {environment && shared && (
+            <>
+              <p>
+                La session interactive expire après {KERNEL_IDLE_MS / 60_000} minutes d’inactivité ou au
+                bout de {KERNEL_LIFETIME_MS / 60_000} minutes. Une erreur de code peut laisser des
+                variables modifiées en mémoire.
+              </p>
+              <KernelHelpNotice profile={environment} />
+            </>
           )}
           {interactive && (
             <>
               <p>
-                Les variables partagées ne figurent pas dans le graphe. Une erreur de calcul réinitialise
-                le langage concerné. Quitter le carnet termine la session interactive.
+                Les variables partagées ne figurent pas dans le graphe. Une exécution complète redémarre
+                les moteurs. Quitter le carnet termine la session interactive.
               </p>
-              <p>
-                En JavaScript et TypeScript, préférez une affectation ou <code>var</code> si vous comptez
-                rejouer la cellule. Terminez les transactions SQLite dans la cellule qui les ouvre.
-              </p>
+              {!environment && (
+                <p>
+                  Une erreur de calcul réinitialise le langage concerné. En JavaScript et TypeScript,
+                  préférez une affectation ou <code>var</code> si vous comptez rejouer la cellule.
+                  Terminez les transactions SQLite dans la cellule qui les ouvre.
+                </p>
+              )}
               <Button variant="outline" onClick={() => session.setInteractive(true)}>
                 Redémarrer les moteurs
               </Button>

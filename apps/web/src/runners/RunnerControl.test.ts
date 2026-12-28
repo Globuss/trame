@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { Cell } from '@trame/domain'
 import { Session } from '@/lib/session'
+import { shortcutText } from '@/lib/shortcuts'
 import { blank, makeCell } from '@/lib/templates'
 import { RunWithProfile } from './RunnerControl'
 import type { Catalog, RunnerProfile } from './application/execution'
@@ -52,6 +53,25 @@ function prompt(catalog: Catalog, cells: Cell[] = [rust], refresh = false) {
 }
 
 describe('Autorisation au premier calcul', () => {
+  it('explique au premier calcul R les suggestions sur demande et la réutilisation des fichiers', () => {
+    const kernel = { interactive: true, inspection: true, completion: true }
+    const interactive: RunnerProfile = {
+      ...profile,
+      languages: ['python', 'r', 'duckdb'],
+      capabilities: { python: { ...kernel, parquet: true }, r: kernel },
+      reuseParquet: true,
+    }
+    const html = prompt({ available: true, enabled: true, profiles: [interactive] }, [
+      makeCell('r', 'moyenne', 'mean(c(1,2))'),
+    ])
+    expect(html).toContain('Exécuter R sur le serveur local')
+    expect(html).toContain('fichier Parquet complet')
+    expect(html).toContain('Python Jupyter en mode reproductible')
+    expect(html).toContain('10 minutes d’inactivité')
+    expect(html).toContain(shortcutText('completion'))
+    expect(html).not.toContain('mean(')
+  })
+
   it('propose le seul profil compatible sans lancer le calcul ni exposer le code', () => {
     const html = prompt({ available: true, enabled: true, profiles: [profile] })
     expect(html).toContain('Exécuter Rust sur le serveur local')

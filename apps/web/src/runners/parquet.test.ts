@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest'
+import { Session } from '@/lib/session'
+import { blank, makeCell } from '@/lib/templates'
+import { exportRegistry } from '@/lib/registry-export'
+import { IsolatedExecution, type RunnerProfile } from './application/execution'
+import { HttpRunners } from './infrastructure/http'
+import { compatibleProfiles, ProfileRequired } from './application/capabilities'
+
+const profile: RunnerProfile = {
+  id: 'jupyter',
+  label: 'Jupyter',
+  version: 'a'.repeat(64),
+  languages: ['duckdb', 'python'],
+  cpus: 1,
+  memoryMiB: 768,
+  maxFileMiB: 32768,
+  timeoutMs: 30000,
+  capabilities: { python: { interactive: true, completion: true, inspection: true, parquet: true } },
+  reuseParquet: true,
+}
+
+function setup() {
+  const files = { ventes: new File(['PAR1....PAR1'], 'privé.parquet') }
+  const requests: {
+    language: string
+    parquet: { id: string; action: string }
+    bytes: number
+    files: { name: string }[]
+  }[] = []
+  let expired = false
+  const http = new HttpRunners(async (_url, options) => {
+    const packet = await (options!.body as Blob).arrayBuffer()
+    const offset = new DataView(packet).getUint32(0) + 4
+    const metadata = JSON.parse(new TextDecoder().decode(packet.slice(4, offset)))
+    requests.push({ ...metadata, bytes: packet.byteLength - offset })
+    if (expired && metadata.parquet.action === 'read') return Response.json({}, { status: 410 })
+    return Response.json({ value: [{ n: 42 }], stdout: '' })
+  })
+  const runner = new IsolatedExecution(profile, http)
+  return {
+    runner,
+    files,
+    requests,
+    expire: () => {
+      expired = true
+    },
+  }
+}
+
+describe('Partage temporaire d’un lot Parquet', () => {
+  it('relie le fichier à Python avec un profil compatible sans confondre l’aperçu et les données', async () => {
+    const file = { ...makeCell('data', 'ventes', ''), parquet: true as const }
+    const python = makeCell('python', 'total', 'ventes.count("*").fetchone()[0]', [file.id])
+    const cells = [file, python]
+    const session = new Session(blank('Test', cells))
+    const { runner, files, requests } = setup()
+    expect(compatibleProfiles(cells, [{ ...profile, capabilities: undefined }, profile])).toEqual([
+      profile,
+    ])
+    await expect(session.run(python.id)).rejects.toBeInstanceOf(ProfileRequired)
+    session.setEnvironment(runner)
+    await session.attachParquet(file, files.ventes, 0)
+    await session.run(python.id)
+    expect(requests.map((r) => [r.language, r.parquet.action, r.bytes])).toEqual([
+      ['duckdb', 'store', 12],
+      ['python', 'read', 0],
+    ])
+    expect(requests[0].parquet.id).toBe(requests[1].parquet.id)
+    expect(requests[1].files[0].name).toBe('ventes')
+    expect(exportRegistry(session.registry)).not.toContain(requests[0].parquet.id)
+    expect(JSON.stringify(requests)).not.toContain('privé')
+    session.release()
+    await vi.waitFor(() => expect(requests.at(-1)?.parquet.action).toBe('close'))
+    session.setInteractive(true)
+    await expect(session.run(python.id)).rejects.toThrow(/mode reproductible/)
+  })
+
+  it('une référence périmée autorise un seul nouvel envoi et deux fichiers de même taille restent distincts', async () => {
+    const { runner, files, requests, expire } = setup()
+    const run = () => runner.run('duckdb', 'SELECT * FROM ventes', {}, false, undefined, files)
+    await run()
+    expire()
+    await run()
+    files.ventes = new File(['PAR1....PAR1'], 'privé.parquet')
+    await run()
+    const uploads = requests.filter((r) => r.parquet.action === 'store')
+    expect(new Set(uploads.map((r) => r.parquet.id)).size).toBe(3)
+    expect(requests.filter((r) => r.parquet.action === 'read')).toHaveLength(1)
+    expect(uploads.map((r) => r.bytes)).toEqual([12, 12, 12])
+  })
+})

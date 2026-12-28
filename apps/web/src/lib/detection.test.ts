@@ -26,6 +26,8 @@ describe('Reconnaître le contenu d’une nouvelle note', () => {
     ['let total: u64 = (1..=1_000).sum();\ntotal', 'rust'],
     ['json!({ "prix": 42 })', 'rust'],
     ['let mut n = 0;', 'rust'],
+    ['ventes <- c(1, 2, 3)', 'r'],
+    ['data.frame(prix = c(1, 2, 3))', 'r'],
   ])('propose le langage du texte « %s » en préservant la source', (source, language) => {
     expect(detectContent(source)).toEqual({ kind: 'code', languages: [language], source })
   })
@@ -153,6 +155,7 @@ describe('Choisir une commande dans l’éditeur', () => {
       '/js',
       '/ts',
       '/rust',
+      '/r',
       '/chart',
       '/data',
       '/param',
@@ -177,6 +180,17 @@ describe('Choisir une commande dans l’éditeur', () => {
     expect(rust.onRun).not.toHaveBeenCalled()
     expect(matchingCommands('4/', 'python', false)).toEqual([])
     expect(matchingCommands('/sql', 'python', true)).toEqual([])
+  })
+
+  it('convertit une note en R et lie une variable sans proposer de méthodes JavaScript', async () => {
+    const command = await complete('markdown', '/r')
+    expect(command.labels).toEqual(['/r', '/rust'])
+    command.choose('/r')
+    expect(command.onConvert).toHaveBeenCalledWith('r', '')
+    const code = await complete('r', 'mean(@ven')
+    expect(code.choose('@ventes')).toBe('mean(ventes')
+    expect(code.onReference).toHaveBeenCalledWith('prices')
+    expect((await complete('r', 'data.')).labels).not.toContain('map')
   })
 
   it.each([

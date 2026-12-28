@@ -35,6 +35,7 @@ function messages(request: SuggestionRequest) {
     duckdb:
       'Écris une requête DuckDB sur les tables liées en mémoire, sans extension externe. Les tables portent le nom de leur bloc. Donne un nom unique à chaque colonne.',
     rust,
+    r: 'Écris en R de base. Termine par une valeur compatible avec JSON ou un data.frame à colonnes nommées.',
     python:
       'Écris en Python standard, sans paquets tiers. Termine par une expression sérialisable en JSON.',
     javascript:

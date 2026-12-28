@@ -18,6 +18,9 @@ import { PanelFrame } from './PanelFrame'
 import { FileDropZone } from './FileDropZone'
 import { type Session } from '@/lib/session'
 import { types } from '@/lib/templates'
+import { KERNEL_IDLE_MS } from '@trame/execution-contract'
+import type { RunnerProfile } from '@/runners/application/execution'
+import { parquetNotice } from '@/runners/profileNotices'
 
 export function ImportDialog({
   close,
@@ -28,6 +31,7 @@ export function ImportDialog({
   paste,
   busy,
   parquet,
+  environment,
   replace,
 }: {
   close: () => void
@@ -38,6 +42,7 @@ export function ImportDialog({
   paste: (csv: string) => void
   busy: boolean
   parquet?: boolean
+  environment?: RunnerProfile
   replace?: string
 }) {
   const [csv, setCsv] = useState('')
@@ -105,8 +110,9 @@ export function ImportDialog({
           />
           {(!replace || parquet) && (
             <p className="text-xs leading-relaxed text-subtle">
-              Avec Podman, le serveur reçoit une copie temporaire du fichier Parquet complet à chaque
-              lecture, y compris pour l’aperçu.
+              {environment
+                ? parquetNotice(environment)
+                : 'Le fichier reste dans cet onglet. Avec Podman, le serveur reçoit le fichier Parquet complet dès l’aperçu.'}
             </p>
           )}
           <details className="border-t pt-2 text-ui text-subtle [&_h3]:mt-3 [&_h3]:font-medium [&_h3]:text-heading [&_p]:mt-1 [&_p]:leading-relaxed">
@@ -347,13 +353,20 @@ function PrivacyGuide() {
         Le navigateur exécute le code avec une limite de 30 secondes par cellule. En mode interactif, les
         variables et les tables peuvent rester accessibles aux calculs suivants du même langage. Avec
         Podman, le serveur reçoit le code des cellules exécutées et leurs entrées, y compris les fichiers
-        Parquet complets pour chaque lecture. Il supprime les copies en fin de calcul. Un arrêt brutal
-        peut laisser des fichiers temporaires. N’exécutez que du code de confiance.
+        Parquet complets dès l’aperçu. Par défaut, il supprime les copies en fin de calcul. Les profils
+        avec réutilisation conservent le dernier lot pour DuckDB et, si disponible, Python Jupyter en
+        mode reproductible. Il expire à la fermeture du carnet ou après {KERNEL_IDLE_MS / 60_000} minutes
+        d’inactivité. Un arrêt brutal peut laisser des fichiers temporaires. N’exécutez que du code de
+        confiance.
+      </p>
+      <p>
+        La détection du langage reste dans le navigateur. En mode interactif avec Podman, les suggestions
+        du moteur actif et la documentation sont demandées uniquement avec{' '}
+        <kbd>{shortcutText('completion')}</kbd>. Le serveur local reçoit alors le nom à compléter.
       </p>
       <h3>Assistant</h3>
       <p>
-        La détection du langage et les suggestions de l’éditeur restent locales. Avec l’assistant,
-        vérifiez le texte et les éléments joints avant de confirmer l’envoi à un modèle. Ollama
+        Vérifiez le texte et les éléments joints avant de confirmer l’envoi à un modèle. Ollama
         fonctionne localement. Avec OpenRouter, des fournisseurs externes reçoivent le contenu partagé et
         peuvent facturer la demande.
       </p>
@@ -405,8 +418,8 @@ function QuickGuide() {
       <h3>Relier les calculs</h3>
       <p>
         Dans le code, tapez <kbd>@</kbd> puis sélectionnez une entrée. Son nom devient une variable en
-        Python, JavaScript ou TypeScript. En SQL, un tableau devient une table et un paramètre s’insère
-        sous forme de sous-requête.
+        Python, R, JavaScript ou TypeScript. En SQL, un tableau devient une table et un paramètre
+        s’insère sous forme de sous-requête.
       </p>
       <p>
         En Rust, choisissez un profil Podman avec Rust dans « Environnement ». Tapez <kbd>@</kbd> puis
@@ -443,10 +456,10 @@ function QuickGuide() {
       <h3>Choisir le mode de calcul</h3>
       <p>
         Dans « Environnement », choisissez le navigateur ou un profil Podman proposé par votre serveur
-        local. Chaque calcul repart de zéro avec ses entrées déclarées. Avec le navigateur, dans « Outils
-        du carnet », ouvrez « Mode de calcul » pour activer le mode interactif. Les cellules d’un même
-        langage partagent alors leurs variables et leurs tables. Comme les liens implicites ne sont pas
-        suivis, une actualisation redémarre les moteurs et relance tout.
+        local. Par défaut, chaque calcul repart de zéro avec ses entrées déclarées. Dans « Outils du
+        carnet », ouvrez « Mode de calcul » pour activer le mode interactif sur les moteurs compatibles.
+        Les cellules d’un même langage partagent alors leurs variables. Comme les liens implicites ne
+        sont pas suivis, une actualisation redémarre les moteurs et relance tout.
       </p>
       <h3>Conserver son travail</h3>
       <p>

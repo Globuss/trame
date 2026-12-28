@@ -90,7 +90,7 @@ export function runCell(
     const input = cells.get(dep)!
     if (!input.parquet) continue
     const file = attachments.get(dep)
-    if (!file || cell.engine !== 'duckdb')
+    if (!file || (cell.engine !== 'duckdb' && cell.type !== 'python'))
       throw new Error('Reliez le fichier Parquet « ' + input.name + ' » à DuckDB.')
     files[input.name] = file
   }
@@ -110,6 +110,8 @@ export function runCell(
   if (cell.parquet && parquet) return previewFile(kernels, parquet)
   if (cell.engine === 'duckdb')
     return kernels.run('duckdb', cell.source, inputs, false, undefined, files)
+  if (cell.type === 'python' && Object.keys(files).length)
+    return kernels.run('python', cell.source, inputs, false, undefined, files)
   if (cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter')
     return nativeResult(cell, Object.values(inputs)[0])
   if (bindings.length) return kernels.run(cell.type, cell.source, inputs, interactive, bindings)

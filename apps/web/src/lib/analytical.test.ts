@@ -114,7 +114,7 @@ describe('Analyses locales avec DuckDB', () => {
       session.dispatch({
         type: 'insert',
         index: 0,
-        cell: makeCell('python', 'non', 'source_p', [source.id]),
+        cell: makeCell('typescript', 'non', 'source_p', [source.id]),
       }),
     ).toThrow(/DuckDB/)
   })

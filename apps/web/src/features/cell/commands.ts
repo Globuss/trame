@@ -48,7 +48,7 @@ export function cellCommands(cell: Cell, index: number, session: CellSession) {
       send({
         type: 'update',
         id: cell.id,
-        patch: { dependsOn, ...(parquet && { engine: 'duckdb' }) },
+        patch: { dependsOn, ...(parquet && current.type === 'sql' && { engine: 'duckdb' }) },
       })
     }
   }

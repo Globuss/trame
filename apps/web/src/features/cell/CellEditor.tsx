@@ -27,6 +27,7 @@ export function CellEditor({ view }: { view: CellViewState }) {
           cell={cell}
           doc={doc}
           outputs={results}
+          queryKernel={(...args) => view.session.queryKernel(...args)}
           autoDetect={isMd && autoFocus}
           onCommand={(what, csv) => (what === 'ai' ? assist() : upload(csv))}
           onConvert={convert}

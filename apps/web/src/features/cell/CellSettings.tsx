@@ -104,9 +104,11 @@ function InputChoices({
       <p className="my-1.5 text-cell text-subtle">
         {cell.type === 'sql'
           ? 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
-          : cell.type === 'rust'
-            ? 'Tapez @ dans l’éditeur pour insérer une entrée sous la forme inputs["nom"].'
-            : 'Utilisez le nom de chaque entrée comme variable dans votre code.'}
+          : cell.type === 'python' && options.some((c) => c.parquet)
+            ? 'Avec Jupyter en mode reproductible, un fichier Parquet devient une relation DuckDB. Pour compter les lignes, utilisez ventes.count("*").fetchone()[0] en adaptant le nom.'
+            : cell.type === 'rust'
+              ? 'Tapez @ dans l’éditeur pour insérer une entrée sous la forme inputs["nom"].'
+              : 'Utilisez le nom de chaque entrée comme variable dans votre code.'}
       </p>
       <div className="grid max-h-40 grid-cols-1 gap-1 overflow-auto overscroll-contain @min-[545px]:grid-cols-2">
         {options.length ? (

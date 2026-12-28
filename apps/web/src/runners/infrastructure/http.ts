@@ -1,4 +1,5 @@
 import { isKernelLanguage } from '@trame/execution-contract'
+import { KernelCellError } from '../application/interactiveKernels'
 import {
   RunnerRequestError,
   type Calculation,
@@ -8,6 +9,30 @@ import {
 } from '../application/execution'
 import { validateResult } from '@trame/kernels'
 import { encode } from './encode'
+
+function validCapabilities(profile: RunnerProfile) {
+  if (
+    profile.reuseParquet !== undefined &&
+    (profile.reuseParquet !== true || !profile.languages.includes('duckdb'))
+  )
+    return false
+  const { capabilities, languages } = profile
+  if (capabilities === undefined) return true
+  return (
+    !!capabilities &&
+    typeof capabilities === 'object' &&
+    !Array.isArray(capabilities) &&
+    Object.entries(capabilities).every(
+      ([language, caps]) =>
+        isKernelLanguage(language) &&
+        languages.includes(language) &&
+        (caps?.parquet === undefined || (language === 'python' && caps.parquet === true)) &&
+        typeof caps?.interactive === 'boolean' &&
+        typeof caps?.completion === 'boolean' &&
+        typeof caps?.inspection === 'boolean',
+    )
+  )
+}
 
 function httpFailure(status: number, message?: unknown) {
   const fallback: Record<number, string> = {
@@ -66,7 +91,8 @@ export class HttpRunners implements RunnerGateway {
           typeof p.id !== 'string' ||
           typeof p.version !== 'string' ||
           !Array.isArray(p.languages) ||
-          !p.languages.every(isKernelLanguage),
+          !p.languages.every(isKernelLanguage) ||
+          !validCapabilities(p),
       )
     )
       throw new Error('Catalogue de calcul incompatible. Vérifiez que Trame et son serveur sont à jour.')
@@ -77,11 +103,14 @@ export class HttpRunners implements RunnerGateway {
     const data = await this.send('/api/runners/run', signal, {
       method: 'POST',
       body,
+      ...((calculation.session?.action === 'close' || calculation.parquet?.action === 'close') && {
+        keepalive: true,
+      }),
       // Préserver l’origine locale exigée par l’API malgré la politique globale no-referrer.
       referrerPolicy: 'same-origin',
       headers: { 'X-Trame-Run': '1' },
     })
-    if (typeof data?.error === 'string') throw new Error(data.error)
+    if (typeof data?.error === 'string') throw new KernelCellError(data.error)
     if (!data || typeof data.stdout !== 'string' || !Object.hasOwn(data, 'value'))
       throw new Error('Réponse de calcul invalide.')
     const result = validateResult({ value: data.value, stdout: data.stdout })

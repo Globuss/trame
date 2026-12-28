@@ -43,7 +43,7 @@ export function planExecution(doc: Notebook, targetId?: string): string[] {
     pending.add(cell.id)
     for (const id of cell.dependsOn) {
       const input = lookup(cells, id)
-      if (input.parquet && (cell.type !== 'sql' || cell.engine !== 'duckdb'))
+      if (input.parquet && cell.type !== 'python' && (cell.type !== 'sql' || cell.engine !== 'duckdb'))
         throw new Error(
           'Interrogez d’abord le fichier Parquet dans une cellule SQL DuckDB puis utilisez son résultat.',
         )

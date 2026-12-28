@@ -39,7 +39,7 @@ describe('Relier les entrées du carnet', () => {
     expect(kernel.run).not.toHaveBeenCalled()
   })
 
-  it('écarte les notes, les cycles transitifs et le Parquet hors SQL', () => {
+  it('écarte les notes et les cycles et réserve les références Parquet à SQL et Python', () => {
     const data = makeCell('data', 'ventes', '[]')
     const file = { ...makeCell('data', 'commandes', ''), parquet: true as const }
     const note = makeCell('markdown', 'introduction', '')
@@ -48,7 +48,8 @@ describe('Relier les entrées du carnet', () => {
     const chart = makeCell('chart', 'bilan', '', [analysis.id])
     const doc = blank('Carnet', [note, data, file, sql, analysis, chart])
     expect(eligibleSources(doc, sql)).toEqual([data, file])
-    expect(eligibleSources(doc, analysis)).toEqual([data, sql])
+    expect(eligibleSources(doc, analysis)).toEqual([data, file, sql])
+    expect(eligibleSources(doc, { ...analysis, type: 'r' })).toEqual([data, sql])
   })
 })
 

@@ -29,6 +29,8 @@ export async function encode(profile: RunnerProfile, request: Calculation, signa
   const header = JSON.stringify({
     profile: profile.id,
     ticket: request.ticket,
+    session: request.session,
+    parquet: request.parquet,
     version: profile.version,
     language,
     source,
@@ -40,7 +42,8 @@ export async function encode(profile: RunnerProfile, request: Calculation, signa
   const size = new ArrayBuffer(4)
   new DataView(size).setUint32(0, metadata.size)
   // Le contenu des fichiers Parquet reste référencé directement par le Blob.
-  return new Blob([size, metadata, ...attachments.map(([, file]) => file)], {
+  const contents = request.parquet?.action === 'read' ? [] : attachments.map(([, file]) => file)
+  return new Blob([size, metadata, ...contents], {
     type: 'application/octet-stream',
   })
 }

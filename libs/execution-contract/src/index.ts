@@ -1,5 +1,5 @@
 // DuckDB est un moteur de cellule SQL. Le document conserve le type « sql ».
-export const cellLanguages = ['python', 'sql', 'javascript', 'typescript', 'rust'] as const
+export const cellLanguages = ['python', 'sql', 'javascript', 'typescript', 'rust', 'r'] as const
 export const kernelLanguages = [...cellLanguages, 'duckdb'] as const
 export type CellLanguage = (typeof cellLanguages)[number]
 export type KernelLanguage = (typeof kernelLanguages)[number]
@@ -33,6 +33,7 @@ const browser: Record<KernelLanguage, boolean> = {
   javascript: true,
   typescript: true,
   rust: false,
+  r: false,
   duckdb: true,
 }
 

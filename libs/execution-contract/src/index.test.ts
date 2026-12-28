@@ -14,6 +14,9 @@ describe('Moteurs de calcul', () => {
       'duckdb',
     ])
     expect(supportsBrowser('rust')).toBe(false)
+    expect(cellLanguages).toContain('r')
+    expect(isKernelLanguage('r')).toBe(true)
+    expect(supportsBrowser('r')).toBe(false)
   })
 
   it('refuse les identifiants non déclarés sans convertir les valeurs', () => {

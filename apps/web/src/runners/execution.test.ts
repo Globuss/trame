@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Cell } from '@trame/domain'
 import type { KernelResult } from '@trame/kernels'
+import { kernelLanguages } from '@trame/execution-contract'
 import { exportRegistry } from '@/lib/registry-export'
 import { CellFailure } from '@/lib/cellFailure'
 import { Session } from '@/lib/session'
@@ -309,12 +310,12 @@ describe('Transport HTTP local injecté', () => {
       .fn<typeof fetch>()
       .mockImplementation(async () => Response.json({ value: null, stdout: 'ok' }))
     const http = new HttpRunners(request)
-    for (const language of ['python', 'javascript', 'typescript', 'sql', 'duckdb', 'rust'] as const) {
+    for (const language of kernelLanguages) {
       await expect(
         http.execute({ ...profile, languages: [language] }, { ...calculation, language }, signal),
       ).resolves.toEqual({ value: null, stdout: 'ok' })
     }
-    expect(request).toHaveBeenCalledTimes(6)
+    expect(request).toHaveBeenCalledTimes(kernelLanguages.length)
   })
 
   it('ne transmet pas une source trop longue ou une pièce ambiguë', async () => {

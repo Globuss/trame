@@ -130,6 +130,16 @@ export function useWorkspace(navigation: Navigation) {
   }, [state.example, doc.title])
 
   useEffect(() => {
+    if (!state.environment) return
+    // Une page mise en cache pour le bouton Retour conserve sa session.
+    const release = (event: PageTransitionEvent) => {
+      if (!event.persisted) session.release()
+    }
+    window.addEventListener('pagehide', release)
+    return () => window.removeEventListener('pagehide', release)
+  }, [session, state.environment])
+
+  useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       const unsaved = books.some((book) => {
         const { dirty, localVersion, doc } = book.snapshot()

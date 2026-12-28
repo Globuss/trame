@@ -1,10 +1,15 @@
 import type { FunctionBinding, KernelInputs, KernelLanguage, KernelResult } from '@trame/kernels'
+import type { KernelCapabilities, KernelSessionRequest, ParquetRequest } from '@trame/execution-contract'
+import { InteractiveKernels } from './interactiveKernels'
+import { ParquetFiles } from './parquetFiles'
 
 export type RunnerProfile = {
   id: string
   label: string
   version: string
   languages: KernelLanguage[]
+  capabilities?: Partial<Record<KernelLanguage, KernelCapabilities>>
+  reuseParquet?: true
   timeoutMs: number
   memoryMiB: number
   maxFileMiB: number
@@ -37,6 +42,8 @@ export interface ExecutionPort {
 
 export type Calculation = {
   ticket?: string
+  session?: KernelSessionRequest
+  parquet?: ParquetRequest
   language: KernelLanguage
   source: string
   inputs: KernelInputs
@@ -54,15 +61,25 @@ export interface RunnerGateway {
 
 export interface ProfileExecution extends ExecutionPort {
   readonly profile: RunnerProfile
+  releaseFiles?(): void
+  queryKernel?: InteractiveKernels['query']
 }
 export class IsolatedExecution implements ProfileExecution {
   private pending?: AbortController
+  private readonly interactive: InteractiveKernels
+  private readonly parquet: ParquetFiles
   // Cache borné, privé au carnet et au profil. Aucun module dans les versions ou les exports.
   private readonly builds = new Map<string, string>()
   constructor(
     readonly profile: RunnerProfile,
     private readonly gateway: RunnerGateway,
-  ) {}
+  ) {
+    this.interactive = new InteractiveKernels(profile, gateway)
+    this.parquet = new ParquetFiles(profile, gateway)
+  }
+  async queryKernel(...args: Parameters<InteractiveKernels['query']>) {
+    if (!this.pending) return this.interactive.query(...args)
+  }
   async run(
     language: KernelLanguage,
     source: string,
@@ -72,14 +89,16 @@ export class IsolatedExecution implements ProfileExecution {
     files: Record<string, File> = {},
   ) {
     if (this.pending) throw new Error('Un calcul isolé est déjà en cours.')
-    if (interactive || bindings?.length)
-      throw new Error(
-        'Ce profil ne gère ni la session interactive ni les appels de fonctions entre langages.',
-      )
+    if (bindings?.length)
+      throw new Error('Ce profil ne gère pas les appels de fonctions entre langages.')
     if (!this.profile.languages.includes(language))
       throw new Error('Moteur absent du profil Podman sélectionné (' + language + ').')
     const attachments = Object.values(files)
-    if (attachments.length && language !== 'duckdb')
+    if (
+      attachments.length &&
+      language !== 'duckdb' &&
+      !(language === 'python' && this.profile.capabilities?.python?.parquet && !interactive)
+    )
       throw new Error('Utilisez DuckDB pour interroger un fichier Parquet.')
     if (
       attachments.length > 8 ||
@@ -93,6 +112,10 @@ export class IsolatedExecution implements ProfileExecution {
     const controller = new AbortController()
     this.pending = controller
     try {
+      if (interactive)
+        return await this.interactive.run({ language, source, inputs, files }, controller.signal)
+      if (attachments.length && this.profile.reuseParquet)
+        return await this.parquet.execute({ language, source, inputs, files }, controller.signal)
       const ticket = language === 'rust' ? this.builds.get(source) : undefined
       const { ticket: compiled, ...result } = await this.gateway.execute(
         this.profile,
@@ -109,9 +132,14 @@ export class IsolatedExecution implements ProfileExecution {
       if (this.pending === controller) this.pending = undefined
     }
   }
+  releaseFiles() {
+    this.parquet.dispose()
+  }
   dispose() {
     this.builds.clear()
     this.pending?.abort()
     this.pending = undefined
+    this.interactive.dispose()
+    this.parquet.dispose()
   }
 }

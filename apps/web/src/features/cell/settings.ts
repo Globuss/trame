@@ -23,7 +23,10 @@ export function readConfig(c: Cell): ChartConfig {
 export function eligibleSources(doc: Notebook, cell: Cell) {
   const desc = new Set(affectedCells(doc, cell.id))
   return doc.cells.filter(
-    (c) => c.type !== 'markdown' && !desc.has(c.id) && (!c.parquet || cell.type === 'sql'),
+    (c) =>
+      c.type !== 'markdown' &&
+      !desc.has(c.id) &&
+      (!c.parquet || cell.type === 'sql' || cell.type === 'python'),
   )
 }
 

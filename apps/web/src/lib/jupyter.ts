@@ -8,7 +8,7 @@ import {
 } from '@trame/domain'
 import { blank, freshName } from './templates'
 
-const languages = new Set<CellType>(['python', 'sql', 'javascript', 'typescript'])
+const languages = new Set<CellType>(['python', 'sql', 'javascript', 'typescript', 'r'])
 const maxBytes = 16 * 1024 * 1024
 
 function object(value: unknown): Record<string, unknown> {
@@ -23,6 +23,7 @@ function language(value: unknown): Language | undefined {
   if (/^(?:i?python(?:[23](?:\.\d+)?)?|py|pyodide)$/.test(key)) return 'python'
   if (['deno', 'ts', 'typescript'].includes(key)) return 'typescript'
   if (['rust', 'evcxr'].includes(key)) return 'rust'
+  if (['r', 'ir', 'irkernel'].includes(key)) return 'r'
   if (['js', 'javascript', 'node', 'nodejs', 'ijavascript'].includes(key)) return 'javascript'
   if (['sql', 'sqlite', 'sqlite3'].includes(key)) return 'sql'
 }
@@ -121,7 +122,9 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
         warnings.add(
           type === 'rust'
             ? 'Rust requiert un profil Podman compatible. Vérifiez les entrées liées et retirez les directives propres au noyau Jupyter.'
-            : 'Vérifiez les bibliothèques. Pour partager les variables, activez le mode interactif ou reliez les entrées.',
+            : type === 'r'
+              ? 'R nécessite un profil Podman compatible. Pour partager des variables entre cellules R, activez le mode interactif.'
+              : 'Vérifiez les bibliothèques. Pour partager les variables, activez le mode interactif ou reliez les entrées.',
         )
       }
     }
@@ -151,7 +154,9 @@ export function exportJupyter(doc: Notebook): string {
       ? { name: 'python3', language: 'python', display_name: 'Python 3' }
       : deno
         ? { name: 'deno', language: 'typescript', display_name: 'Deno' }
-        : undefined
+        : primary === 'r'
+          ? { name: 'ir', language: 'R', display_name: 'R' }
+          : undefined
   const taken = new Set(cells.map((cell) => cell.id))
   return JSON.stringify({
     nbformat: 4,

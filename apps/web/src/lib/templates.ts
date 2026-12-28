@@ -7,6 +7,7 @@ export const types: Record<CellType, string> = {
   parameter: 'Paramètre',
   sql: 'SQL',
   python: 'Python',
+  r: 'R',
   rust: 'Rust',
   javascript: 'JavaScript',
   typescript: 'TypeScript',

@@ -52,7 +52,7 @@ export function SqlEngineField({
           ? 'Cette source Parquet nécessite DuckDB. Chaque requête est isolée.'
           : engine === 'duckdb'
             ? 'Analyse en mémoire avec médiane. Chaque requête reste isolée, même en mode interactif.'
-            : 'Moteur par défaut. En mode interactif, les tables créées restent disponibles.'}
+            : 'Moteur par défaut. Dans le navigateur, le mode interactif conserve les tables créées.'}
       </p>
     </fieldset>
   )

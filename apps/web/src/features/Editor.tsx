@@ -33,9 +33,11 @@ import {
   sqlIdentifier,
   tableColumns,
 } from '../lib/detection'
-import type { Output } from '../lib/session'
+import type { Output, Session } from '../lib/session'
+import { kernelCompletion } from './kernelCompletion'
 import { types } from '../lib/templates'
 import { useNoteTools } from './NoteToolbar'
+import { rLanguage } from './rLanguage'
 
 const theme = EditorView.theme({
   '&': { background: 'transparent', color: 'var(--color-heading)', fontSize: 'var(--text-cell)' },
@@ -74,6 +76,7 @@ const langs = {
   javascript: javascript(),
   typescript: javascript({ typescript: true }),
   rust: rust(),
+  r: rLanguage,
   python: python(),
   markdown: markdown(),
   data: javascript(),
@@ -85,6 +88,7 @@ type Props = {
   cell: Cell
   doc: Notebook
   outputs?: Record<string, Output>
+  queryKernel?: Session['queryKernel']
   onChange: (source: string) => void
   onRun: () => void
   onNext: () => void
@@ -116,7 +120,10 @@ function referenceOption(current: Current, target: Cell, explicit: boolean): Com
   const { cell } = current()
   return {
     label: (explicit ? '@' : '') + target.name,
-    detail: types[target.type] + revision(current().outputs?.[target.id]),
+    detail:
+      target.parquet && cell.type === 'python'
+        ? 'Parquet avec Python Jupyter'
+        : types[target.type] + revision(current().outputs?.[target.id]),
     type: 'variable',
     boost: 15,
     apply(view, completion, from, to) {
@@ -294,7 +301,14 @@ export function editorCompletions(current: () => Props): CompletionSource[] {
   if (['markdown', 'data', 'parameter', 'chart'].includes(type)) return [notebook]
   const state = EditorState.create({ extensions: [langs[type]] })
   const native = [...state.languageDataAt<CompletionSource>('autocomplete', 0)]
-  if (type !== 'sql') native.push(members(type))
+  if (type !== 'sql' && type !== 'r') native.push(members(type))
+  if (type === 'python' || type === 'r')
+    native.push(
+      ifNotIn(
+        ['String', 'Comment', 'LineComment', 'BlockComment'],
+        kernelCompletion(type, () => current().queryKernel),
+      ),
+    )
   return [
     notebook,
     ...native.map(
