@@ -7,11 +7,13 @@ import {
   type Command,
   type DomainEvent,
   type Notebook,
+  type RevisionInput,
 } from '@trame/domain'
 import { KernelSession, type KernelResult } from '@trame/kernels'
 import type { ExecutionPort, ProfileExecution, RunnerProfile } from '../runners/application/execution'
 import { nativeResult, runCell, previewFile, checkProfile } from './cellRuntime'
 import { asTable } from './tabular'
+import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
 
 export type Output = KernelResult & { ms: number; revision?: number; stale?: boolean; error?: string }
 export type Activity = { at: string; type: string; id?: string; ms?: number }
@@ -46,6 +48,7 @@ const captions: Record<DomainEvent['type'], string> = {
 /** A session is an in-memory projection of one notebook. No source or output travels on its event log. */
 export class Session {
   readonly registry = new RevisionRegistry()
+  sqlHistory: SqlHistory
   // Les références de fichier ne font partie ni du document ni de son historique.
   private readonly files = new Map<string, File>()
   private state: State
@@ -61,6 +64,7 @@ export class Session {
     example = false,
     private readonly browser: ExecutionPort = new KernelSession(),
   ) {
+    this.sqlHistory = new SqlHistory(doc)
     this.state = { doc, results: {}, log: [], dirty: !example, example, interactive: false }
     // Only decode the built-in literals. Code and imported files never run on open.
     if (example) {
@@ -88,13 +92,22 @@ export class Session {
       this.record(next ? 'Profil Podman activé (' + next.profile.id + ')' : 'Retour au navigateur'),
     )
   }
-  private publish(cell: Cell, result: KernelResult, ms: number): Output {
+  private publish(
+    cell: Cell,
+    result: KernelResult,
+    ms: number,
+    pinned: readonly RevisionInput[] = [],
+  ): Output {
     const inputs = cell.dependsOn.map((cellId) => {
       const input = this.state.results[cellId]
       if (!input?.revision || input.stale || input.error)
         throw new Error('Une entrée est indisponible. Relancez le calcul.')
       return { cellId, revision: input.revision }
     })
+    if (pinned.length) {
+      const current = new Map(inputs.map((i) => [i.cellId, i.revision]))
+      inputs.push(...pinned.filter((i) => current.get(i.cellId) !== i.revision))
+    }
     const { revision } = this.registry.record(cell, { ...result, ms }, inputs, {
       interactive: this.state.interactive && !cell.parquet && cell.engine !== 'duckdb',
       runner:
@@ -151,8 +164,10 @@ export class Session {
         Math.round(performance.now() - start),
       )
       this.files.set(cell.id, file)
-      const results = this.invalidate(affectedCells(this.state.doc, cell.id))
-      results[cell.id] = result
+      const results = {
+        ...this.invalidate(affectedCells(liveNotebook(this.state.doc), cell.id)),
+        [cell.id]: result,
+      }
       this.set({ results }, this.record('Fichier Parquet lié', cell.id, result.ms))
       return true
     } finally {
@@ -244,6 +259,8 @@ export class Session {
     const results: State['results'] = {}
     // Keep only outputs whose source, bindings and entire input chain are unchanged.
     const cells = new Map(restored.cells.map((c) => [c.id, c]))
+    const live = liveNotebook(restored)
+    const inputs = new Map(live.cells.map((c) => [c.id, c.dependsOn]))
     for (const id of planExecution(restored)) {
       const a = previous.get(id),
         b = cells.get(id)!
@@ -258,7 +275,10 @@ export class Session {
         a.parquet === b.parquet &&
         JSON.stringify(a.bindings) === JSON.stringify(b.bindings) &&
         a.dependsOn.length === b.dependsOn.length &&
-        b.dependsOn.every((d, i) => a.dependsOn[i] === d && results[d])
+        b.dependsOn.every(
+          (d, i) => a.dependsOn[i] === d && previous.get(d)?.name === cells.get(d)?.name,
+        ) &&
+        inputs.get(id)!.every((d) => results[d])
       ) {
         results[id] = out
       }
@@ -275,8 +295,12 @@ export class Session {
     )
   }
   private invalidate(ids: string[]) {
-    const results = { ...this.state.results }
-    for (const id of ids) if (results[id]) results[id] = { ...results[id], stale: true }
+    let results = this.state.results
+    for (const id of ids) {
+      if (!results[id] || results[id].stale) continue
+      if (results === this.state.results) results = { ...results }
+      results[id] = { ...results[id], stale: true }
+    }
     return results
   }
   dispatch(cmd: Command) {
@@ -293,9 +317,25 @@ export class Session {
     this.mergeKey = merge
     this.mergeAt = performance.now()
     this.redoStack.length = 0
-    const results = this.invalidate(event.invalidated)
-    if ((event.type === 'remove' || event.type === 'convert') && event.cellId)
+    let ids = event.invalidated
+    // Seule la valeur change. Une requête figée conserve une sortie à jour,
+    // tandis qu'un renommage ou une suppression doit invalider le lien.
+    if (
+      ids.length > 1 &&
+      merge &&
+      ids.some((id) => this.state.results[id] && !this.state.results[id].stale)
+    ) {
+      const live = liveNotebook(doc, merge)
+      if (live !== doc) ids = affectedCells(live, merge)
+    } else if (cmd.type === 'replace') {
+      const live = liveNotebook(doc)
+      if (live !== doc) ids = [...new Set(cmd.changes.flatMap(({ id }) => affectedCells(live, id)))]
+    }
+    let results = this.invalidate(ids)
+    if ((event.type === 'remove' || event.type === 'convert') && event.cellId) {
+      if (results === this.state.results) results = { ...results }
       delete results[event.cellId]
+    }
     this.set(
       { doc: notebook, dirty: true, example: false, results, localVersion: undefined },
       coalesce ? undefined : { at: event.at, type: captions[event.type], id: event.cellId },
@@ -311,6 +351,7 @@ export class Session {
     this.stop()
     this.kernels.dispose()
     this.registry.clear()
+    this.sqlHistory = new SqlHistory(this.state.doc)
     this.files.clear()
     this.undoStack.length = this.redoStack.length = 0
     this.mergeKey = ''
@@ -335,13 +376,15 @@ export class Session {
     const { doc } = this.state
     if (this.state.running) return
     const token = ++this.token
-    const plan = planExecution(doc, target)
+    const live = liveNotebook(doc)
+    const plan = planExecution(live, target)
     if (!plan.length) throw new Error('Ajoutez une cellule de calcul, de données ou de graphique.')
     if (this.state.interactive && !target) {
       this.kernels.dispose()
       this.set({ results: {} })
     }
     const cells = new Map(doc.cells.map((c) => [c.id, c]))
+    const active = live === doc ? cells : new Map(live.cells.map((c) => [c.id, c]))
     if (this.isolated && !preview) {
       for (const id of plan) checkProfile(cells.get(id)!, this.isolated.profile)
     }
@@ -356,23 +399,33 @@ export class Session {
         this.set({ running: undefined })
         throw new Error('Exécutez la source « ' + cell.name + ' » pour actualiser le graphique.')
       }
-      this.set({ running: id, results: this.invalidate(affectedCells(doc, id)) })
+      this.set({ running: id, results: this.invalidate(affectedCells(live, id)) })
       const start = performance.now()
       try {
         if (cell.type === 'markdown') continue
+        const sql =
+          cell.type === 'sql'
+            ? prepareSql(cell, active.get(id)!, cells, this.registry, this.sqlHistory)
+            : undefined
         const pending = runCell(
-          cell,
+          sql?.cell ?? cell,
           cells,
           this.state.results,
           this.files,
           this.kernels,
           this.state.interactive,
+          sql?.values,
         )
         const result = 'then' in pending ? await pending : pending
         if (token !== this.token) return
         const ms = Math.round(performance.now() - start)
         this.set(
-          { results: { ...this.state.results, [id]: this.publish(cell, result, ms) } },
+          {
+            results: {
+              ...this.state.results,
+              [id]: this.publish(sql?.cell ?? cell, result, ms, sql?.inputs),
+            },
+          },
           this.record('Exécution réussie', id, ms),
         )
       } catch (e) {

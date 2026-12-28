@@ -1,3 +1,11 @@
+import type { Revision } from '@trame/domain'
+
+export function isQueryVersion(
+  entry?: Revision,
+): entry is Revision & { available: true; tabular: true; parquet?: never } {
+  return !!entry?.available && !!entry.tabular && !entry.parquet
+}
+
 export const calculations = {
   rows: 'Aperçu des lignes',
   count: 'Nombre de lignes',
@@ -59,6 +67,7 @@ function quote(name: string) {
 
 export type Query = {
   engine?: 'sqlite' | 'duckdb'
+  revision?: number
   calculation: Calculation
   measure?: string
   group?: string
@@ -68,7 +77,9 @@ export type Query = {
 // Les colonnes sont qualifiées pour que SQLite échoue si un fichier de remplacement
 // a perdu un champ, même avec la compatibilité des chaînes entre guillemets doubles.
 export function makeQuery(table: string, columns: Column[], query: Query): string {
-  const { calculation, measure, group, filter } = query
+  const { calculation, measure, group, filter, revision } = query
+  if (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 1))
+    throw new Error('Choisissez un numéro de version valide.')
   if (calculation === 'median' && query.engine !== 'duckdb')
     throw new Error('Choisissez DuckDB pour calculer la médiane.')
   const fields = new Map(columns.map((c) => [c.name, c.kind]))
@@ -97,7 +108,8 @@ export function makeQuery(table: string, columns: Column[], query: Query): strin
       ') AS ' +
       quote(alias)
   }
-  const lines = ['SELECT ' + projection, 'FROM ' + quote(table) + ' AS t']
+  const version = revision === undefined ? '' : ' VERSION AS OF ' + revision
+  const lines = ['SELECT ' + projection, 'FROM ' + quote(table) + version + ' AS t']
   if (filter) {
     const { column, comparison, value } = filter
     const numeric = fields.get(column) === 'Nombre'

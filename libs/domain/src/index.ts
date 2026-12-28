@@ -11,3 +11,4 @@ export {
   serializeTemplate,
 } from './document'
 export { RevisionRegistry, type Revision, type RevisionInput, type RevisionFunction } from './registry'
+export { sqlTables, type SqlTable } from './sqlTables'

@@ -1,12 +1,15 @@
 import * as ui from '@/components/ui/notebook'
 import { useId, useMemo, useState } from 'react'
 import { ListFilter, Play, X } from 'lucide-react'
+import type { Cell, RevisionRegistry } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import { calculations, columnsOf, makeQuery, type Calculation } from '@/lib/sql-query'
-import { asError } from '@/lib/session'
+import { calculations, columnsOf, isQueryVersion, makeQuery, type Calculation } from '@/lib/sql-query'
+import { asError, type Output } from '@/lib/session'
+import { asTable } from '@/lib/tabular'
 import { Modal } from './Panels'
 import { IconButton } from './Common'
+import { SqlVersionField } from './SqlVersionField'
 
 export const sqlEngines = { sqlite: 'SQLite', duckdb: 'DuckDB' } as const
 export type SqlEngine = keyof typeof sqlEngines
@@ -53,23 +56,93 @@ export function SqlEngineField({
   )
 }
 
+type QueryDialogProps = {
+  table: Cell
+  registry: RevisionRegistry
+  output?: Output
+  initialRevision?: number
+  close: () => void
+  create: (source: string, run: boolean, engine: SqlEngine) => void
+}
+
 export function QueryDialog({
-  name,
-  rows,
+  table,
+  registry,
+  output,
+  initialRevision,
   close,
   create,
-  initialEngine = 'sqlite',
-  requireDuckDB = false,
+}: QueryDialogProps) {
+  const [revision, setRevision] = useState(initialRevision)
+  const [engine, setEngine] = useState<SqlEngine>(table.parquet ? 'duckdb' : (table.engine ?? 'sqlite'))
+  const current = useMemo(
+    () => (output?.revision && !output.stale && !output.error ? asTable(output.value) : null),
+    [output],
+  )
+  const history = useMemo(
+    () => (table.parquet ? [] : registry.history(table.id)),
+    [table.id, table.parquet, registry, registry.generation],
+  )
+  // Seul le tableau choisi est décodé. Les autres versions restent des métadonnées.
+  const rows = useMemo(() => {
+    if (revision === undefined) return current
+    if (table.parquet) return null
+    const entry = registry.get(table.id, revision)
+    if (!isQueryVersion(entry)) return null
+    return output?.revision === revision && current ? current : asTable(entry.value)
+  }, [table.id, table.parquet, registry, registry.generation, revision, current, output?.revision])
+  return (
+    <Modal
+      title="Interroger en SQL"
+      close={close}
+      body={'Une nouvelle cellule interrogera le tableau « ' + table.name + ' ».'}
+    >
+      {!table.parquet && (
+        <SqlVersionField
+          history={history}
+          revision={revision}
+          latest={current?.length ? output?.revision : undefined}
+          onChange={setRevision}
+        />
+      )}
+      {rows?.length ? (
+        <QueryForm
+          key={revision ?? 'latest'}
+          name={table.name}
+          rows={rows}
+          revision={revision}
+          requireDuckDB={table.parquet}
+          engine={engine}
+          setEngine={setEngine}
+          create={create}
+        />
+      ) : (
+        <p role="alert" className="text-sm text-destructive">
+          Aucun tableau exploitable pour cette version. Choisissez une autre version ou actualisez la
+          source.
+        </p>
+      )}
+    </Modal>
+  )
+}
+
+function QueryForm({
+  name,
+  rows,
+  revision,
+  requireDuckDB,
+  engine,
+  setEngine,
+  create,
 }: {
   name: string
   rows: Record<string, unknown>[]
-  close: () => void
-  create: (source: string, run: boolean, engine: SqlEngine) => void
-  initialEngine?: SqlEngine
+  revision?: number
   requireDuckDB?: boolean
+  engine: SqlEngine
+  setEngine: (engine: SqlEngine) => void
+  create: QueryDialogProps['create']
 }) {
-  const [selectedEngine, setEngine] = useState(initialEngine)
-  const engine = requireDuckDB ? 'duckdb' : selectedEngine
   const columns = useMemo(() => columnsOf(rows), [rows])
   const measures = columns.filter((c) => c.kind === 'Nombre')
   const filters = columns.filter((c) => c.kind === 'Nombre' || c.kind === 'Texte')
@@ -82,21 +155,13 @@ export function QueryDialog({
   let sql = '',
     error = ''
   try {
-    sql = makeQuery(name, columns, { calculation, measure, group, filter, engine })
+    sql = makeQuery(name, columns, { calculation, measure, group, filter, engine, revision })
   } catch (e) {
     error = asError(e)
   }
   return (
-    <Modal
-      title="Interroger en SQL"
-      close={close}
-      body={
-        'La table « ' +
-        name +
-        ' » sera liée à une nouvelle cellule. Vous pourrez modifier la requête à tout moment.'
-      }
-    >
-      <div className="grid min-w-0 grid-cols-1 gap-3 [&_label]:flex-[1_1_132px]">
+    <>
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 [&_:is(select,input,button,summary)]:scroll-mb-28 [&_label]:flex-[1_1_132px]">
         <details className={ui.queryFields}>
           <summary>
             {requireDuckDB && 'Aperçu de '}
@@ -234,7 +299,7 @@ export function QueryDialog({
           <p className={ui.muted}>Affichage limité aux 100 premiers résultats.</p>
         )}
       </div>
-      <DialogFooter>
+      <DialogFooter className={ui.queryFooter}>
         <Button variant="outline" disabled={!sql} onClick={() => create(sql, false, engine)}>
           Créer sans exécuter
         </Button>
@@ -242,6 +307,6 @@ export function QueryDialog({
           <Play /> Créer et exécuter
         </Button>
       </DialogFooter>
-    </Modal>
+    </>
   )
 }

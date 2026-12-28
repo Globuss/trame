@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Cell } from '@trame/domain'
 import type { Mode } from '@/features/Workspace'
 import type { ExtraPanel } from '@/features/ToolsPanel'
@@ -12,7 +12,7 @@ type Overlay =
   | 'export'
   | 'report'
   | 'import'
-  | { query: Cell; rows: Record<string, unknown>[] }
+  | { query: Cell; revision?: number }
   | { title: string; description: string; confirm: string; action: () => void; danger?: boolean }
   | { tables: Table[]; target: UploadTarget; skipped: string[] }
 type Drawer = { type: 'ai' | 'journal' | 'trace' | 'versions' | 'explore' | ExtraPanel; id?: string }
@@ -31,7 +31,7 @@ export function useNavigation() {
   const notebook = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState('')
   const close = () => setOverlay(undefined)
-  const jump = (id: string) => {
+  const jump = useCallback((id: string) => {
     if (mobile()) toggleSide(false)
     if (window.matchMedia('(max-width: 1180px)').matches) setPanel(undefined)
     setActive(id)
@@ -43,7 +43,7 @@ export function useNavigation() {
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       })
     })
-  }
+  }, [])
   function reset(application: boolean) {
     setPanel(undefined)
     setActive('')

@@ -19,6 +19,11 @@ export const inspector =
 export const traceCard =
   'my-2 w-full rounded-lg bg-paper p-3 text-left font-medium leading-relaxed hover:bg-active aria-pressed:bg-active aria-pressed:text-primary aria-pressed:ring-1 aria-pressed:ring-ring/50 [&_small]:block [&_small]:text-xs [&_small]:font-normal [&_small]:text-muted-foreground'
 
+// Conserver les actions SQL visibles quand le choix de version ou un filtre
+// allonge le formulaire. Le dialogue lui-même reste la zone de défilement.
+export const queryFooter =
+  'sticky -bottom-6 z-10 -mx-6 -mb-6 border-t bg-popover px-6 py-3 [@media(max-height:420px)]:static'
+
 export const queryFields =
   '[&_summary]:text-ui [&_summary]:font-medium [&_summary]:text-primary [&_dl]:my-2 [&_dl]:max-h-36 [&_dl]:overflow-y-auto [&_dl_div]:flex [&_dl_div]:justify-between [&_dl_div]:gap-2 [&_dl_div]:border-b [&_dl_div]:py-1 [&_dl_div]:text-xs [&_dt]:font-mono [&_dt]:wrap-anywhere [&_dd]:text-muted-foreground'
 

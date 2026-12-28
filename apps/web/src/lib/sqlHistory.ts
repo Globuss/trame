@@ -1,0 +1,162 @@
+import {
+  sqlTables,
+  type Cell,
+  type Notebook,
+  type RevisionInput,
+  type RevisionRegistry,
+  type SqlTable,
+} from '@trame/domain'
+
+const parsed = new WeakMap<Cell, SqlTable[]>()
+
+// Le graphe déclaré reste le contrôle d'accès. Seules ses branches vivantes
+// participent à la planification et à l'invalidation des résultats.
+export function versionedSources(cell: Cell): readonly SqlTable[] {
+  if (cell.type !== 'sql') return []
+  const cached = parsed.get(cell)
+  if (cached) return cached
+  const refs = /@v|\bversion\b/i.test(cell.source) ? sqlTables(cell.source) : []
+  const sources = refs.some((t) => t.revision !== undefined) ? refs : []
+  if (Object.isFrozen(cell)) parsed.set(cell, sources)
+  return sources
+}
+
+export function liveNotebook(doc: Notebook, skip?: string): Notebook {
+  let names: Map<string, string> | undefined
+  let cells: Cell[] | undefined
+  doc.cells.forEach((cell, index) => {
+    if (cell.type !== 'sql' || cell.id === skip) return
+    const sources = versionedSources(cell)
+    if (!sources.length) return
+    names ??= new Map(doc.cells.map((c) => [c.id, c.name]))
+    const pinned = new Set(sources.map((t) => t.name))
+    for (const t of sources) if (t.revision === undefined) pinned.delete(t.name)
+    const dependsOn = cell.dependsOn.filter((id) => !pinned.has(names!.get(id)!))
+    if (dependsOn.length === cell.dependsOn.length) return
+    cells ??= doc.cells.slice()
+    cells[index] = { ...cell, dependsOn }
+  })
+  return cells ? { ...doc, cells } : doc
+}
+
+// Les numéros du registre recommencent à 1 après réouverture ou effacement.
+// Un v1 de l'ancien carnet ne doit jamais désigner le v1 d'une nouvelle session.
+export class SqlHistory {
+  readonly #detached = new Map<string, Set<string>>()
+
+  constructor(doc: Notebook) {
+    for (const cell of doc.cells) {
+      const keys = this.keys(cell)
+      if (keys.length) this.#detached.set(cell.id, new Set(keys))
+    }
+  }
+
+  private keys(cell: Cell) {
+    return versionedSources(cell).flatMap((t) => (t.revision ? [t.name + '@v' + t.revision] : []))
+  }
+
+  detached(cell: Cell) {
+    const keys = this.#detached.get(cell.id)
+    return !!keys && this.keys(cell).some((key) => keys.has(key))
+  }
+
+  inherit(cell: Cell, id: string) {
+    const keys = this.#detached.get(cell.id)
+    if (keys) this.#detached.set(id, new Set(keys))
+  }
+
+  reconnect(cell: Cell) {
+    const keys = this.#detached.get(cell.id)
+    if (!keys) return
+    for (const key of this.keys(cell)) keys.delete(key)
+    if (!keys.size) this.#detached.delete(cell.id)
+  }
+}
+
+export function rewriteTables(
+  sql: string,
+  refs: readonly SqlTable[],
+  replace: (ref: SqlTable, index: number) => string | undefined,
+) {
+  let last = 0
+  const parts: string[] = []
+  refs.forEach((ref, index) => {
+    const replacement = replace(ref, index)
+    if (replacement === undefined) return
+    parts.push(sql.slice(last, ref.from), replacement)
+    last = ref.to
+  })
+  return parts.length ? parts.join('') + sql.slice(last) : sql
+}
+
+export function prepareSql(
+  original: Cell,
+  live: Cell,
+  cells: ReadonlyMap<string, Cell>,
+  registry: RevisionRegistry,
+  history: SqlHistory,
+) {
+  const sources = versionedSources(original)
+  const inputs: RevisionInput[] = []
+  const values: Record<string, unknown> = {}
+  if (!sources.length) return { cell: live, inputs, values }
+  if (sources.length > 4096) throw new Error('La requête dépasse 4 096 références de table.')
+  if (history.detached(original))
+    throw new Error(
+      'Cet historique a été effacé ou appartient à une autre session. Ouvrez « Versions des sources » pour choisir les données de cette session.',
+    )
+
+  const allowed = new Map(original.dependsOn.map((id) => [cells.get(id)!.name, id]))
+  const aliases = new Map<string, string>()
+  const counts = new Map<string, Set<number | undefined>>()
+  for (const { name, revision } of sources) {
+    if (!counts.has(name)) counts.set(name, new Set())
+    counts.get(name)!.add(revision)
+  }
+
+  // Une CTE peut masquer une table du même nom. Dans une requête WITH,
+  // réserver un identifiant privé même pour une version unique.
+  const withClause = /\bwith\b/i.test(original.source)
+  let bytes = 2
+  const source = rewriteTables(original.source, sources, ({ name, revision }) => {
+    if (revision === undefined) return
+    if (!revision) throw new Error('Utilisez VERSION AS OF suivi d’un numéro entier à partir de 1.')
+    const key = name + '@v' + revision
+    if (aliases.has(key)) return aliases.get(key)
+    const cellId = allowed.get(name)
+    if (!cellId)
+      throw new Error(
+        'Liez « ' + name + ' » aux entrées de cette cellule SQL avant de choisir une version.',
+      )
+    const entry = registry.get(cellId, revision)
+    if (cells.get(cellId)?.parquet || entry?.parquet)
+      throw new Error(
+        'Le registre conserve seulement un aperçu Parquet. Interrogez une version du résultat SQL du fichier.',
+      )
+    if (!entry?.available)
+      throw new Error(
+        'La version ' +
+          revision +
+          ' de « ' +
+          name +
+          ' » est indisponible dans cet onglet. Choisissez une autre version.',
+      )
+    if (!entry.tabular) throw new Error('« ' + key + ' » ne contient pas de tableau.')
+    if (inputs.length + live.dependsOn.length >= 500)
+      throw new Error('Limitez la requête à 500 entrées.')
+    // Une seule version conserve son nom qualifié. Les jointures de versions
+    // utilisent des tables temporaires distinctes et les alias SQL de l’auteur.
+    const alias =
+      !withClause && counts.get(name)!.size === 1
+        ? name
+        : 'trame_v_' + crypto.randomUUID().replaceAll('-', '')
+    bytes += entry.bytes + alias.length + 4
+    if (bytes > 8 * 1024 * 1024) throw new Error('Entrées trop volumineuses (8 Mio maximum).')
+    values[alias] = entry.value
+    inputs.push({ cellId, revision })
+    const quoted = '"' + alias + '"'
+    aliases.set(key, quoted)
+    return quoted
+  })
+  return { cell: { ...live, source }, inputs, values }
+}

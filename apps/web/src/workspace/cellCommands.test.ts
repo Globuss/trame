@@ -19,6 +19,19 @@ function setup(cell: Cell) {
 }
 
 describe('Commandes de cellule', () => {
+  it('ouvre le formulaire sur une version précise même sans résultat actif et sans copier les données', () => {
+    const table = makeCell('data', 'ventes', '')
+    const { session, commands, setOverlay, run } = setup(table)
+    session.registry.record(table, { value: [{ prix: 35 }], ms: 1 }, [])
+    commands.queryTable(table, 1)
+    expect(setOverlay).toHaveBeenCalledWith({ query: table, revision: 1 })
+    commands.queryTable(table, 2)
+    session.clear()
+    commands.queryTable(table, 1)
+    expect(setOverlay).toHaveBeenCalledTimes(1)
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it('passe par le contrôle de confiance pour exécuter une nouvelle requête SQL', () => {
     const table = makeCell('data', 'ventes', '[]')
     const { session, run, commands } = setup(table)

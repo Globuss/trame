@@ -1,5 +1,5 @@
 import * as ui from '@/components/ui/notebook'
-import { useState, useSyncExternalStore } from 'react'
+import { memo, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -10,7 +10,7 @@ import {
   FunctionSquare,
   Search,
 } from 'lucide-react'
-import type { Cell, RevisionInput } from '@trame/domain'
+import type { Cell, Revision, RevisionInput } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { type Session } from '@/lib/session'
 import { ColumnProfile } from './ColumnProfile'
@@ -21,15 +21,29 @@ import { DataTable } from './table/DataTable'
 import { Glyph, IconButton, download } from './Common'
 
 type Selection = { cellId: string; revision?: number }
+const timestamp = new Intl.DateTimeFormat('fr-FR', {
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
 function date(iso: string) {
-  return new Date(iso).toLocaleString('fr-FR', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
+  return timestamp.format(new Date(iso))
 }
+
+const VersionChoices = memo(function VersionChoices({ history }: { history: readonly Revision[] }) {
+  return (
+    <>
+      <option value="">Dernier résultat (v{history[0].revision})</option>
+      {history.map((r) => (
+        <option value={r.revision} key={r.revision}>
+          Version {r.revision} du {date(r.at)}
+        </option>
+      ))}
+    </>
+  )
+})
 
 export function Explorer({
   session,
@@ -44,7 +58,7 @@ export function Explorer({
   initialId?: string
   close: () => void
   jump: (id: string) => void
-  query: (cell: Cell) => void
+  query: (cell: Cell, revision?: number) => void
   useFunction: (cell: Cell, name: string) => void
   copy: (name: string, rows: Record<string, unknown>[]) => void
 }) {
@@ -70,18 +84,35 @@ export function Explorer({
     initialId ? { cellId: initialId } : undefined,
   )
   const cell = cells.find((c) => c.id === selected?.cellId)
-  const history = selected ? registry.history(selected.cellId) : []
+  const selectedId = selected?.cellId
+  const history = useMemo(
+    () => (selectedId ? registry.history(selectedId) : []),
+    [registry, registry.generation, selectedId],
+  )
   const current = selected && results[selected.cellId]
   const version = selected?.revision ? history.find((r) => r.revision === selected.revision) : history[0]
   const valid = !!version && current?.revision === version.revision && !current.stale && !current.error
-  const value = valid ? current?.value : version?.value
-  const rows = asTable(value)
-  const preview = value !== undefined && !rows ? JSON.stringify(value) : ''
+  const value = useMemo(
+    () => (valid ? current?.value : version?.value),
+    [valid, current, version?.cellId, version?.revision, version?.available, registry],
+  )
+  const rows = useMemo(() => asTable(value), [value])
+  const preview = useMemo(
+    () => (value !== undefined && !rows ? JSON.stringify(value) : ''),
+    [value, rows],
+  )
+  const summaries = useMemo(
+    () => (selectedId ? null : new Map(doc.cells.map((c) => [c.id, registry.latest(c.id)]))),
+    [registry, registry.generation, selectedId],
+  )
+  const fixed = !!selected?.revision || !valid
+  const canQuery =
+    cell && (fixed ? version?.available && version.tabular && !version.parquet && !cell.parquet : valid)
   const showInput = (input: RevisionInput) => {
     const source = registry.get(input.cellId, input.revision)
     return (
       <button
-        key={input.cellId}
+        key={input.cellId + ':' + input.revision}
         disabled={!source}
         className={ui.registryItem}
         onClick={() => select(input)}
@@ -158,7 +189,7 @@ export function Explorer({
           )}
           {matches.map((c) => {
             const result = results[c.id]
-            const latest = registry.latest(c.id)
+            const latest = summaries?.get(c.id)
             return (
               <button className={ui.registryItem} key={c.id} onClick={() => select({ cellId: c.id })}>
                 <Glyph type={c.type} />
@@ -222,12 +253,7 @@ export function Explorer({
                   select({ cellId: selected.cellId, revision: Number(e.target.value) || undefined })
                 }
               >
-                <option value="">Dernier résultat (v{history[0].revision})</option>
-                {history.map((r) => (
-                  <option value={r.revision} key={r.revision}>
-                    Version {r.revision} du {date(r.at)}
-                  </option>
-                ))}
+                <VersionChoices history={history} />
                 {!version && <option value={selected.revision}>Version expirée</option>}
               </select>
             </label>
@@ -302,12 +328,25 @@ export function Explorer({
                     <h3>{version.summary}</h3>
                     {!!rows?.length && (
                       <div className="flex flex-wrap gap-2 mb-3">
-                        {cell && valid && (
-                          <Button size="sm" disabled={!!running} onClick={() => query(cell)}>
-                            <Database /> Interroger en SQL
+                        {cell && canQuery && (
+                          <Button
+                            size="sm"
+                            disabled={!!running}
+                            onClick={() => query(cell, fixed ? version.revision : undefined)}
+                          >
+                            <Database />{' '}
+                            {fixed
+                              ? 'Interroger la v' + version.revision + ' en SQL'
+                              : 'Interroger en SQL'}
                           </Button>
                         )}
-                        {!valid && (
+                        {fixed && version.parquet && (
+                          <span className={ui.muted}>
+                            Seul l’aperçu est conservé. Pour le fichier complet, choisissez le dernier
+                            résultat.
+                          </span>
+                        )}
+                        {fixed && (
                           <>
                             <Button
                               size="sm"

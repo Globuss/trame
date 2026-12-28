@@ -85,6 +85,7 @@ export function runCell(
   attachments: ReadonlyMap<string, File>,
   kernels: ExecutionPort,
   interactive: boolean,
+  snapshots?: Record<string, unknown>,
 ): KernelResult | Promise<KernelResult> {
   const bindings = (cell.bindings ?? []).map((binding) => {
     const producer = cells.get(binding.cellId)!
@@ -124,6 +125,7 @@ export function runCell(
         return [input.name, cell.type === 'sql' && input.type === 'parameter' ? [{ value }] : value]
       }),
   )
+  if (snapshots) Object.assign(inputs, snapshots)
   if (cell.type === 'markdown') throw new Error('Une note ne contient pas de calcul.')
   const parquet = attachments.get(cell.id)
   if (cell.parquet && !parquet) throw new Error('Reliez un fichier Parquet à « ' + cell.name + ' ».')

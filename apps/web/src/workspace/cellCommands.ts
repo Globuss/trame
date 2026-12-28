@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import type { Cell, CellType } from '@trame/domain'
 import type { InsertType } from '@/features/Common'
 import { freshName, makeCell, types } from '@/lib/templates'
-import { asTable } from '@/lib/tabular'
+import { isQueryVersion } from '@/lib/sql-query'
 import { emptyNote, planConversion, planInsertion, requiresConfirmation } from './cellPlans'
 import { failed, safe } from './errors'
 import type { Workspace } from './useWorkspace'
@@ -30,14 +30,20 @@ export function cellCommands(
       insert(caller, doc.cells.indexOf(cell) + 1)
     })
   }
-  function queryTable(cell: Cell) {
+  function queryTable(cell: Cell, revision?: number) {
+    if (running) return
     const output = state.results[cell.id]
-    const rows = asTable(output?.value)
-    if (running || !rows?.length || output.error || output.stale) {
+    if (revision !== undefined) {
+      const version = session.registry.get(cell.id, revision)
+      if (cell.parquet || !isQueryVersion(version)) {
+        toast.error('Cette version ne contient pas de tableau disponible.')
+        return
+      }
+    } else if (!output?.revision || output.error || output.stale) {
       toast.error('Actualisez le tableau avant de l’interroger.')
       return
     }
-    setOverlay({ query: cell, rows })
+    setOverlay({ query: cell, revision })
   }
   function createQuery(
     table: Cell,
@@ -99,7 +105,11 @@ export function cellCommands(
   }
 
   function duplicate(cell: Cell, index: number) {
-    safe(() => insert({ ...cell, id: crypto.randomUUID(), name: freshName(doc, cell.name) }, index))
+    safe(() => {
+      const copy = { ...cell, id: crypto.randomUUID(), name: freshName(doc, cell.name) }
+      session.sqlHistory.inherit(cell, copy.id)
+      insert(copy, index)
+    })
   }
 
   function remove(cell: Cell) {

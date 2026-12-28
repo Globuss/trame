@@ -80,6 +80,25 @@ Le bouton **Variables** ouvre le panneau **Variables et fonctions**. Il affiche 
 
 Le [registre de session](./libs/domain/REGISTRY.md) est temporaire. **Journal d’activité → Effacer les résultats et le journal** le vide aussi pour les cellules supprimées. Les versions locales du document et les exports du carnet excluent le registre. **Exporter les métadonnées** produit à la demande un fichier séparé pour [examiner la provenance dans DuckDB](./tools/REGISTRY.md). Il contient les noms et les liens, sans valeurs, documentation des fonctions ni code.
 
+### Choisir une version en SQL
+
+Dans **Analyse des ventes**, modifier une valeur du tableau pour publier une deuxième version. Sous la requête **meilleurs_mois**, ouvrir **Versions des sources**, choisir la version 1 de `ventes`, appliquer et exécuter la cellule. Choisir **Suivre la dernière version** pour revenir aux ventes courantes. Dans **Variables**, le bouton **Interroger la v1 en SQL** prépare directement une nouvelle requête sur la sélection. Le formulaire **Interroger en SQL** propose aussi le choix de version.
+
+Dans le code, lier la table avec `@` après `FROM` ou `JOIN`, ou via les entrées de la cellule. Trame reconnaît `FROM ventes VERSION AS OF 1` et `FROM ventes@v1`. Les noms simples et les noms entre guillemets sont acceptés. Donner un alias à chaque table pour comparer les versions ou utiliser une expression `WITH`.
+
+```sql
+SELECT courant.mois, ancien.ca_2026 AS avant, courant.ca_2026 AS maintenant
+FROM ventes AS courant
+JOIN ventes VERSION AS OF 1 AS ancien ON ancien.mois = courant.mois
+WHERE courant.ca_2026 <> ancien.ca_2026;
+```
+
+Le registre conserve les versions réellement utilisées. Exécuter uniquement une requête qui lit une version fixe ne relance pas le producteur. Modifier les données actuelles invalide les calculs qui les suivent. **Tout exécuter** continue à exécuter toutes les cellules du carnet.
+
+Les numéros commencent à 1 pour chaque cellule et chaque session. Le texte de la requête est sauvegardé, les instantanés restent en mémoire avec un budget partagé de 16 Mio. Une version absente ou évincée provoque une erreur. Après réouverture ou effacement, choisir explicitement **Versions des sources** puis **Relier à cette session** pour accepter les nouvelles données. Pour conserver un ancien tableau, utiliser **Copier dans le carnet** puis lier cette copie. L’historique d’un fichier Parquet contient seulement son aperçu. Pour versionner un agrégat, utiliser la sortie de sa requête DuckDB.
+
+### Fonctions partagées
+
 Dans le navigateur, exécuter une cellule Python qui définit une fonction autonome, puis choisir **Utiliser en TypeScript** ou saisir `@` dans une cellule JavaScript ou TypeScript. La suggestion indique la signature, la source et sa version. L’appel reste lié à la cellule, une modification de celle-ci impose une nouvelle exécution. Le moteur Python de l’appelant reconstruit uniquement la définition admise et exécute la fonction avec les arguments fournis. Le résultat de la cellule productrice n’est pas transmis automatiquement quand on lui emprunte une fonction. Les [règles du pont Python](./libs/kernels/README.md) détaillent les limites de cette première version.
 
 ## Transmettre un travail

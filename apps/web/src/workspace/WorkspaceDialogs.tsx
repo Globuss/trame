@@ -75,10 +75,10 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
       {typeof overlay === 'object' &&
         ('query' in overlay ? (
           <QueryDialog
-            name={overlay.query.name}
-            rows={overlay.rows}
-            initialEngine={overlay.query.engine}
-            requireDuckDB={overlay.query.parquet}
+            table={overlay.query}
+            initialRevision={overlay.revision}
+            registry={session.registry}
+            output={workspace.state.results[overlay.query.id]}
             close={close}
             create={(sql, execute, engine) =>
               safe(() => createQuery(overlay.query, sql, execute, engine))

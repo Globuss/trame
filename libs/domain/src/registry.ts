@@ -12,6 +12,7 @@ type Details = {
   type: CellType
   engine?: Cell['engine']
   parquet?: true
+  tabular?: true
   at: string
   ms: number
   inputs: RevisionInput[]
@@ -128,6 +129,10 @@ export class RevisionRegistry {
   readonly #cells = new Map<string, { last: number; entries: Entry[] }>()
   readonly #entries: Entry[] = []
   readonly #values = new Set<Entry>()
+  #generation = 0
+  get generation() {
+    return this.#generation
+  }
   #bytes = 0
   #metadata = 0
 
@@ -169,6 +174,10 @@ export class RevisionRegistry {
       type: cell.type,
       ...(cell.type === 'sql' ? { engine: cell.engine ?? 'sqlite' } : {}),
       ...(cell.parquet ? { parquet: true } : {}),
+      ...(Array.isArray(output.value) &&
+      output.value.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
+        ? { tabular: true as const }
+        : {}),
       at: new Date(timestamp).toISOString(),
       ms: output.ms,
       inputs: provenance(inputs),
@@ -200,6 +209,7 @@ export class RevisionRegistry {
     stream.entries.push(entry)
     stream.last = revision
     if (!previous) this.#cells.set(cellId, stream)
+    this.#generation++
     return view(entry, this.#limit)
   }
 
@@ -224,7 +234,10 @@ export class RevisionRegistry {
   }
 
   get(cellId: string, revision: number): Revision | undefined {
-    const entry = this.#cells.get(cellId)?.entries.find((item) => item.revision === revision)
+    const stream = this.#cells.get(cellId)
+    if (!stream || !Number.isSafeInteger(revision)) return
+    // Les évictions retirent uniquement un préfixe de la séquence.
+    const entry = stream.entries[stream.entries.length - 1 - (stream.last - revision)]
     return entry && view(entry, this.#limit)
   }
 
@@ -240,6 +253,7 @@ export class RevisionRegistry {
   }
 
   clear() {
+    this.#generation++
     for (const entry of this.#values) this.#evict(entry)
     this.#cells.clear()
     this.#entries.length = 0

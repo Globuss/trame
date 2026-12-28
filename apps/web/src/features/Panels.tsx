@@ -216,7 +216,8 @@ export function Inspector({
   const link = (i: string) => {
     const c = get(i)!
     const r = results[i]
-    const recorded = version?.inputs.find((input) => input.cellId === i)?.revision
+    const recorded =
+      version?.inputs.filter((input) => input.cellId === i).map((input) => input.revision) ?? []
     return (
       <button key={i} onClick={() => jump(i)} className={ui.traceCard}>
         <span className="flex items-center gap-2">
@@ -236,8 +237,11 @@ export function Inspector({
                   : 'À exécuter'}
           </span>
         </small>
-        {recorded && recorded !== r?.revision && (
-          <small>Dernier calcul avec la version {recorded}</small>
+        {recorded.length > 1 ? (
+          <small>Dernier calcul avec les versions {recorded.map((n) => 'v' + n).join(', ')}</small>
+        ) : (
+          recorded.length === 1 &&
+          recorded[0] !== r?.revision && <small>Dernier calcul avec la version {recorded[0]}</small>
         )}
       </button>
     )
@@ -394,6 +398,14 @@ function QuickGuide() {
         Importez un CSV ou un classeur Excel (.xlsx). Sélectionnez une feuille si nécessaire. Choisissez
         « Interroger en SQL » sous le tableau, puis un calcul, un regroupement ou un filtre. La requête
         s’insère dans une cellule modifiable. Tapez <kbd>@</kbd> après JOIN pour lier une autre table.
+      </p>
+      <h3>Choisir la version d’un tableau</h3>
+      <p>
+        Sous la cellule SQL, ouvrez « Versions des sources ». L’option « Suivre la dernière version »
+        actualise les données au prochain calcul. Pour garder la deuxième version en mémoire,
+        choisissez-la dans la liste ou écrivez <code>FROM ventes VERSION AS OF 2</code> sur une table
+        liée. Le registre de cet onglet est temporaire. Pour conserver le tableau dans le fichier, ouvrez
+        « Variables », sélectionnez la version et choisissez « Copier dans le carnet ».
       </p>
       <h3>Écrire et convertir</h3>
       <p>

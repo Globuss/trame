@@ -18,6 +18,16 @@ const run = async (q: Query) =>
   (await runSql(makeQuery('ventes', columns, q), { ventes: rows }, wasm)).value
 
 describe('Construire une cellule SQL depuis un tableau', () => {
+  it('place la version avant l’alias pour les deux moteurs et valide son numéro', () => {
+    for (const engine of ['duckdb', 'sqlite'] as const) {
+      expect(makeQuery('ventes', columns, { calculation: 'count', engine, revision: 3 })).toBe(
+        'SELECT COUNT(*) AS "nombre"\nFROM "ventes" VERSION AS OF 3 AS t;',
+      )
+    }
+    for (const revision of [0, -2, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1])
+      expect(() => makeQuery('ventes', columns, { calculation: 'count', revision })).toThrow(/version/)
+  })
+
   it('signale la perte de champs ou de types avant remplacement et tolère les ajouts', () => {
     const before = [{ ville: 'Lille', montant: 50, code: '0012' }]
     expect(schemaChanges(before, [{ code: '0001', ville: 'Metz', montant: 55, extra: true }])).toEqual(
