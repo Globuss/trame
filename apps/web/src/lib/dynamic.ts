@@ -96,13 +96,18 @@ export function interpolate(doc: Notebook, results: Outputs) {
   }
 }
 const parser = unified().use(remarkParse).use(remarkGfm)
-export function references(doc: Notebook, source: string) {
-  if (!source.includes('{{')) return []
+export function referencedNames(source: string) {
   const names = new Set<string>()
+  if (!source.includes('{{')) return names
   visitReferences(parser.parse(source), (_, name) => {
     names.add(name)
     return name
   })
+  return names
+}
+export function references(doc: Notebook, source: string) {
+  const names = referencedNames(source)
+  if (!names.size) return []
   return doc.cells.filter((c) => c.type !== 'markdown' && names.has(c.name)).map((c) => c.id)
 }
 export function buildReplacements(doc: Notebook, needle: string, substitution: string) {

@@ -5,6 +5,7 @@ import type { Session } from '@/lib/session'
 import { Glyph } from '../Common'
 import { SqlEngineField, type SqlEngine } from '../QueryDialog'
 import { ChartFields } from './ChartFields'
+import { RenameImpact } from './RenameImpact'
 import { SettingsForm } from './SettingsForm'
 import type { SettingsPatch } from './commands'
 import { eligibleSources, readConfig } from './settings'
@@ -80,6 +81,7 @@ export function CellSettings({
           />
         )}
       </div>
+      <RenameImpact cell={cell} session={session} name={name} />
       {!chart && cell.type !== 'data' && !note && (
         <InputChoices cell={cell} options={options} deps={deps} setDeps={setDeps} />
       )}

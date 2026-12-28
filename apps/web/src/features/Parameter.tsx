@@ -10,6 +10,7 @@ import {
 import { toast } from 'sonner'
 import { asError, type Session } from '@/lib/session'
 import { Select } from '@/components/ui/select'
+import { RenameImpact } from './cell/RenameImpact'
 import { SettingsForm } from './cell/SettingsForm'
 import type { SettingsPatch } from './cell/commands'
 
@@ -126,10 +127,12 @@ export function ParameterField({
 }
 export function ParameterSettings({
   cell,
+  session,
   save,
   close,
 }: {
   cell: Cell
+  session: Session
   save: (patch: SettingsPatch) => void
   close: () => void
 }) {
@@ -189,6 +192,7 @@ export function ParameterSettings({
           options={Object.entries(parameterKinds).map(([value, label]) => ({ value, label }))}
         />
       </div>
+      <RenameImpact cell={cell} session={session} name={name} />
       {config.kind === 'range' && (
         <div className="grid grid-cols-3 gap-3">
           {(['min', 'max', 'step'] as const).map((field, i) => (

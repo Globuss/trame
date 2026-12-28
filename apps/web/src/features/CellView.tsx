@@ -30,7 +30,12 @@ export function CellView(props: CellViewProps) {
   const settings = !reading && (
     <Disclosure id={view.settings.id} open={view.settings.open}>
       {isParam ? (
-        <ParameterSettings cell={cell} save={actions.saveSettings} close={view.settings.close} />
+        <ParameterSettings
+          cell={cell}
+          session={props.session}
+          save={actions.saveSettings}
+          close={view.settings.close}
+        />
       ) : (
         <CellSettings
           cell={cell}
