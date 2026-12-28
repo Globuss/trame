@@ -23,35 +23,48 @@ export function missingKernel(cell: Cell, profile?: RunnerProfile) {
   return supported ? undefined : language
 }
 
-export function compatibleProfile(cells: Cell[], profiles: RunnerProfile[]) {
-  if (cells.some((c) => c.bindings?.length)) return
-  return profiles.find((p) => cells.every((c) => !missingKernel(c, p)))
+export function compatibleProfiles(cells: Cell[], profiles: RunnerProfile[]) {
+  if (cells.some((cell) => cell.bindings?.length)) return []
+  const needsFiles = cells.some((cell) => cell.parquet)
+  return profiles.filter(
+    (profile) =>
+      (!needsFiles || profile.maxFileMiB > 0) && cells.every((cell) => !missingKernel(cell, profile)),
+  )
 }
 
-export function checkProfile(cell: Cell, profile?: RunnerProfile) {
-  if (profile && cell.bindings?.length)
+// Le choix d’un profil dépend des cellules vraiment demandées, pas du reste du carnet.
+export class ProfileRequired extends Error {
+  constructor(
+    readonly ids: readonly string[],
+    missing: KernelLanguage,
+  ) {
+    super('Choisissez un environnement Podman avec ' + labels[missing] + '.')
+  }
+}
+
+export function checkProfile(plan: Cell[], profile?: RunnerProfile) {
+  for (const cell of plan) {
+    if (profile && cell.bindings?.length)
+      throw new Error(
+        'Les appels de fonctions entre langages nécessitent le navigateur. Vérifiez « ' +
+          cell.name +
+          ' ».',
+      )
+    const missing = missingKernel(cell, profile)
+    if (!missing) continue
+    if (!profile)
+      throw new ProfileRequired(
+        plan.map((item) => item.id),
+        missing,
+      )
     throw new Error(
-      'Les appels de fonctions entre langages nécessitent le navigateur. Vérifiez « ' +
+      'Le profil « ' +
+        profile.label +
+        ' » ne propose pas le moteur ' +
+        missing +
+        ' requis par « ' +
         cell.name +
         ' ».',
     )
-  const missing = missingKernel(cell, profile)
-  if (!missing) return
-  if (!profile)
-    throw new Error(
-      'Choisissez un environnement Podman avec ' +
-        labels[missing] +
-        ' pour exécuter « ' +
-        cell.name +
-        ' ».',
-    )
-  throw new Error(
-    'Le profil « ' +
-      profile.label +
-      ' » ne propose pas le moteur ' +
-      missing +
-      ' requis par « ' +
-      cell.name +
-      ' ».',
-  )
+  }
 }

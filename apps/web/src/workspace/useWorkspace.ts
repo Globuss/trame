@@ -5,6 +5,7 @@ import { useDrafts } from '@/features/Versions'
 import { blank, examples, makeCell } from '@/lib/templates'
 import { Session } from '@/lib/session'
 import type { Navigation } from './useNavigation'
+import { ProfileRequired } from '@/runners/application/capabilities'
 import { useCalculationFeedback } from './useCalculationFeedback'
 import { SessionOrigin } from './sessionOrigin'
 
@@ -78,7 +79,13 @@ export function useWorkspace(navigation: Navigation) {
     const go = () => {
       origin.trust(session)
       const execution = refresh ? session.refresh() : session.run(id)
-      execution.catch(reportFailure)
+      execution.catch((error) => {
+        if (error instanceof ProfileRequired) {
+          setOverlay({ execute: new Set(error.ids), target: id, refresh })
+          return
+        }
+        reportFailure(error)
+      })
     }
     if (origin.requiresTrust(session)) {
       setOverlay({

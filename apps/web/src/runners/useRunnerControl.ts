@@ -1,16 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
+import type { Cell } from '@trame/domain'
 import type { Session } from '@/lib/session'
 import { IsolatedExecution, type RunnerProfile } from './application/execution'
-import { compatibleProfile, missingKernel } from './application/capabilities'
+import { compatibleProfiles, missingKernel } from './application/capabilities'
 import { HttpRunners } from './infrastructure/http'
 
 const gateway = new HttpRunners()
 
-export function useRunnerControl(session: Session, inline = false) {
-  const { environment, running, doc } = useSyncExternalStore(session.subscribe, session.snapshot)
-  const [open, setOpen] = useState(false)
-  const [selection, choose] = useState<string>()
+function useCatalog(open: boolean) {
   // Seul le catalogue public passe par le cache. L'exécution suit le cycle du carnet.
   const catalog = useQuery({
     queryKey: ['runners', 'catalog'],
@@ -28,17 +26,44 @@ export function useRunnerControl(session: Session, inline = false) {
       }
     },
   })
+  const ready =
+    !!catalog.data?.enabled &&
+    catalog.data.available &&
+    !catalog.isError &&
+    !catalog.isFetching &&
+    !catalog.isPaused
+  return { catalog, ready }
+}
+
+export function useRunWithProfile(session: Session, cells: Cell[]) {
+  const { running } = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
+  const [selection, choose] = useState<string>()
+  const { catalog, ready } = useCatalog(true)
+  const parquet = cells.some((cell) => cell.parquet)
+  const profiles = ready && catalog.data ? compatibleProfiles(cells, catalog.data.profiles) : []
+  const selected = profiles.find((profile) => profile.version === selection) ?? profiles[0]
+  function apply() {
+    if (!selected || session.snapshot().running) return false
+    session.setEnvironment(new IsolatedExecution(selected, gateway))
+    return true
+  }
+  return { catalog, ready, parquet, profiles, selected, choose, disabled: !!running || !selected, apply }
+}
+
+export function useRunnerControl(session: Session, inline = false) {
+  const { environment, running, doc } = useSyncExternalStore(session.subscribe, session.snapshot)
+  const [open, setOpen] = useState(false)
+  const [selection, choose] = useState<string>()
+  const { catalog, ready } = useCatalog(open)
   const recommended =
     inline && open && catalog.data?.available
-      ? compatibleProfile(doc.cells, catalog.data.profiles)
+      ? compatibleProfiles(doc.cells, catalog.data.profiles)[0]
       : undefined
   const preferred =
     inline && open && doc.cells.every((c) => !missingKernel(c)) ? 'browser' : recommended?.version
   const chosen = selection ?? preferred ?? environment?.version ?? 'browser'
   const selected = catalog.data?.profiles.find((p) => p.version === chosen)
-  const unavailable =
-    chosen !== 'browser' &&
-    (!selected || !catalog.data?.available || catalog.isFetching || catalog.isError)
+  const unavailable = chosen !== 'browser' && (!selected || !ready)
   function apply(profile?: RunnerProfile) {
     if (running || unavailable) return
     session.setEnvironment(profile ? new IsolatedExecution(profile, gateway) : undefined)
@@ -49,6 +74,7 @@ export function useRunnerControl(session: Session, inline = false) {
     hasMatch: !!preferred,
     running,
     catalog,
+    ready,
     open,
     setOpen,
     choose,

@@ -1,7 +1,9 @@
 import { Boxes, ChevronRight, Monitor, RefreshCw } from 'lucide-react'
+import type { Cell } from '@trame/domain'
 import {
   Dialog,
   DialogTrigger,
+  ConditionalDialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -11,8 +13,9 @@ import {
 import { Button } from '@/components/ui/button'
 import * as ui from '@/components/ui/notebook'
 import type { Session } from '@/lib/session'
-import { useRunnerControl } from './useRunnerControl'
-import { labels } from './application/capabilities'
+import { useRunnerControl, useRunWithProfile } from './useRunnerControl'
+import { labels, missingKernel } from './application/capabilities'
+import type { RunnerProfile } from './application/execution'
 
 function fileLimit(mib: number) {
   return mib % 1024 === 0
@@ -25,6 +28,7 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
     environment,
     hasMatch,
     catalog,
+    ready,
     open,
     setOpen,
     choose,
@@ -76,44 +80,15 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
               Navigateur<small>Les calculs et les fichiers restent dans cet onglet.</small>
             </span>
           </label>
-          {catalog.data?.profiles.map((p) => (
-            <label key={p.version} className={option}>
-              <input
-                type="radio"
-                name="runtime"
-                disabled={!catalog.data.available || catalog.isError}
-                checked={chosen === p.version}
-                onChange={() => choose(p.version)}
-              />
-              <span>
-                Podman ({p.label})<small>{p.languages.map((lang) => labels[lang]).join(', ')}</small>
-                <small>
-                  {p.cpus} CPU, {p.memoryMiB} Mio de mémoire, {p.timeoutMs / 1000} s par cellule
-                </small>
-              </span>
-            </label>
-          ))}
+          <ProfileChoices
+            profiles={catalog.data?.profiles ?? []}
+            chosen={chosen}
+            choose={choose}
+            disabled={!ready}
+          />
         </fieldset>
-        {catalog.isFetching ? (
-          <p role="status" className={ui.muted}>
-            Vérification du serveur…
-          </p>
-        ) : catalog.isError || !catalog.data?.available ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="status" className={ui.muted}>
-              {catalog.isError
-                ? catalog.error.message
-                : catalog.data?.enabled
-                  ? 'Podman rootless est indisponible. Vérifiez la machine sur le serveur.'
-                  : 'Le serveur fonctionne en mode navigateur. Pour activer les profils locaux, démarrez Trame avec npm run start:podman.'}
-            </p>
-            <Button size="sm" variant="ghost" onClick={() => void catalog.refetch()}>
-              <RefreshCw />
-              Réessayer
-            </Button>
-          </div>
-        ) : null}
-        {inline && catalog.data?.available && !catalog.isError && !catalog.isFetching && !hasMatch && (
+        <CatalogStatus catalog={catalog} />
+        {inline && ready && !hasMatch && (
           <p role="status" className={ui.muted}>
             Aucun profil ne couvre tout ce carnet. Vérifiez les moteurs disponibles et les liaisons de
             fonctions avant de lancer les calculs.
@@ -124,9 +99,7 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
             <p>
               Le serveur local recevra le code exécuté et ses entrées liées.{' '}
               {selected.languages.includes('duckdb') && selected.maxFileMiB > 0
-                ? 'Chaque lecture, aperçu inclus, envoie une copie temporaire du fichier Parquet complet. Limite de ' +
-                  fileLimit(selected.maxFileMiB) +
-                  ' par calcul.'
+                ? parquetNotice(selected)
                 : 'Ce profil ne permet pas de joindre des fichiers Parquet.'}
             </p>
             <p className="text-muted-foreground">
@@ -149,3 +122,139 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
 }
 const option =
   'flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-medium transition-colors hover:bg-paper has-checked:border-ring has-checked:bg-active/40 has-disabled:cursor-default [&_input]:mt-1 [&_small]:mt-1 [&_small]:block [&_small]:text-xs [&_small]:font-normal [&_small]:text-subtle'
+
+function parquetNotice(profile: RunnerProfile) {
+  return (
+    'Chaque lecture, aperçu inclus, envoie une copie temporaire du fichier Parquet complet. Limite de ' +
+    fileLimit(profile.maxFileMiB) +
+    ' par calcul.'
+  )
+}
+
+function CatalogStatus({ catalog }: Pick<ReturnType<typeof useRunnerControl>, 'catalog'>) {
+  if (catalog.isFetching)
+    return (
+      <p role="status" className={ui.muted}>
+        Vérification du serveur…
+      </p>
+    )
+  if (!catalog.isPaused && !catalog.isError && catalog.data?.enabled && catalog.data.available)
+    return null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="status" className={ui.muted}>
+        {catalog.isPaused
+          ? 'La connexion est interrompue. Vérifiez le réseau.'
+          : catalog.isError
+            ? catalog.error.message
+            : catalog.data?.enabled
+              ? 'Le moteur de calcul est indisponible. Vérifiez que Podman est démarré sur le serveur.'
+              : 'Seul le navigateur est activé. Pour utiliser le serveur local, démarrez Trame avec npm run start:podman.'}
+      </p>
+      <Button size="sm" variant="ghost" onClick={() => void catalog.refetch()}>
+        <RefreshCw />
+        Réessayer
+      </Button>
+    </div>
+  )
+}
+
+function ProfileChoices({
+  profiles,
+  chosen,
+  choose,
+  disabled = false,
+}: {
+  profiles: RunnerProfile[]
+  chosen: string
+  choose: (version: string) => void
+  disabled?: boolean
+}) {
+  return (
+    <>
+      {profiles.map((p) => (
+        <label key={p.version} className={option}>
+          <input
+            type="radio"
+            name="runtime"
+            disabled={disabled}
+            checked={chosen === p.version}
+            onChange={() => choose(p.version)}
+          />
+          <span>
+            Podman ({p.label})<small>{p.languages.map((lang) => labels[lang]).join(', ')}</small>
+            <small>
+              {p.cpus} CPU, {p.memoryMiB} Mio de mémoire, {p.timeoutMs / 1000} s par cellule
+            </small>
+          </span>
+        </label>
+      ))}
+    </>
+  )
+}
+
+type RunWithProfileProps = {
+  session: Session
+  cells: Cell[]
+  close: () => void
+  run: () => void
+}
+
+export function RunWithProfile({ session, cells, close, run }: RunWithProfileProps) {
+  const { catalog, ready, profiles, selected, parquet, choose, disabled, apply } = useRunWithProfile(
+    session,
+    cells,
+  )
+  const required = cells.map((cell) => missingKernel(cell)).find((language) => language)
+  return (
+    <ConditionalDialog onClose={close}>
+      <DialogContent className={ui.modal}>
+        <DialogTitle>
+          Exécuter {required ? labels[required] : 'le calcul'} sur le serveur local ?
+        </DialogTitle>
+        <DialogDescription>
+          Le serveur recevra le code exécuté et les entrées liées. Ce choix réinitialise les résultats et
+          s’applique à ce carnet dans cet onglet.
+        </DialogDescription>
+        <CatalogStatus catalog={catalog} />
+        {ready && !selected && (
+          <p role="status" className={ui.muted}>
+            {cells.some((cell) => cell.bindings?.length)
+              ? 'Ce calcul appelle une fonction d’un autre langage. Ces appels exigent le navigateur. Transmettez le résultat de la fonction à la place.'
+              : 'Aucun profil ne couvre ce calcul et ses entrées. Vérifiez les langages disponibles sur le serveur.'}
+          </p>
+        )}
+        {selected &&
+          (profiles.length > 1 ? (
+            <fieldset className="space-y-2 text-ui">
+              <legend className="mb-2 font-medium">Profil de calcul</legend>
+              <ProfileChoices profiles={profiles} chosen={selected.version} choose={choose} />
+            </fieldset>
+          ) : (
+            <p className="flex items-center gap-2 text-ui font-medium text-heading">
+              <Boxes aria-hidden="true" className="size-4 text-primary" />
+              Profil {selected.label}
+            </p>
+          ))}
+        {selected && parquet && <p className={ui.muted}>{parquetNotice(selected)}</p>}
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Annuler</Button>
+          </DialogClose>
+          {selected && (
+            <Button
+              disabled={disabled}
+              onClick={() => {
+                if (!apply()) return
+                close()
+                run()
+              }}
+            >
+              Autoriser et exécuter
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </ConditionalDialog>
+  )
+}

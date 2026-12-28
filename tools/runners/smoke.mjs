@@ -80,11 +80,23 @@ status=dict(line.strip().split(':',1) for line in open('/proc/self/status'))
     true,
   ])
   console.log('Contrôles du processus et des limites vérifiés.')
+  for (const language of ['sql', 'duckdb']) {
+    assert.deepEqual(await run(language, 'SELECT 1 AS resultat;'), [{ resultat: 1 }])
+  }
   const lignes = await run('python', 'import pandas as pd\npd.DataFrame({"n":[10,11]})')
   const total = await run('sql', 'SELECT sum(n) AS n FROM lignes', { lignes })
   const double = await run('javascript', 'total[0].n * 2', { total })
   assert.equal(await run('typescript', 'const n: number = double; n', { double }), 42)
   if (profile.images.rust) {
+    // Une cellule peut simplement écrire dans la console sans produire de valeur.
+    const hello = await run(
+      'rust',
+      'fn main() { println!("Hello World!"); }\nmain()',
+      {},
+      { details: true },
+    )
+    assert.equal(hello.stdout, 'Hello World!\n')
+    assert.equal(hello.value, null)
     const source = `let total: u64 = inputs["lignes"].as_array().unwrap().iter()
     .map(|r| r["n"].as_u64().unwrap()).sum();
 println!("{} lignes", inputs["lignes"].as_array().unwrap().len());

@@ -123,8 +123,17 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
         </div>
         {required && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper px-4 py-2 text-cell text-subtle">
-            <p>Pour exécuter ce carnet, choisissez un environnement avec {labels[required]}.</p>
-            <RunnerControl session={session} inline />
+            {state.environment ? (
+              <>
+                <p>Le profil actuel ne propose pas {labels[required]}.</p>
+                <RunnerControl session={session} inline />
+              </>
+            ) : (
+              <p>
+                {labels[required]} nécessite le serveur local. Au premier lancement, Trame demandera
+                votre accord.
+              </p>
+            )}
           </div>
         )}
         {state.environment && (
@@ -133,7 +142,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             <span>
               {state.running
                 ? 'Exécution sur le serveur local…'
-                : 'Le serveur local reçoit le code et les entrées liées, y compris les fichiers Parquet.'}
+                : 'Le serveur local reçoit le code exécuté et ses entrées liées, y compris les fichiers Parquet.'}
             </span>
           </p>
         )}

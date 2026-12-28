@@ -401,7 +401,10 @@ export class Session {
     if (!plan.length) throw new Error('Ajoutez une cellule de calcul, de données ou de graphique.')
     const cells = new Map(doc.cells.map((c) => [c.id, c]))
     if (!preview) {
-      for (const id of plan) checkProfile(cells.get(id)!, this.isolated?.profile)
+      checkProfile(
+        plan.map((id) => cells.get(id)!),
+        this.isolated?.profile,
+      )
     }
     if (this.state.interactive && !target) {
       this.kernels.dispose()

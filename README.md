@@ -36,7 +36,11 @@ Le serveur reçoit le code des cellules exécutées et leurs entrées déclarée
 
 ### Passer de Rust à TypeScript
 
-Dans **Simulation Rust**, cliquer sur **Choisir un environnement**. Vérifier le profil proposé puis cliquer sur **Autoriser ce profil** et **Tout exécuter**. Le paramètre de stock et le tableau Python alimentent Rust. Ses sept compteurs alimentent TypeScript, qui calcule le risque de rupture pour chaque jour. Le graphique placé en tête de carnet se met à jour dès que les résultats sont disponibles.
+Dans **Simulation Rust**, cliquer sur **Tout exécuter**. Au premier lancement, vérifier le profil proposé et cliquer sur **Autoriser et exécuter**. Le serveur local reçoit le code des cellules exécutées et leurs entrées liées pour ce carnet dans cet onglet. Un refus laisse le calcul dans le navigateur sans exécuter Rust. Une cellule SQL indépendante peut toujours s’exécuter seule dans le navigateur. Le paramètre de stock et le tableau Python alimentent Rust. Ses sept compteurs alimentent TypeScript, qui calcule le risque de rupture pour chaque jour. Le graphique placé en tête de carnet se met à jour dès que les résultats sont disponibles.
+
+Pour afficher un message dans une cellule Rust, écrire simplement `println!("Hello World!");`. Le moteur affiche le texte et renvoie `null`. Il accepte également une fonction locale `fn main()` suivie d’un appel `main()`. Pour tester SQL sans charger de fichier, utiliser `SELECT 1 AS resultat;`.
+
+En cas d’échec, **Voir l’erreur** rejoint la cellule fautive, même quand elle est une dépendance du calcul demandé. La vue Édition montre le détail du moteur, qui peut contenir des données du carnet. Les notifications, la lecture et la vue Application utilisent une explication sans trace brute. Corriger la cellule ou la relancer efface le diagnostic précédent.
 
 Pour essayer dans un autre carnet, ajouter une cellule **Rust**, la nommer `calcul` dans ses réglages et y écrire le corps du calcul.
 

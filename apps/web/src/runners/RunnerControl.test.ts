@@ -1,0 +1,102 @@
+import { createElement, type ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+import type { Cell } from '@trame/domain'
+import { Session } from '@/lib/session'
+import { blank, makeCell } from '@/lib/templates'
+import { RunWithProfile } from './RunnerControl'
+import type { Catalog, RunnerProfile } from './application/execution'
+
+vi.mock('@/components/ui/dialog', () => {
+  const content = ({ children }: { children: ReactNode }) => children
+  return {
+    ConditionalDialog: content,
+    DialogContent: content,
+    DialogTitle: content,
+    DialogDescription: content,
+    DialogFooter: content,
+    DialogClose: content,
+  }
+})
+
+const rust = makeCell('rust', 'risque', 'json!(42)')
+const profile: RunnerProfile = {
+  id: 'analyse',
+  label: 'Analyse',
+  version: 'a'.repeat(64),
+  languages: ['rust', 'duckdb'],
+  cpus: 1,
+  memoryMiB: 512,
+  timeoutMs: 30000,
+  maxFileMiB: 1024,
+}
+
+function prompt(catalog: Catalog, cells: Cell[] = [rust], refresh = false) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { refetchOnMount: refresh, gcTime: Infinity } },
+  })
+  client.setQueryData(['runners', 'catalog'], catalog)
+  const session = new Session(blank('Test', cells), false, { run: vi.fn(), dispose: vi.fn() })
+  const run = vi.fn()
+  const html = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(RunWithProfile, { session, cells, close: vi.fn(), run }),
+    ),
+  )
+  expect(session.snapshot().environment).toBeUndefined()
+  expect(run).not.toHaveBeenCalled()
+  return html
+}
+
+describe('Autorisation au premier calcul', () => {
+  it('propose le seul profil compatible sans lancer le calcul ni exposer le code', () => {
+    const html = prompt({ available: true, enabled: true, profiles: [profile] })
+    expect(html).toContain('Exécuter Rust sur le serveur local')
+    expect(html).toContain('Profil Analyse')
+    expect(html).toContain('Autoriser et exécuter')
+    expect(html).toContain('Annuler')
+    expect(html).not.toMatch(/type="radio"|json!|Parquet/)
+  })
+  it('sélectionne le premier profil adapté à toutes les dépendances, y compris les fichiers', () => {
+    const parquet = { ...makeCell('data', 'ventes', ''), parquet: true as const }
+    const profiles = [
+      { ...profile, version: 'b'.repeat(64), label: 'Sans fichier', maxFileMiB: 0 },
+      {
+        ...profile,
+        version: 'c'.repeat(64),
+        label: 'Sans DuckDB',
+        languages: ['rust'] as RunnerProfile['languages'],
+      },
+      profile,
+      { ...profile, version: 'd'.repeat(64), label: 'Simulation' },
+    ]
+    const html = prompt({ available: true, enabled: true, profiles }, [parquet, rust])
+    expect(html).toContain('fichier Parquet complet')
+    expect(html).toContain('1 Gio')
+    expect(html.match(/type="radio"/g)).toHaveLength(2)
+    expect(html).toMatch(/checked=""[^<]*<span>Podman \(Analyse\)/)
+    expect(html).toContain('Simulation')
+    expect(html).not.toContain('Sans ')
+  })
+  it('ne propose pas d’autoriser un profil en cache pendant sa vérification', () => {
+    const html = prompt({ available: true, enabled: true, profiles: [profile] }, [rust], true)
+    expect(html).toContain('Vérification du serveur')
+    expect(html).not.toMatch(/Analyse|Autoriser et exécuter/)
+  })
+  it('permet de revérifier un serveur indisponible sans proposer de calcul', () => {
+    const html = prompt({ available: false, enabled: true, profiles: [profile] })
+    expect(html).toContain('Réessayer')
+    expect(html).not.toMatch(/Analyse|Autoriser et exécuter/)
+  })
+  it('refuse un plan incompatible avec les profils disponibles', () => {
+    const html = prompt({ available: true, enabled: true, profiles: [profile] }, [
+      rust,
+      makeCell('python', 'ventes', '[1]'),
+    ])
+    expect(html).toContain('Aucun profil')
+    expect(html).not.toContain('Autoriser et exécuter')
+  })
+})

@@ -1,3 +1,4 @@
+import { RunWithProfile } from '@/runners/RunnerControl'
 import { CommandPalette } from './CommandPalette'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -69,7 +70,14 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
         <Help privacy={overlay === 'privacy'} close={close} />
       )}
       {typeof overlay === 'object' &&
-        ('query' in overlay ? (
+        ('execute' in overlay ? (
+          <RunWithProfile
+            session={session}
+            cells={doc.cells.filter((cell) => overlay.execute.has(cell.id))}
+            close={close}
+            run={() => workspace.run(overlay.target, overlay.refresh)}
+          />
+        ) : 'query' in overlay ? (
           <QueryDialog
             table={overlay.query}
             initialRevision={overlay.revision}

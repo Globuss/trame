@@ -11,6 +11,7 @@ type Overlay =
   | 'export'
   | 'report'
   | 'import'
+  | { execute: ReadonlySet<string>; target?: string; refresh: boolean }
   | { query: Cell; revision?: number }
   | { title: string; description: string; confirm: string; action: () => void; danger?: boolean }
   | { tables: Table[]; target: UploadTarget; skipped: string[] }

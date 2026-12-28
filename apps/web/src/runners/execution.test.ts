@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Cell } from '@trame/domain'
 import type { KernelResult } from '@trame/kernels'
 import { exportRegistry } from '@/lib/registry-export'
+import { CellFailure } from '@/lib/cellFailure'
 import { Session } from '@/lib/session'
 import { blank, examples, makeCell } from '@/lib/templates'
 import {
@@ -10,7 +11,7 @@ import {
   type RunnerGateway,
   type RunnerProfile,
 } from './application/execution'
-import { compatibleProfile } from './application/capabilities'
+import { compatibleProfiles, ProfileRequired } from './application/capabilities'
 import { HttpRunners } from './infrastructure/http'
 
 const profile: RunnerProfile = {
@@ -360,8 +361,8 @@ describe('Un carnet Rust', () => {
   it('propose le premier profil couvrant tout le carnet, y compris les sources Python', () => {
     const doc = examples().find((book) => book.cells.some((cell) => cell.type === 'rust'))!
     const all: RunnerProfile = { ...profile, languages: ['rust', 'python', 'typescript'] }
-    expect(compatibleProfile(doc.cells, [{ ...profile, languages: ['rust'] }, all])).toBe(all)
-    expect(compatibleProfile(doc.cells, [profile])).toBeUndefined()
+    expect(compatibleProfiles(doc.cells, [{ ...profile, languages: ['rust'] }, all])).toEqual([all])
+    expect(compatibleProfiles(doc.cells, [profile])).toEqual([])
   })
   it('refuse le plan entier avant le premier calcul en navigateur', async () => {
     const doc = examples().find((book) => book.cells.some((cell) => cell.type === 'rust'))!
@@ -371,6 +372,47 @@ describe('Un carnet Rust', () => {
     expect(browser.run).not.toHaveBeenCalled()
     expect(session.snapshot().results).toEqual({})
   })
+  it('demande le profil pour la seule chaîne du calcul et laisse SQL disponible en navigateur', async () => {
+    const source = makeCell('python', 'source', '21')
+    const rust = makeCell('rust', 'calcul', 'inputs["source"].clone()', [source.id])
+    const sql = makeCell('sql', 'verification', 'SELECT 1')
+    const { session, browser } = setup([rust, sql, source])
+    const error = await session.run(rust.id).catch((e) => e)
+    expect(error).toBeInstanceOf(ProfileRequired)
+    expect(error.ids).toEqual([source.id, rust.id])
+    expect(browser.run).not.toHaveBeenCalled()
+    await session.run(sql.id)
+    expect(browser.run).toHaveBeenCalledTimes(1)
+    expect(session.snapshot().environment).toBeUndefined()
+  })
+
+  it('localise l’erreur de compilation dans la dépendance et écarte le détail de la notification et du journal', async () => {
+    const rust = makeCell('rust', 'calcul', 'let n = ;')
+    const total = makeCell('typescript', 'total', 'calcul * 2', [rust.id])
+    const { session, execute, runner } = setup([total, rust], {
+      ...profile,
+      languages: ['rust', 'typescript'],
+    })
+    const detail =
+      'Compilation Rust impossible. ligne 1, colonne 9 error: expected expression, found information-privée'
+    execute.mockRejectedValueOnce(new Error(detail))
+    session.setEnvironment(runner)
+    const error = await session.run(total.id).catch((e) => e)
+    expect(error).toBeInstanceOf(CellFailure)
+    expect(error.cellId).toBe(rust.id)
+    expect(error.message).toContain('Compilation Rust impossible dans « calcul »')
+    expect(error.diagnostic.hint).toMatch(/Ligne 1, colonne 9.*expression/)
+    expect(JSON.stringify([error, error.message, session.snapshot().log])).not.toContain(
+      'information-privée',
+    )
+    expect(session.snapshot().results[rust.id].error).toBe(detail)
+    expect(execute).toHaveBeenCalledOnce()
+    session.dispatch({ type: 'update', id: rust.id, patch: { source: '21' } })
+    expect(session.snapshot().results[rust.id]).toBeUndefined()
+    await session.run(total.id)
+    expect(session.snapshot().results[total.id].value).toBe(42)
+  })
+
   it('passe les valeurs nommées à TypeScript et garde les compilations privées au profil', async () => {
     const input = makeCell('python', 'nombre', '21')
     const rust = makeCell('rust', 'calcul', 'inputs["nombre"].clone()', [input.id])
