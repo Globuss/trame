@@ -5,6 +5,7 @@ import { ParameterField, ParameterSettings } from './Parameter'
 import { CellEditor, NotePreview } from './cell/CellEditor'
 import { CellMenu } from './cell/CellMenu'
 import { CellToolbar } from './cell/CellToolbar'
+import { CalculationError } from './cell/CalculationError'
 import { CellOutput, PublishedFunctions } from './cell/CellOutput'
 import { LinkedFunctions, DependencySummary } from './cell/CellConnections'
 import { CellSettings } from './cell/CellSettings'
@@ -73,6 +74,7 @@ export function CellView(props: CellViewProps) {
           </>
         )}
       </Disclosure>
+      {view.out?.error && <CalculationError output={view.out} reading={reading} />}
     </article>
   )
 }

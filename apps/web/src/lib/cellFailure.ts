@@ -1,0 +1,117 @@
+import type { Cell } from '@trame/domain'
+import { RunnerRequestError } from '../runners/application/execution'
+import { types } from './templates'
+
+export type Diagnostic = { title: string; hint: string }
+
+// Un moteur peut inclure des valeurs, du code ou des chemins dans son message.
+// Seuls des libellés connus et des positions numériques sortent de la vue Édition.
+function service(status: number) {
+  switch (status) {
+    case 0:
+      return 'Vérifiez que le serveur local de Trame est démarré.'
+    case 403:
+      return 'Ouvrez Trame directement depuis le serveur local puis réessayez.'
+    case 409:
+      return 'Le profil a changé. Sélectionnez de nouveau l’environnement.'
+    case 413:
+      return 'Réduisez la taille du code, des entrées ou des fichiers joints.'
+    case 415:
+      return 'Le serveur refuse le format envoyé. Vérifiez la version de Trame et le proxy.'
+    case 429:
+      return 'Un calcul est déjà en cours. Attendez sa fin avant de relancer.'
+    case 502:
+      return 'Vérifiez l’image du moteur et les limites du profil.'
+    case 503:
+      return 'Vérifiez que Podman est démarré sur le serveur.'
+    case 504:
+      return 'Le calcul a été interrompu ou a dépassé le délai du profil.'
+    case 507:
+      return 'Libérez de l’espace temporaire sur le serveur.'
+    default:
+      return 'Vérifiez la configuration du serveur de calcul.'
+  }
+}
+
+function rustCompilation(detail: string): Diagnostic {
+  const match =
+    /^Compilation Rust impossible\. ligne (\d{1,7}), colonne (\d{1,7}) error(?:\[(E\d{4})\])?/.exec(
+      detail,
+    )
+  const position = match ? 'Ligne ' + match[1] + ', colonne ' + match[2] + '. ' : ''
+  const code = match?.[3]
+  let hint = 'Vérifiez la syntaxe et la valeur renvoyée par la cellule.'
+  if (code === 'E0308') hint = 'Les types ne correspondent pas. Vérifiez le type de la valeur fournie.'
+  else if (code === 'E0425') hint = 'Nom inconnu. Vérifiez la déclaration ou les entrées de la cellule.'
+  else if (detail.includes('expected expression')) hint = 'Il manque une valeur ou une expression.'
+  else if (detail.includes('delimiter'))
+    hint = 'Vérifiez les accolades, les parenthèses et les crochets.'
+  return {
+    title: 'Compilation Rust impossible' + (code ? ' (' + code + ')' : ''),
+    hint: position + hint,
+  }
+}
+
+export function diagnose(cell: Cell, error: unknown): Diagnostic {
+  const detail = error instanceof Error ? error.message : ''
+  if (error instanceof RunnerRequestError) {
+    const title = error.status
+      ? 'Erreur du serveur de calcul (HTTP ' + error.status + ')'
+      : 'Serveur de calcul inaccessible'
+    return { title, hint: service(error.status) }
+  }
+  if (cell.type === 'rust' && detail.startsWith('Compilation Rust impossible.'))
+    return rustCompilation(detail)
+  if (cell.type === 'rust' && detail.startsWith('Échec du calcul Rust.'))
+    return {
+      title: 'Exécution Rust interrompue',
+      hint: 'Vérifiez les entrées du calcul et les valeurs attendues par votre code.',
+    }
+  if (cell.type === 'sql') {
+    if (/no such table|table .* does not exist/i.test(detail))
+      return {
+        title: 'Table SQL introuvable',
+        hint: 'Vérifiez le nom de la table et liez la source avec @.',
+      }
+    if (/no such column|referenced column .* not found/i.test(detail))
+      return {
+        title: 'Colonne SQL introuvable',
+        hint: 'Vérifiez les noms des colonnes dans le tableau source.',
+      }
+  }
+  const language = types[cell.type]
+  if (/syntax error|SyntaxError|IndentationError/i.test(detail))
+    return {
+      title: 'Syntaxe ' + language + ' invalide',
+      hint: 'Vérifiez la syntaxe de la cellule avant de relancer.',
+    }
+  if (/NameError:|ReferenceError:|is not defined/.test(detail))
+    return {
+      title: 'Nom inconnu en ' + language,
+      hint: 'Vérifiez les déclarations et les entrées liées avec @.',
+    }
+  if (/^Durée maximale dépassée/.test(detail))
+    return {
+      title: 'Délai de calcul dépassé',
+      hint: 'Réduisez le volume de données ou fractionnez le calcul.',
+    }
+  if (/^Résultat .*trop volumineux/.test(detail))
+    return {
+      title: 'Résultat trop volumineux',
+      hint: 'Filtrez ou regroupez les données avant de renvoyer le résultat.',
+    }
+  return {
+    title: 'Échec du calcul ' + language,
+    hint: 'Consultez le détail dans la cellule en vue Édition.',
+  }
+}
+
+export class CellFailure extends Error {
+  constructor(
+    readonly cellId: string,
+    name: string,
+    readonly diagnostic: Diagnostic,
+  ) {
+    super(diagnostic.title + ' dans « ' + name + ' »')
+  }
+}

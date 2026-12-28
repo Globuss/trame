@@ -83,7 +83,9 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
                         result?.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
                       }
                     >
-                      {result?.error || label}
+                      {result?.error
+                        ? (result.diagnostic?.title ?? 'Lecture du fichier impossible')
+                        : label}
                     </p>
                   </div>
                   <FileButton

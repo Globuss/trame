@@ -5,7 +5,7 @@ import { useDrafts } from '@/features/Versions'
 import { blank, examples, makeCell } from '@/lib/templates'
 import { Session } from '@/lib/session'
 import type { Navigation } from './useNavigation'
-import { failed } from './errors'
+import { useCalculationFeedback } from './useCalculationFeedback'
 import { SessionOrigin } from './sessionOrigin'
 
 const exampleCovers = ['iris', 'blue', 'green', 'orange', 'rose'] as const
@@ -23,6 +23,7 @@ export function useWorkspace(navigation: Navigation) {
   const [session, select] = useState(books[0])
   const state = useSyncExternalStore(session.subscribe, session.snapshot)
   const { doc } = state
+  const reportFailure = useCalculationFeedback(state.results, jump)
   const missing = doc.cells.filter(
     (c) => c.type === 'data' && !c.source.trim() && !session.hasFile(c.id),
   )
@@ -77,7 +78,7 @@ export function useWorkspace(navigation: Navigation) {
     const go = () => {
       origin.trust(session)
       const execution = refresh ? session.refresh() : session.run(id)
-      execution.catch(failed)
+      execution.catch(reportFailure)
     }
     if (origin.requiresTrust(session)) {
       setOverlay({

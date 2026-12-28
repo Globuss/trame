@@ -31,16 +31,18 @@ export function useNavigation() {
   const notebook = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState('')
   const close = () => setOverlay(undefined)
-  const jump = useCallback((id: string) => {
+  const jump = useCallback((id: string, destination?: 'error') => {
     if (mobile()) toggleSide(false)
     if (window.matchMedia('(max-width: 1180px)').matches) setPanel(undefined)
     setActive(id)
     requestAnimationFrame(() => {
-      const target = document.getElementById('cell-' + id)
+      const cell = document.getElementById('cell-' + id)
+      const diagnostic = destination === 'error' && cell?.querySelector<HTMLElement>('[data-cell-error]')
+      const target = diagnostic || cell
       // Un champ qui vient de s’ouvrir dans la cellule a déjà reçu le focus.
       if (!target?.contains(document.activeElement)) target?.focus({ preventScroll: true })
       target?.scrollIntoView({
-        block: 'start',
+        block: diagnostic ? 'center' : 'start',
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       })
     })

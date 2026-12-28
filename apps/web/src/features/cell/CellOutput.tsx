@@ -62,7 +62,7 @@ export function CellOutput({
     )
   }
   if (out) {
-    if (cell.type === 'markdown' || (isData && editing && !reading && !out.error)) return null
+    if (out.error || cell.type === 'markdown' || (isData && editing && !reading)) return null
     return (
       <>
         {cell.parquet && ready && (

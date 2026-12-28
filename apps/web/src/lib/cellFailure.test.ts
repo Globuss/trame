@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { RunnerRequestError } from '@/runners/application/execution'
+import { makeCell } from './templates'
+import { diagnose } from './cellFailure'
+
+describe('Messages de calcul', () => {
+  it.each([
+    [
+      'rust',
+      'Compilation Rust impossible. ligne 4, colonne 2 error[E0308]: mismatched types',
+      'E0308',
+      'Ligne 4, colonne 2',
+    ],
+    ['rust', 'Échec du calcul Rust. panicked', 'Exécution Rust', 'entrées'],
+    ['python', 'Traceback\nNameError:', 'Nom inconnu', 'entrées'],
+    ['sql', 'no such table:', 'Table SQL introuvable', '@'],
+    ['sql', 'no such column:', 'Colonne SQL introuvable', 'tableau'],
+    ['typescript', 'Durée maximale dépassée (30 s).', 'Délai', 'volume'],
+    ['javascript', 'erreur inconnue', 'JavaScript', 'Édition'],
+  ] as const)('explique %s sans publier de données du moteur (%s)', (type, detail, title, hint) => {
+    const info = diagnose(makeCell(type, 'calcul', ''), new Error(detail + ' contenu privé'))
+    expect(info.title).toContain(title)
+    expect(info.hint).toContain(hint)
+    expect(JSON.stringify(info)).not.toContain('privé')
+  })
+  it('distingue un refus HTTP d’une erreur dans le code', () => {
+    const cell = makeCell('sql', 'exemple', 'SELECT 1')
+    const info = diagnose(cell, new RunnerRequestError(403, 'corps privé'))
+    expect(info.title).toContain('HTTP 403')
+    expect(info.hint).toContain('serveur local')
+    expect(JSON.stringify(info)).not.toContain('privé')
+    expect(diagnose(cell, new RunnerRequestError(0, 'offline')).title).toContain('inaccessible')
+  })
+})

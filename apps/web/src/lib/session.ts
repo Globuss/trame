@@ -13,10 +13,17 @@ import { KernelSession, type KernelResult } from '@trame/kernels'
 import type { ExecutionPort, ProfileExecution, RunnerProfile } from '../runners/application/execution'
 import { nativeResult, runCell, previewFile } from './cellRuntime'
 import { checkProfile } from '../runners/application/capabilities'
+import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
 import { asTable } from './tabular'
 import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
 
-export type Output = KernelResult & { ms: number; revision?: number; stale?: boolean; error?: string }
+export type Output = KernelResult & {
+  ms: number
+  revision?: number
+  stale?: boolean
+  error?: string
+  diagnostic?: Diagnostic
+}
 export type Activity = { at: string; type: string; id?: string; ms?: number }
 type State = {
   doc: Notebook
@@ -306,7 +313,9 @@ export class Session {
     for (const id of ids) {
       if (!results[id] || results[id].stale) continue
       if (results === this.state.results) results = { ...results }
-      results[id] = { ...results[id], stale: true }
+      // Une erreur n’est pas un ancien résultat réutilisable après correction.
+      if (results[id].error) delete results[id]
+      else results[id] = { ...results[id], stale: true }
     }
     return results
   }
@@ -441,15 +450,19 @@ export class Session {
         )
       } catch (e) {
         if (token !== this.token) return
-        const error = asError(e)
+        const diagnostic = diagnose(cell, e)
+        const ms = Math.round(performance.now() - start)
         this.set(
           {
             running: undefined,
-            results: { ...this.state.results, [id]: { ms: 0, stdout: '', error, value: null } },
+            results: {
+              ...this.state.results,
+              [id]: { ms, stdout: '', error: asError(e), diagnostic, value: null },
+            },
           },
-          this.record('Échec du calcul', id),
+          this.record('Échec du calcul', id, ms),
         )
-        throw new Error('Erreur dans « ' + cell.name + ' ». Le calcul est arrêté.')
+        throw new CellFailure(id, cell.name, diagnostic)
       }
     }
     if (token === this.token) this.set({ running: undefined })

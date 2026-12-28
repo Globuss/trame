@@ -56,6 +56,30 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
   )
 }
 
+describe('Diagnostic de calcul', () => {
+  const cell = makeCell('rust', 'simulation', '')
+  const output = {
+    ms: 12,
+    value: null,
+    stdout: '',
+    error: 'trace confidentielle',
+    diagnostic: { title: 'Compilation Rust impossible', hint: 'Ligne 7, colonne 3.' },
+  }
+  it('laisse le détail du moteur dans la cellule en édition', () => {
+    const editing = render(cell, false, output)
+    expect(editing).toContain('trace confidentielle')
+    expect(editing).toContain('data-cell-error')
+    expect(editing).toContain('Ligne 7, colonne 3.')
+    expect(editing.match(/role="alert"/g)).toHaveLength(1)
+  })
+  it('ne transmet que le diagnostic public en lecture et masque les erreurs périmées', () => {
+    const reading = render(cell, true, output)
+    expect(reading).toContain('Compilation Rust impossible')
+    expect(reading).not.toContain('trace confidentielle')
+    expect(render(cell, false, { ...output, stale: true })).not.toContain('trace confidentielle')
+  })
+})
+
 describe('Réglages dans la cellule', () => {
   it('ouvre le formulaire sous la barre du nouveau paramètre sans doubler la saisie', () => {
     const config = defaultParameter('number', 'Budget')

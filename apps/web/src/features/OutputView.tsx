@@ -112,15 +112,7 @@ export function OutputView({
   const isChart = cell.type === 'chart'
   const rows = useMemo(() => (error ? null : asTable(value)), [value, error])
   const columns = useMemo(() => (rows && !isChart ? columnsOf(rows) : []), [rows, isChart])
-  if (output.error)
-    return (
-      <pre
-        className="max-h-88 overflow-auto bg-destructive/5 px-4 py-3.5 font-mono text-ui leading-relaxed wrap-anywhere whitespace-pre-wrap text-destructive"
-        role="alert"
-      >
-        {output.error}
-      </pre>
-    )
+  if (output.error) return null
   if (isChart && output.stale)
     return (
       <p className={ui.muted + ' ' + 'p-5'}>

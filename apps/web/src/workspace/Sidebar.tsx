@@ -2,7 +2,16 @@ import { ariaShortcut, shortcutText } from '@/lib/shortcuts'
 import { memo } from 'react'
 import type { Cell } from '@trame/domain'
 import { readable } from '@/features/labels'
-import { CircleHelp, History, Search, LoaderCircle, PanelLeft, Plus, ShieldCheck } from 'lucide-react'
+import {
+  CircleAlert,
+  CircleHelp,
+  History,
+  Search,
+  LoaderCircle,
+  PanelLeft,
+  Plus,
+  ShieldCheck,
+} from 'lucide-react'
 import * as ui from '@/components/ui/notebook'
 import { FileButton } from '@/components/ui/file-button'
 import { IconButton, Glyph } from '@/features/Common'
@@ -106,6 +115,7 @@ export function Sidebar({ navigation, workspace, files }: Props) {
                   type={c.type}
                   active={active === c.id}
                   stale={state.results[c.id]?.stale}
+                  failed={!!state.results[c.id]?.error}
                   running={state.running === c.id}
                   jump={jump}
                 />
@@ -147,6 +157,7 @@ type OutlineProps = Pick<Cell, 'id' | 'name' | 'type'> & {
   index: number
   active: boolean
   stale?: boolean
+  failed: boolean
   running: boolean
   jump: Navigation['jump']
 }
@@ -158,6 +169,7 @@ const OutlineItem = memo(function OutlineItem({
   index,
   active,
   stale,
+  failed,
   running,
   jump,
 }: OutlineProps) {
@@ -165,13 +177,15 @@ const OutlineItem = memo(function OutlineItem({
     <button
       className={ui.navAction}
       aria-current={active ? 'location' : undefined}
-      onClick={() => jump(id)}
+      onClick={() => jump(id, failed ? 'error' : undefined)}
     >
       <Glyph type={type} inSidebar />
       <span className="truncate" title={'Cellule ' + (index + 1) + ', ' + name}>
         {readable(name)}
       </span>
-      {stale ? (
+      {failed ? (
+        <CircleAlert role="img" aria-label="En erreur" className="ml-auto shrink-0 text-negative!" />
+      ) : stale ? (
         <span
           className="ml-auto size-2 shrink-0 rotate-45 rounded-xs bg-sidebar-warning"
           role="img"
