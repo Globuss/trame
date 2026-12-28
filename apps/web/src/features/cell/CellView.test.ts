@@ -43,6 +43,7 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
         onNext: noop,
         upload: noop,
         run: noop,
+        refreshLinked: noop,
         trace: noop,
         assist: noop,
         duplicate: noop,

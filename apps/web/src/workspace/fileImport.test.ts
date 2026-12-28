@@ -7,6 +7,7 @@ import {
   acceptedFiles,
   pastedFile,
   insertTables,
+  insertNote,
   readImport as inspect,
   type UploadTarget,
 } from './fileImport'
@@ -100,7 +101,9 @@ describe('Choix de la destination des données', () => {
     const table = makeCell('data', 'ventes', '[]')
     const doc = blank('Exemple', [table])
     const target = { index: 0, replace: table.id }
-    expect(acceptedFiles(table)).toBe('.csv,.tsv,.xlsx,.json,.jsonl,.ndjson')
+    expect(acceptedFiles(table)).toBe(
+      '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db',
+    )
     const file = new File([serializeNotebook(doc)], 'exemple.json')
     await expect(readImport(file, doc, target)).rejects.toThrow(/carnet Trame/)
     const csv = new File(['produit;nombre\nbois;42'], 'tableau.csv')
@@ -198,5 +201,53 @@ describe('Conversion de la note active', () => {
     session.dispatch({ type: 'update', id: note.id, patch: { source: 'Correction' } })
     expect(() => session.dispatch(cmd)).toThrow(/note a changé/)
     expect(session.snapshot().doc.cells[0].source).toBe('Correction')
+  })
+})
+
+describe('Documentation Markdown et données géographiques', () => {
+  it('importe une note réversible sans lancer ses exemples et protège les modifications concurrentes', async () => {
+    const note = makeCell('markdown', 'note', '')
+    const doc = blank('Guide', [note])
+    const target = { index: 0, replace: note.id }
+    const source = '# Guide\n\n~~~python\nprint(42)\n~~~\n'
+    expect(acceptedFiles(note)).toContain('.md,')
+    const result = await readImport(new File(['\ufeff' + source], 'Guide.MD'), doc, target)
+    if (result.kind !== 'markdown') throw new Error('Une note était attendue.')
+    const kernel = { run: vi.fn(), dispose: vi.fn() }
+    const session = new Session(doc, false, kernel)
+    session.dispatch(insertNote(doc, target, result))
+    expect(session.snapshot().doc.cells).toMatchObject([{ type: 'markdown', name: 'note', source }])
+    expect(() => insertNote(session.snapshot().doc, target, result)).toThrow(/destination/)
+    expect(kernel.run).not.toHaveBeenCalled()
+    session.undo()
+    expect(session.snapshot().doc.cells).toEqual([note])
+  })
+  it('refuse le Markdown à la place de données et les fichiers illisibles', async () => {
+    const table = makeCell('data', 'ventes', '[]')
+    const doc = blank('Bilan', [table])
+    await expect(
+      readImport(new File(['# Test'], 'test.md'), doc, { index: 0, replace: table.id }),
+    ).rejects.toThrow(/remplacer/)
+    for (const data of ['', '\0', new Uint8Array([255]), 'a'.repeat(2 * 1024 * 1024 + 1)]) {
+      await expect(readImport(new File([data], 'test.markdown'), doc, { index: 1 })).rejects.toThrow(
+        /Markdown/,
+      )
+    }
+  })
+  it.each(['geojson', 'json'])('reconnaît les entités dans un fichier .%s', async (ext) => {
+    const feature = {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [2, 48] },
+      properties: { ville: 'Paris' },
+    }
+    const result = await readImport(
+      new File([JSON.stringify({ type: 'FeatureCollection', features: [feature] })], 'sites.' + ext),
+      blank(),
+      { index: 0 },
+    )
+    if (result.kind !== 'tables') throw new Error('Table attendue.')
+    const [cell] = insertTables(blank(), { index: 0 }, result.tables).cells
+    expect(cell.name).toBe('sites')
+    expect(JSON.parse(cell.source)).toMatchObject([{ ville: 'Paris', longitude: 2, latitude: 48 }])
   })
 })

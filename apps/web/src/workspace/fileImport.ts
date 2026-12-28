@@ -10,11 +10,11 @@ type FileContents =
   | { kind: 'image'; note: Awaited<ReturnType<typeof readNoteImage>> }
   | Inspection
 
-const dataFormats = '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson'
+const dataFormats = '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db'
 export function acceptedFiles(previous?: Cell) {
   if (previous?.parquet) return '.parquet'
   if (previous?.type === 'data') return dataFormats
-  return [dataFormats, '.ipynb', '.parquet', noteImageAccept].join(',')
+  return [dataFormats, '.md,.markdown', '.ipynb', '.parquet', noteImageAccept].join(',')
 }
 
 export async function readImport(
@@ -53,6 +53,28 @@ export function pastedFile(text: string) {
   return new File([text], lines ? 'tableau.jsonl' : json ? 'tableau.json' : 'tableau.csv')
 }
 
+export function insertNote(
+  doc: Notebook,
+  target: UploadTarget,
+  content: Pick<Cell, 'source' | 'images'>,
+): Extract<Command, { type: 'importCells' }> {
+  const note = target.replace ? doc.cells.find((cell) => cell.id === target.replace) : emptyNote(doc)
+  if (target.replace && (!note || note.disabled || note.source || note.type !== 'markdown'))
+    throw new Error('La destination a changé. Relancez l’import.')
+  const cell = makeCell(
+    'markdown',
+    note?.name ?? freshName(doc, content.images ? 'image' : 'note'),
+    content.source,
+  )
+  if (content.images) cell.images = content.images
+  return {
+    type: 'importCells',
+    cells: [cell],
+    index: note ? doc.cells.indexOf(note) : Math.min(target.index, doc.cells.length),
+    replaceNote: note && { id: note.id, source: '' },
+  }
+}
+
 export function insertTables(
   doc: Notebook,
   target: UploadTarget,
@@ -66,7 +88,7 @@ export function insertTables(
     throw new Error('La cellule de destination a changé. Relancez l’import.')
   const names = { ...doc, cells: [...doc.cells] }
   const cells = tables.map((t) => {
-    const name = freshName(names, t.name.replace(/\.(csv|tsv|xlsx|json|jsonl|ndjson)$/i, ''))
+    const name = freshName(names, t.name.replace(/\.(csv|tsv|xlsx|json|geojson|jsonl|ndjson)$/i, ''))
     const cell = makeCell('data', name, t.source)
     names.cells.push(cell)
     return cell

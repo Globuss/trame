@@ -1,5 +1,5 @@
 import { useTableImport } from './table/useTableImport'
-import { Check, FileSpreadsheet, TriangleAlert } from 'lucide-react'
+import { Check, Database, FileSpreadsheet, TriangleAlert } from 'lucide-react'
 import type { Collection, ImportedTable, ImportReader, Preview } from '@/imports/contract'
 import { tableScroll } from '@/components/ui/notebook'
 import { Button } from '@/components/ui/button'
@@ -74,6 +74,8 @@ export function SampleTable({ sample }: { sample: Preview }) {
 
 export function TableImportDialog({ collection, reader, replace, commit, close }: Props) {
   const { sheets, skipped } = collection
+  const sqlite = collection.format === 'sqlite'
+  const Icon = sqlite ? Database : FileSpreadsheet
   const excel = !!sheets[0].header
   const multi = !replace && sheets.length > 1
   const {
@@ -96,9 +98,14 @@ export function TableImportDialog({ collection, reader, replace, commit, close }
       <DialogContent className="flex max-h-[90dvh] flex-col overflow-auto p-4 sm:max-w-3xl sm:p-6">
         <div className="space-y-1">
           <DialogTitle>
-            {excel ? 'Importer un classeur Excel' : 'Importer des tableaux JSON'}
+            {sqlite
+              ? 'Explorer la base SQLite'
+              : excel
+                ? 'Importer un classeur Excel'
+                : 'Importer des tableaux JSON'}
           </DialogTitle>
           <DialogDescription>
+            {sqlite && 'Seules les tables sélectionnées seront copiées dans le carnet. '}
             {multi
               ? 'Cliquez sur un nom pour voir son contenu. Cochez les tableaux à importer dans le carnet.'
               : replace
@@ -168,7 +175,7 @@ export function TableImportDialog({ collection, reader, replace, commit, close }
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="flex items-center gap-2 text-ui font-semibold text-heading">
-                    <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-chart" />
+                    <Icon aria-hidden="true" className="size-4 shrink-0 text-chart" />
                     <span className="truncate">{sheet.name}</span>
                   </h3>
                   <p role="status" className="mt-1 text-xs tabular-nums text-subtle">
@@ -209,7 +216,9 @@ export function TableImportDialog({ collection, reader, replace, commit, close }
           </div>
           {!!skipped.length && (
             <details className="mt-4 text-xs leading-relaxed text-subtle">
-              <Summary>Feuilles ignorées ({skipped.length})</Summary>
+              <Summary>
+                {sqlite ? 'Tables ignorées' : 'Feuilles ignorées'} ({skipped.length})
+              </Summary>
               {skipped.map((message, i) => (
                 <p key={i} className="mt-1 wrap-anywhere">
                   {message}

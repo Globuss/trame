@@ -5,7 +5,7 @@ const actions = [
   {
     type: 'upload',
     title: 'Importer un fichier',
-    description: 'CSV, Excel, JSON, Parquet ou image',
+    description: 'Tableau, base SQLite, note ou image',
     icon: FileUp,
     tone: 'text-chart',
   },

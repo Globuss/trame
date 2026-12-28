@@ -141,6 +141,7 @@ const NotebookRow = memo(function NotebookRow({
           convert={(type, text) => latest.current.commands.convert(c, type, text)}
           upload={(csv) => latest.current.files.uploadCell(i, c.id, csv)}
           run={() => latest.current.workspace.run(c.id)}
+          refreshLinked={() => latest.current.workspace.run(c.id, true)}
           trace={() => latest.current.navigation.setPanel({ type: 'trace', id: c.id })}
           assist={() => latest.current.navigation.setPanel({ type: 'ai', id: c.id })}
           onChart={() => latest.current.commands.add('chart', i + 1, c)}

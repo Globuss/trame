@@ -40,7 +40,7 @@ export function applyCommand(
         command.cells.length > 500 ||
         command.cells.some((cell) => cell.type !== 'markdown' && (cell.type !== 'data' || cell.parquet))
       )
-        throw new Error('Choisissez des tableaux ou une image à importer.')
+        throw new Error('Choisissez des tableaux, une note ou une image à importer.')
       if (command.replaceNote) {
         const note = next.cells[command.index]
         if (

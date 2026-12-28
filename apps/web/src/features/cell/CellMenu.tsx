@@ -4,6 +4,7 @@ import type { CellType } from '@trame/domain'
 import {
   ArrowDown,
   Play,
+  RefreshCw,
   PauseCircle,
   PlayCircle,
   Braces,
@@ -131,6 +132,15 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
           <DropdownMenuItem onSelect={replace} disabled={!!cell.disabled}>
             <FileInput />
             Remplacer les données
+          </DropdownMenuItem>
+        )}
+        {cell.type === 'data' && !!view.consumers.length && (
+          <DropdownMenuItem
+            disabled={!!view.blocker || view.running || !view.hasData}
+            onSelect={actions.refreshLinked}
+          >
+            <RefreshCw />
+            Relancer les calculs liés
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />

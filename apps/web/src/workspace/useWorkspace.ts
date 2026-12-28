@@ -81,6 +81,13 @@ export function useWorkspace(navigation: Navigation) {
       })
       return
     }
+    if (id && refresh) {
+      const result = session.snapshot().results[id]
+      if (result?.revision && !result.stale && !session.refreshPlan(id).length) {
+        toast.info('Les calculs liés actifs sont à jour.')
+        return
+      }
+    }
     if (!id && !canRun) {
       toast.info('Aucune cellule active à exécuter.')
       return
@@ -92,7 +99,11 @@ export function useWorkspace(navigation: Navigation) {
     }
     const go = () => {
       origin.trust(session)
-      const execution = refresh ? session.refresh() : session.run(id)
+      const execution = refresh
+        ? id
+          ? session.refreshDependents(id)
+          : session.refresh()
+        : session.run(id)
       execution.catch((error) => {
         if (error instanceof ProfileRequired) {
           setOverlay({ execute: new Set(error.ids), target: id, refresh })

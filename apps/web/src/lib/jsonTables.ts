@@ -149,3 +149,5 @@ export async function readJsonTables(file: File): Promise<Table[]> {
   if (file.size > maxUploadBytes) throw tooLarge()
   return parseJsonTables(await readJsonText(file), file.name)
 }
+
+export { parse as parseJsonValue, table as jsonTable }

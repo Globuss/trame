@@ -2,10 +2,17 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { asError } from '@/lib/session'
 import { schemaChanges } from '@/lib/sql-query'
-import { freshName, makeCell } from '@/lib/templates'
-import { emptyNote, isJsonTable } from './cellPlans'
+import { isJsonTable } from './cellPlans'
+import { useSourceRefresh } from './useSourceRefresh'
 import { failed } from './errors'
-import { readImport, acceptedFiles, pastedFile, insertTables, type UploadTarget } from './fileImport'
+import {
+  readImport,
+  acceptedFiles,
+  pastedFile,
+  insertNote,
+  insertTables,
+  type UploadTarget,
+} from './fileImport'
 import { ImportClient } from '@/imports/client'
 import type { ImportedTable } from '@/imports/contract'
 import type { Workspace } from './useWorkspace'
@@ -14,9 +21,15 @@ import type { Navigation } from './useNavigation'
 export type FileImport = ReturnType<typeof useFileImport>
 
 export function useFileImport(
-  { session, state: { doc }, openImported }: Pick<Workspace, 'session' | 'state' | 'openImported'>,
+  workspace: Pick<Workspace, 'session' | 'state' | 'openImported' | 'run'>,
   { jump, setOverlay, close, overlay }: Pick<Navigation, 'jump' | 'setOverlay' | 'close' | 'overlay'>,
 ) {
+  const {
+    session,
+    state: { doc },
+    openImported,
+  } = workspace
+  const offerRefresh = useSourceRefresh(workspace)
   const active = useRef<ImportClient | undefined>(undefined)
   const [importError, setImportError] = useState('')
   const dialogOpen = useRef(false)
@@ -73,6 +86,7 @@ export function useFileImport(
     const currentDoc = session.snapshot().doc
     const previous = currentDoc.cells.find((c) => c.id === destination.replace)
     let ids: string[]
+    if (previous?.disabled) throw new Error('Réactivez la cellule avant de remplacer son contenu.')
     if (previous?.type === 'data') {
       const [table] = tables
       if (tables.length !== 1 || previous.parquet)
@@ -93,7 +107,11 @@ export function useFileImport(
               ' » peuvent échouer ou donner un autre résultat. ' +
               details,
             confirm: 'Remplacer quand même',
-            action: () => loadTables(tables, destination, true),
+            action: () => {
+              if (session.snapshot().doc !== currentDoc)
+                throw new Error('Le carnet a changé. Relancez l’import.')
+              loadTables(tables, destination, true)
+            },
           })
           return
         }
@@ -106,13 +124,13 @@ export function useFileImport(
       ids = command.cells.map((c) => c.id)
     }
     const count = tables[0].count
-    toast.success(
+    const message =
       ids.length > 1
         ? ids.length + ' tableaux importés'
         : count === 1
           ? '1 ligne importée'
-          : count.toLocaleString('fr-FR') + ' lignes importées',
-    )
+          : count.toLocaleString('fr-FR') + ' lignes importées'
+    if (previous?.type !== 'data') toast.success(message)
     jump(ids[0])
     close()
     // Les données ne déclenchent aucun code. Rendre la main entre les grandes feuilles.
@@ -121,6 +139,7 @@ export function useFileImport(
       for (const id of ids) {
         if (session.snapshot().doc !== doc || session.snapshot().running) break
         await session.run(id)
+        if (previous?.type === 'data' && session.snapshot().doc === doc) offerRefresh(id, message)
         if (ids.length > 1) await new Promise((resolve) => setTimeout(resolve, 0))
       }
     })().catch(failed)
@@ -162,26 +181,13 @@ export function useFileImport(
       }
       reader.dispose()
       active.current = undefined
-      if (result.kind === 'image') {
-        const current = session.snapshot().doc
-        const note = destination.replace
-          ? current.cells.find((c) => c.id === destination.replace)
-          : emptyNote(current)
-        if (destination.replace && (!note || note.source || note.type !== 'markdown'))
-          throw new Error('La destination a changé. Relancez l’import.')
-        const cell = {
-          ...makeCell('markdown', note?.name ?? freshName(current, 'image'), result.note.source),
-          images: result.note.images,
-        }
-        session.dispatch({
-          type: 'importCells',
-          cells: [cell],
-          index: note ? current.cells.indexOf(note) : Math.min(destination.index, current.cells.length),
-          replaceNote: note && { id: note.id, source: '' },
-        })
-        jump(cell.id)
+      if (result.kind === 'image' || result.kind === 'markdown') {
+        const content = result.kind === 'image' ? result.note : result
+        const command = insertNote(session.snapshot().doc, destination, content)
+        session.dispatch(command)
+        jump(command.cells[0].id)
         close()
-        toast.success('Image ajoutée à la note.')
+        toast.success(result.kind === 'image' ? 'Image ajoutée à la note.' : 'Note Markdown ajoutée.')
         return
       }
       if (result.kind === 'parquet') {
@@ -191,7 +197,7 @@ export function useFileImport(
           if (!(await session.attachParquet(cell, file, index)) || request.current !== active) return
           if (!environment) close()
           jump(cell.id)
-          toast.success('Fichier Parquet lié à cet onglet. Seul un aperçu est affiché.')
+          offerRefresh(cell.id, 'Fichier Parquet lié à cet onglet. Seul un aperçu est affiché.')
         }
         if (!environment) return attach(ticket)
 

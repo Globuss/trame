@@ -51,8 +51,8 @@ export function ImportDialog({
   const formats = parquet
     ? 'Parquet (.parquet)'
     : replace
-      ? 'CSV, TSV, Excel (.xlsx), JSON ou JSON Lines'
-      : 'CSV, TSV, Excel, JSON, Parquet, images ou carnets'
+      ? 'CSV, TSV, Excel, JSON, JSON Lines, GeoJSON ou SQLite'
+      : 'CSV, TSV, Excel, JSON, GeoJSON, SQLite, Parquet, Markdown, images ou carnets'
   return (
     <Modal
       close={close}
@@ -60,7 +60,7 @@ export function ImportDialog({
       body={
         replace
           ? 'Gardez les noms de colonnes utilisés par les calculs liés. Le traitement suit l’environnement du carnet.'
-          : 'Les données deviennent des tableaux, les images des notes. Les carnets s’ouvrent séparément sans exécuter de code.'
+          : 'Les données deviennent des tableaux. Les images et les documents Markdown s’ouvrent dans des notes. Les carnets s’ouvrent séparément sans exécuter de code.'
       }
     >
       {error && (
@@ -122,9 +122,15 @@ export function ImportDialog({
               <>
                 <h3>Tableaux</h3>
                 <p>
-                  CSV, TSV, Excel (.xlsx), JSON et JSON Lines (.jsonl ou .ndjson) jusqu’à 5 Mio. Vérifiez
-                  la ligne des titres dans l’aperçu Excel. Chaque tableau converti peut occuper jusqu’à 2
-                  Mio. Utilisez « Interroger en SQL » pour filtrer les lignes.
+                  CSV, TSV, Excel (.xlsx), JSON, JSON Lines (.jsonl ou .ndjson) et GeoJSON jusqu’à 5 Mio.
+                  Vérifiez la ligne des titres dans l’aperçu Excel. Chaque tableau converti peut occuper
+                  jusqu’à 2 Mio. Utilisez « Interroger en SQL » pour filtrer les lignes.
+                </p>
+                <h3>GeoJSON et SQLite</h3>
+                <p>
+                  Chaque entité GeoJSON donne une ligne avec sa géométrie et ses propriétés. Les points
+                  exposent aussi leur longitude et leur latitude. Pour SQLite (.db, .sqlite ou .sqlite3,
+                  5 Mio maximum), choisissez les tables à copier. La base d’origine reste intacte.
                 </p>
               </>
             )}
@@ -138,6 +144,11 @@ export function ImportDialog({
             )}
             {!replace && (
               <>
+                <h3>Markdown</h3>
+                <p>
+                  Un fichier .md ou .markdown en UTF-8 jusqu’à 2 Mio devient une note modifiable. Les
+                  images externes restent masquées.
+                </p>
                 <h3>Images</h3>
                 <p>
                   PNG, JPEG ou WebP jusqu’à 2 Mio et 16 mégapixels. Les images et leurs métadonnées sont
@@ -344,7 +355,8 @@ function PrivacyGuide() {
         Les calculs réussis laissent une version en mémoire. Les plus anciennes valeurs sont retirées
         au-delà de 16 Mio par carnet. « Effacer les résultats » vide aussi ce registre, y compris les
         versions des cellules supprimées. L’export des métadonnées contient les noms des cellules, les
-        dates et les liens entre calculs.
+        dates et les liens entre calculs. La trace des appels entre langages reste dans cet onglet. Elle
+        indique le nombre d’appels réussis et les types du dernier échange, sans recopier les valeurs.
       </p>
       <h3>Versions locales</h3>
       <p>
@@ -408,10 +420,10 @@ function QuickGuide() {
     <>
       <h3>Analyser un fichier</h3>
       <p>
-        Importez un CSV, TSV, JSON, JSON Lines ou un classeur Excel (.xlsx). Sélectionnez les tableaux et
-        vérifiez les titres. Choisissez « Interroger en SQL » sous le tableau, puis un calcul, un
-        regroupement ou un filtre. La requête s’insère dans une cellule modifiable. Tapez <kbd>@</kbd>{' '}
-        après JOIN pour lier une autre table.
+        Importez un fichier CSV, TSV, JSON, JSON Lines, GeoJSON, Excel ou SQLite. Sélectionnez les
+        tableaux et vérifiez les titres. Choisissez « Interroger en SQL » sous le tableau, puis un
+        calcul, un regroupement ou un filtre. La requête s’insère dans une cellule modifiable. Tapez{' '}
+        <kbd>@</kbd> après JOIN pour lier une autre table.
       </p>
       <h3>Choisir la version d’un tableau</h3>
       <p>

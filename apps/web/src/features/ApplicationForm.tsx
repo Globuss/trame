@@ -60,7 +60,7 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
               const label = !ready
                 ? cell.parquet
                   ? 'Parquet attendu'
-                  : 'CSV, TSV, Excel ou JSON attendu'
+                  : 'CSV, TSV, Excel, JSON, GeoJSON ou SQLite'
                 : cell.parquet
                   ? 'Parquet lié'
                   : result?.stale

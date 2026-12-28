@@ -38,6 +38,7 @@ export type CellViewProps = CellViewInput & {
   onNext: () => void
   upload: (csv?: string) => void
   run: () => void
+  refreshLinked: () => void
   trace: () => void
   assist: () => void
   duplicate: () => void

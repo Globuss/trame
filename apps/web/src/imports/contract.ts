@@ -12,14 +12,18 @@ export type Preview = {
   count: number
   warnings: string[]
 }
-export type Collection = { kind: 'collection'; sheets: Sheet[]; skipped: string[] }
+export type Collection = { kind: 'collection'; format?: 'sqlite'; sheets: Sheet[]; skipped: string[] }
 export type ImportedNotebook = {
   kind: 'notebook'
   doc: Notebook
   application: boolean
   warnings: string[]
 }
-export type Inspection = ImportedNotebook | Collection | { kind: 'tables'; tables: ImportedTable[] }
+export type Inspection =
+  | ImportedNotebook
+  | Collection
+  | { kind: 'tables'; tables: ImportedTable[] }
+  | { kind: 'markdown'; source: string }
 
 export interface ImportReader {
   open(file: File, allowNotebook: boolean): Promise<Inspection>
