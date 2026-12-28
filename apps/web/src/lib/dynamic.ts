@@ -62,6 +62,7 @@ export function displayCellValue(
   ref: NoteReference = { name: cell.name },
 ) {
   const name = cell.name
+  if (cell.disabled) return 'Cellule désactivée (' + name + ')'
   if (cell.type === 'parameter') return referencedValue(parseParameter(cell.source).value, ref)
   const out = results[cell.id]
   if (!out || out.stale) return 'Résultat à calculer (' + name + ')'

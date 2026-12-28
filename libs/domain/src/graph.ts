@@ -15,8 +15,8 @@ function lookup(cells: Map<string, Cell>, id: string): Cell {
   return cell
 }
 
-/** Traverse the declared inputs first, independently of the visible cell order. */
-export function planExecution(doc: Notebook, targetId?: string): string[] {
+/** La désactivation conserve la structure du graphe et toutes ses validations. */
+function visitInOrder(doc: Notebook, targetId: string | undefined, accept: (cell: Cell) => void) {
   const cells = indexCells(doc)
   const pending = new Set<string>()
   const done = new Set<string>()
@@ -50,12 +50,41 @@ export function planExecution(doc: Notebook, targetId?: string): string[] {
       visit(input)
     }
     pending.delete(cell.id)
-    if (cell.type !== 'markdown') done.add(cell.id)
+    done.add(cell.id)
+    accept(cell)
   }
 
   if (targetId === undefined) doc.cells.forEach(visit)
   else visit(lookup(cells, targetId))
-  return [...done]
+}
+
+/** Traverse the declared inputs first, independently of the visible cell order. */
+export function planExecution(doc: Notebook, targetId?: string): string[] {
+  const plan: string[] = []
+  visitInOrder(doc, targetId, (cell) => {
+    if (cell.type !== 'markdown') plan.push(cell.id)
+  })
+  return plan
+}
+
+/** Une cellule désactivée se désigne elle-même. Ses consommateurs héritent de
+ * la première cause rencontrée dans l'ordre de leurs entrées déclarées. */
+export function disabledSources(doc: Notebook): Map<string, Cell> {
+  const causes = new Map<string, Cell>()
+  visitInOrder(doc, undefined, (cell) => {
+    if (cell.disabled) {
+      causes.set(cell.id, cell)
+      return
+    }
+    for (const id of cell.dependsOn) {
+      const cause = causes.get(id)
+      if (cause) {
+        causes.set(cell.id, cause)
+        break
+      }
+    }
+  })
+  return causes
 }
 
 function validateFunctions(cell: Cell, cells: Map<string, Cell>) {

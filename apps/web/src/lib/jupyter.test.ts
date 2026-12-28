@@ -136,3 +136,14 @@ describe('Jupyter nbformat 4', () => {
     expect(() => importJupyter(JSON.stringify(nb), 'test')).toThrow(/Cycle/)
   })
 })
+
+it('conserve une branche désactivée sans code exécutable dans Jupyter', () => {
+  const source = makeCell('python', 'base', '42')
+  source.disabled = true
+  const consumer = makeCell('python', 'total', 'base+1', [source.id])
+  const doc = blank('Test', [source, consumer, makeCell('python', 'independant', '1+2')])
+  const file = exportJupyter(doc)
+  const saved = JSON.parse(file)
+  expect(saved.cells.map((c: { cell_type: string }) => c.cell_type)).toEqual(['raw', 'raw', 'code'])
+  expect(importJupyter(file, 'test.ipynb').doc).toEqual(doc)
+})

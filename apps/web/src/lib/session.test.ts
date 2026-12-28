@@ -2,6 +2,7 @@ import { parseNotebook, serializeNotebook, type Notebook } from '@trame/domain'
 import type { KernelResult, KernelSession } from '@trame/kernels'
 import { describe, expect, it, vi } from 'vitest'
 import { Session } from './session'
+import { executionBlocks, executionPlan } from './executionPlan'
 import { examples } from './templates'
 
 const rows = [{ mois: 'mars', montant: 25 }]
@@ -31,6 +32,145 @@ function open(example = false) {
   const session = new Session(sales(), example, { run, dispose })
   return { session, run, dispose }
 }
+
+describe('Désactiver une branche du carnet', () => {
+  function disable(session: Session, id: string, value = true) {
+    session.dispatch({ type: 'update', id, patch: { disabled: value ? true : undefined } })
+  }
+
+  it('retire les résultats de la branche, conserve les versions et relance les autres calculs', async () => {
+    const { session, run } = open()
+    await session.run()
+    const saved = session.snapshot().results.d
+    disable(session, 'b')
+    const { doc, results } = session.snapshot()
+    expect(executionPlan(doc)).toEqual(['c', 'd'])
+    expect(executionBlocks(doc).get('a')?.name).toBe('recettes')
+    expect(results.d).toBe(saved)
+    expect(results.b).toBeUndefined()
+    expect(results.a).toBeUndefined()
+    expect(session.registry.latest('b')?.revision).toBe(1)
+    run.mockClear()
+    await session.run()
+    expect(session.snapshot().results.d.revision).toBe(2)
+    await expect(session.run('b')).rejects.toThrow(/recettes.*désactivée/)
+    await expect(session.run('a')).rejects.toThrow(/Réactivez.*recettes/)
+    expect(run).not.toHaveBeenCalled()
+    disable(session, 'b', false)
+    expect(session.snapshot().results.b).toBeUndefined()
+    await session.refresh()
+    expect(run.mock.calls.map(([lang]) => lang)).toEqual(['sql', 'python'])
+    expect(session.snapshot().results.a.revision).toBe(2)
+    expect(session.snapshot().results.d.revision).toBe(2)
+  })
+
+  it('ne recalcule pas une branche bloquée dans un exemple, une actualisation ou un aperçu', async () => {
+    const doc = sales()
+    doc.cells[2].disabled = true
+    const run = vi.fn<KernelSession['run']>()
+    const session = new Session(doc, true, { run, dispose: vi.fn() })
+    expect(session.snapshot().results).toEqual({})
+    await session.run()
+    await session.refresh()
+    await expect(session.previewChart('d')).rejects.toThrow(/Réactivez.*ventes/)
+    expect(session.snapshot().results).toEqual({})
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('exclut le moteur désactivé avant de demander un profil au serveur', async () => {
+    const doc = sales()
+    doc.cells[1].type = 'rust'
+    doc.cells[1].disabled = true
+    const run = vi.fn<KernelSession['run']>()
+    const session = new Session(doc, false, { run, dispose: vi.fn() })
+    await session.run()
+    expect(run).not.toHaveBeenCalled()
+    expect(session.snapshot().results.d.value).toEqual(rows)
+    disable(session, 'b', false)
+    await expect(session.run()).rejects.toThrow(/Podman.*Rust/)
+  })
+
+  it('annule et rétablit sans restaurer de sorties périmées, même indirectes', async () => {
+    const { session, run } = open()
+    await session.run()
+    session.dispatch({ type: 'update', id: 'b', patch: { source: 'SELECT 1' } })
+    expect(session.snapshot().results.b.stale).toBe(true)
+    disable(session, 'b')
+    expect(session.snapshot().results.b).toBeUndefined()
+    session.undo()
+    expect(session.snapshot().doc.cells[1].disabled).toBeUndefined()
+    expect(session.snapshot().results.b).toBeUndefined()
+    await session.run('a')
+    expect(run).toHaveBeenCalledTimes(4)
+    session.undo(true)
+    expect(session.snapshot().doc.cells[1].disabled).toBe(true)
+    expect(session.snapshot().results.a).toBeUndefined()
+    expect(session.snapshot().results.b).toBeUndefined()
+    expect(session.snapshot().results.d.revision).toBe(1)
+  })
+
+  it('préserve une requête sur une version précise et bloque la dernière valeur', async () => {
+    const { session, run } = open()
+    await session.run('c')
+    session.dispatch({ type: 'update', id: 'b', patch: { source: 'SELECT * FROM ventes@v1' } })
+    await session.run('a')
+    const before = session.snapshot().results
+    disable(session, 'c')
+    expect(session.snapshot().results.a).toBe(before.a)
+    expect(session.snapshot().results.b).toBe(before.b)
+    expect(session.snapshot().results.d).toBeUndefined()
+    expect(executionPlan(session.snapshot().doc)).toEqual(['b', 'a'])
+    await session.run('b')
+    expect(run).toHaveBeenLastCalledWith('sql', 'SELECT * FROM "ventes"', { ventes: rows })
+    session.dispatch({ type: 'update', id: 'b', patch: { source: 'SELECT * FROM ventes' } })
+    expect(session.snapshot().results.b).toBeUndefined()
+    await expect(session.run('b')).rejects.toThrow(/Réactivez.*ventes/)
+  })
+
+  it('efface la mémoire implicite du noyau interactif à la désactivation', async () => {
+    const { session, dispose } = open()
+    session.setInteractive(true)
+    await session.run('a')
+    dispose.mockClear()
+    disable(session, 'b')
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(session.snapshot().interactive).toBe(true)
+    expect(session.snapshot().results).toEqual({})
+    await expect(session.run('a')).rejects.toThrow(/Réactivez.*recettes/)
+  })
+
+  it('arrête le calcul en cours et ignore un retour tardif après désactivation', async () => {
+    const { session, run, dispose } = open()
+    let finish!: (value: KernelResult) => void
+    run.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const execution = session.run('a')
+    disable(session, 'b')
+    finish({ value: rows, stdout: '' })
+    await execution
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(session.snapshot().running).toBeUndefined()
+    expect(session.snapshot().results.b).toBeUndefined()
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('refuse la lecture d’un fichier lié à une cellule désactivée avant le transfert', async () => {
+    const doc = sales()
+    const cell = { ...doc.cells[2], parquet: true as const, source: '' }
+    doc.cells = [cell]
+    const run = vi.fn<KernelSession['run']>()
+    const session = new Session(doc, false, { run, dispose: vi.fn() })
+    disable(session, 'c')
+    await expect(session.attachParquet(cell, new File([], 'test.parquet'), 0)).rejects.toThrow(
+      /Réactivez/,
+    )
+    expect(run).not.toHaveBeenCalled()
+  })
+})
 
 describe('Exécuter le rapport de ventes', () => {
   it('ouvre chaque exemple fourni et peut le réimporter sans ses résultats ni exécution automatique', () => {

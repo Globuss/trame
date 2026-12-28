@@ -6,6 +6,7 @@ import {
   type Language,
   type Notebook,
 } from '@trame/domain'
+import { executionBlocks } from './executionPlan'
 import { blank, freshName } from './templates'
 import { exportAttachments, importAttachments } from './noteImages'
 
@@ -96,6 +97,7 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
         bindings: saved.bindings as Cell['bindings'],
         engine: saved.engine as Cell['engine'],
         parquet: saved.parquet as Cell['parquet'],
+        disabled: saved.disabled as Cell['disabled'],
         images,
         type: saved.type as CellType,
         source,
@@ -151,7 +153,8 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
 /** Un seul noyau Jupyter. Les autres sources restent lisibles en cellules brutes. */
 export function exportJupyter(doc: Notebook): string {
   const { cells, ...trame } = JSON.parse(serializeNotebook(doc)) as Notebook
-  const code = cells.filter((cell) => languages.has(cell.type))
+  const blocks = executionBlocks(doc)
+  const code = cells.filter((cell) => !blocks.has(cell.id) && languages.has(cell.type))
   const primary = code.some((c) => c.type === 'python') ? 'python' : code[0]?.type
   const deno = primary === 'typescript' || primary === 'javascript'
   const kernelspec =
@@ -176,7 +179,8 @@ export function exportJupyter(doc: Notebook): string {
       while (id.length > 64 || (id !== cell.id && taken.has(id))) id = crypto.randomUUID()
       taken.add(id)
       const runnable =
-        cell.type === primary || (deno && ['javascript', 'typescript'].includes(cell.type))
+        !blocks.has(cell.id) &&
+        (cell.type === primary || (deno && ['javascript', 'typescript'].includes(cell.type)))
       return {
         id,
         cell_type: cell.type === 'markdown' ? 'markdown' : runnable ? 'code' : 'raw',

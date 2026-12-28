@@ -113,7 +113,8 @@ export function applyCommand(
       const { patch } = command
       if (
         Object.keys(patch).some(
-          (key) => !['source', 'name', 'dependsOn', 'bindings', 'engine', 'images'].includes(key),
+          (key) =>
+            !['source', 'name', 'dependsOn', 'bindings', 'engine', 'images', 'disabled'].includes(key),
         )
       ) {
         throw new Error('Ce champ de cellule ne peut pas être modifié.')

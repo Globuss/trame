@@ -1,7 +1,6 @@
 import {
   applyCommand,
   affectedCells,
-  planExecution,
   RevisionRegistry,
   type Cell,
   type Command,
@@ -16,6 +15,7 @@ import { checkProfile, interactiveLanguages, usesSession } from '../runners/appl
 import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
 import { asTable } from './tabular'
 import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
+import { executionBlocks, executionPlan, prepareExecution } from './executionPlan'
 
 export type Output = KernelResult & {
   ms: number
@@ -83,7 +83,7 @@ export class Session {
     this.state = { doc, results: {}, log: [], dirty: !example, example, interactive: false }
     // Only decode the built-in literals. Code and imported files never run on open.
     if (example) {
-      for (const id of planExecution(doc)) {
+      for (const id of executionPlan(doc)) {
         const c = doc.cells.find((x) => x.id === id)!
         if (
           (c.type === 'data' && !c.parquet) ||
@@ -158,6 +158,8 @@ export class Session {
     if (!cell.parquet || cell.type !== 'data' || cell.source || !/\.parquet$/i.test(file.name))
       throw new Error('Choisissez un fichier Parquet.')
     const previous = doc.cells.find((c) => c.id === cell.id)
+    if (previous?.disabled || cell.disabled)
+      throw new Error('Réactivez la cellule avant de charger un fichier Parquet.')
     if (previous && !previous.parquet && (previous.type !== 'markdown' || previous.source))
       throw new Error('Choisissez une cellule vide ou une source Parquet.')
     const token = ++this.token
@@ -297,9 +299,9 @@ export class Session {
     const results: State['results'] = {}
     // Keep only outputs whose source, bindings and entire input chain are unchanged.
     const cells = new Map(restored.cells.map((c) => [c.id, c]))
-    const live = liveNotebook(restored)
+    const { live, plan } = prepareExecution(restored)
     const inputs = new Map(live.cells.map((c) => [c.id, c.dependsOn]))
-    for (const id of planExecution(restored)) {
+    for (const id of plan) {
       const a = previous.get(id),
         b = cells.get(id)!
       const out = this.state.results[id]
@@ -310,6 +312,7 @@ export class Session {
         a.name === b.name &&
         a.type === b.type &&
         a.engine === b.engine &&
+        a.disabled === b.disabled &&
         a.parquet === b.parquet &&
         JSON.stringify(a.bindings) === JSON.stringify(b.bindings) &&
         a.dependsOn.length === b.dependsOn.length &&
@@ -324,27 +327,38 @@ export class Session {
     this.detachMissing(restored)
     this.set({ ...patch, results: this.state.interactive ? {} : results }, activity)
   }
-  private invalidate(ids: string[]) {
+  private invalidate(ids: string[], blocked?: ReadonlyMap<string, Cell>) {
     let results = this.state.results
     for (const id of ids) {
-      if (!results[id] || results[id].stale) continue
+      if (!results[id]) continue
+      const discard = results[id].error || blocked?.has(id)
+      if (!discard && results[id].stale) continue
       if (results === this.state.results) results = { ...results }
-      // Une erreur n’est pas un ancien résultat réutilisable après correction.
-      if (results[id].error) delete results[id]
+      // Une branche désactivée n'a plus de résultat courant. Le registre
+      // garde ses versions pour les requêtes historiques explicites.
+      if (discard) delete results[id]
       else results[id] = { ...results[id], stale: true }
     }
     return results
   }
   dispatch(cmd: Command) {
-    const { doc } = this.state
+    const { doc, running } = this.state
     if (cmd.type === 'cover' && cmd.cover === doc.cover) return
     if (cmd.type === 'rename' && cmd.title === doc.title) return
+    const field = cmd.type === 'update' ? Object.keys(cmd.patch).join() : ''
+    const toggle = cmd.type === 'update' && Object.hasOwn(cmd.patch, 'disabled') ? cmd : undefined
+    if (
+      toggle &&
+      field === 'disabled' &&
+      doc.cells.some((c) => c.id === toggle.id && c.disabled === toggle.patch.disabled)
+    )
+      return
     const { notebook, event } = applyCommand(doc, cmd)
     if (!metadataOnly(cmd.type)) {
       this.stop()
       this.detachMissing(notebook)
     }
-    const merge = cmd.type === 'update' && Object.keys(cmd.patch).join() === 'source' ? cmd.id : ''
+    const merge = cmd.type === 'update' && field === 'source' ? cmd.id : ''
     const coalesce = merge !== '' && merge === this.mergeKey && performance.now() - this.mergeAt < 600
     if (!coalesce) {
       this.undoStack.push({ doc, type: cmd.type })
@@ -354,27 +368,44 @@ export class Session {
     this.mergeAt = performance.now()
     this.redoStack.length = 0
     let ids = event.invalidated
-    // Seule la valeur change. Une requête figée conserve une sortie à jour,
+    // Une requête figée conserve sa sortie si la source est modifiée ou désactivée,
     // tandis qu'un renommage ou une suppression doit invalider le lien.
+    const change = merge || (field === 'disabled' && toggle?.id)
     if (
       ids.length > 1 &&
-      merge &&
+      change &&
       ids.some((id) => this.state.results[id] && !this.state.results[id].stale)
     ) {
-      const live = liveNotebook(doc, merge)
-      if (live !== doc) ids = affectedCells(live, merge)
+      const live = liveNotebook(doc, change)
+      if (live !== doc) ids = affectedCells(live, change)
     } else if (cmd.type === 'replace') {
       const live = liveNotebook(doc)
       if (live !== doc) ids = [...new Set(cmd.changes.flatMap(({ id }) => affectedCells(live, id)))]
     }
-    let results = this.invalidate(ids)
+    const blocked = ids.some((id) => this.state.results[id]) ? executionBlocks(notebook) : undefined
+    let results = this.invalidate(ids, blocked)
+    // Un noyau partagé peut aussi contenir des variables implicites qui ne
+    // figurent pas dans le graphe. Les effacer lors de la désactivation.
+    if (
+      this.state.interactive &&
+      toggle?.patch.disabled &&
+      notebook.cells.some((c) => c.id === toggle.id && c.type !== 'markdown')
+    ) {
+      if (!running) this.kernels.dispose()
+      results = {}
+    }
     if ((event.type === 'remove' || event.type === 'convert') && event.cellId) {
       if (results === this.state.results) results = { ...results }
       delete results[event.cellId]
     }
+    const caption = toggle
+      ? toggle.patch.disabled
+        ? 'Cellule désactivée'
+        : 'Cellule réactivée'
+      : captions[event.type]
     this.set(
       { doc: notebook, dirty: true, example: false, results, localVersion: undefined },
-      coalesce ? undefined : { at: event.at, type: captions[event.type], id: event.cellId },
+      coalesce ? undefined : { at: event.at, type: caption, id: event.cellId },
     )
   }
   stop() {
@@ -412,8 +443,8 @@ export class Session {
     const { doc } = this.state
     if (this.state.running) return
     const token = ++this.token
-    const live = liveNotebook(doc)
-    const plan = planExecution(live, target)
+    const { live, plan } = prepareExecution(doc, target)
+    if (!target && !plan.length && doc.cells.some((c) => c.disabled && c.type !== 'markdown')) return
     if (!plan.length) throw new Error('Ajoutez une cellule de calcul, de données ou de graphique.')
     const cells = new Map(doc.cells.map((c) => [c.id, c]))
     if (!preview) {

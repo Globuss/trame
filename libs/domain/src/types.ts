@@ -10,6 +10,7 @@ export interface Cell {
   type: CellType
   name: string
   source: string
+  disabled?: true
   images?: Record<string, string>
   dependsOn: string[]
   engine?: 'sqlite' | 'duckdb'
@@ -46,7 +47,9 @@ export type Command =
   | {
       type: 'update'
       id: string
-      patch: Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'bindings' | 'engine' | 'images'>>
+      patch: Partial<
+        Pick<Cell, 'source' | 'name' | 'dependsOn' | 'bindings' | 'engine' | 'images' | 'disabled'>
+      >
     }
   | { type: 'remove'; id: string }
   | { type: 'move'; id: string; index: number }

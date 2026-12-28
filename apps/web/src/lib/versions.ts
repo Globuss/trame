@@ -239,6 +239,8 @@ export function compareVersions(saved: Notebook, current: Notebook): Difference[
     }
     if (before.name !== name)
       differences.push({ cell: name, change: 'Renommée', before: before.name, after: name })
+    if (before.disabled !== cell.disabled)
+      differences.push({ cell: name, change: cell.disabled ? 'Désactivée' : 'Réactivée' })
     if (before.type !== cell.type)
       differences.push({
         cell: name,

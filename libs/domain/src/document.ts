@@ -102,7 +102,10 @@ function readBindings(value: unknown, type: string, inputs: string[]) {
 }
 
 function readCell(input: unknown): Cell {
-  const { id, type, name, source, dependsOn, bindings, engine, parquet, images } = record(input)
+  const { id, type, name, source, dependsOn, bindings, engine, parquet, images, disabled } =
+    record(input)
+  if (disabled !== undefined && disabled !== true)
+    throw new Error('État de désactivation de cellule invalide.')
   if (engine !== undefined && (type !== 'sql' || (engine !== 'sqlite' && engine !== 'duckdb')))
     throw new Error('Moteur SQL invalide.')
   if (parquet !== undefined && (type !== 'data' || parquet !== true || source !== ''))
@@ -133,6 +136,7 @@ function readCell(input: unknown): Cell {
     name,
     source,
     dependsOn: dependsOn.map(identifier),
+    ...(disabled && { disabled }),
     ...(engine === 'duckdb' || engine === 'sqlite' ? { engine } : {}),
     ...(parquet ? { parquet: true } : {}),
     ...(attached && { images: attached }),
