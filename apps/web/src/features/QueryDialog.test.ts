@@ -57,4 +57,20 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(html).not.toContain('Créer et exécuter')
     expect(html).not.toContain('prix_actuel')
   })
+
+  it.each(['csv', 'tsv'] as const)(
+    'impose DuckDB sur le fichier %s complet, sans figer l’aperçu',
+    (delimited) => {
+      const { props, output } = setup()
+      const table = { ...props.table, delimited }
+      const render = (initialRevision?: number) =>
+        renderToStaticMarkup(createElement(QueryDialog, { ...props, table, output, initialRevision }))
+      const html = render()
+      expect(html).toContain('Le calcul porte sur le fichier complet.')
+      expect(html).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
+      expect(html).toMatch(/<input [^>]+checked=""[^>]+value="duckdb"/)
+      expect(html).not.toMatch(/Parquet|Suivre la dernière version|VERSION AS OF/)
+      expect(render(1)).not.toContain('Créer et exécuter')
+    },
+  )
 })

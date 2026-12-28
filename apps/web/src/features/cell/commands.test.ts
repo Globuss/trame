@@ -39,6 +39,18 @@ describe('Relier les entrées du carnet', () => {
     expect(kernel.run).not.toHaveBeenCalled()
   })
 
+  it.each(['csv', 'tsv'] as const)('lie une référence %s à DuckDB ou Python uniquement', (delimited) => {
+    const data = { ...makeCell('data', 'ventes', ''), delimited }
+    const { cell, commands, kernel, session } = setup(makeCell('sql', 'bilan', ''), data)
+    const { doc } = session.snapshot()
+    expect(eligibleSources(doc, cell())).toEqual([data])
+    expect(eligibleSources(doc, { ...cell(), type: 'python' })).toEqual([data])
+    expect(eligibleSources(doc, { ...cell(), type: 'typescript' })).toEqual([])
+    commands().reference(data.id)
+    expect(cell()).toMatchObject({ dependsOn: [data.id], engine: 'duckdb' })
+    expect(kernel.run).not.toHaveBeenCalled()
+  })
+
   it('écarte les notes et les cycles et réserve les références Parquet à SQL et Python', () => {
     const data = makeCell('data', 'ventes', '[]')
     const file = { ...makeCell('data', 'commandes', ''), parquet: true as const }

@@ -31,7 +31,7 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) void importFile(f)
+          if (f) void files.importSelected(f)
         }}
       />
       {overlay === 'commands' && (
@@ -44,6 +44,8 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
           setError={files.setImportError}
           busy={busy}
           parquet={previous?.parquet}
+          delimited={previous?.delimited}
+          linkDelimited={files.linkDelimited}
           environment={workspace.state.environment}
           replace={previous?.type === 'data' ? previous.name : undefined}
           choose={chooseFile}

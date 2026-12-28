@@ -1,6 +1,6 @@
 import * as ui from '@/components/ui/notebook'
 import { useRef } from 'react'
-import type { CellType } from '@trame/domain'
+import { linkedFormat, type CellType } from '@trame/domain'
 import {
   ArrowDown,
   Play,
@@ -90,7 +90,7 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
                 <History /> Versions (v{view.out.revision})
               </DropdownMenuItem>
             )}
-            {cell.type === 'data' && !cell.parquet && (
+            {cell.type === 'data' && !linkedFormat(cell) && (
               <DropdownMenuItem onSelect={actions.toggleDataEditor}>
                 <Braces /> Modifier les données JSON
               </DropdownMenuItem>

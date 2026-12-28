@@ -1,3 +1,4 @@
+import { linkedFormat, linkedLabel } from '@trame/domain'
 import { memo, useMemo } from 'react'
 import { ChevronRight, Download, FunctionSquare } from 'lucide-react'
 import * as ui from '@/components/ui/notebook'
@@ -34,7 +35,9 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
       .map((fn) => ({ fn, c }))
   })
   const matches = cells.filter((c) =>
-    [c.name, types[c.type], c.engine ?? ''].some((v) => v.toLowerCase().includes(term)),
+    [c.name, types[c.type], c.engine ?? linkedFormat(c) ?? ''].some((v) =>
+      v.toLowerCase().includes(term),
+    ),
   )
   return (
     <>
@@ -80,6 +83,7 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
       {matches.map((c) => {
         const result = results[c.id]
         const latest = summaries.get(c.id)
+        const format = linkedLabel(c)
         return (
           <button
             className={ui.registryItem}
@@ -91,7 +95,7 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
             <span>
               {c.name}
               <small>
-                {c.parquet ? 'Aperçu Parquet' : c.engine === 'duckdb' ? 'DuckDB' : types[c.type]}{' '}
+                {format ? 'Aperçu ' + format : c.engine === 'duckdb' ? 'DuckDB' : types[c.type]}{' '}
                 <span className="ml-2">
                   {result?.error
                     ? 'En erreur'

@@ -141,7 +141,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             <span>
               {state.running
                 ? 'Exécution sur le serveur local…'
-                : 'Le serveur local reçoit le code exécuté et ses entrées liées, y compris les fichiers Parquet.'}
+                : 'Le serveur local reçoit le code exécuté et ses entrées liées, y compris les fichiers CSV, TSV ou Parquet liés.'}
             </span>
           </p>
         )}

@@ -35,7 +35,7 @@ export function profileColumn(rows: Row[], key: string) {
   }
 }
 
-export function ColumnProfile({ rows, preview }: { rows: Row[]; preview: boolean }) {
+export function ColumnProfile({ rows, preview }: { rows: Row[]; preview?: string }) {
   const columns = useMemo(() => columnsOf(rows), [rows])
   const [chosen, setChosen] = useState<string>()
   const key = chosen ?? columns.find((c) => c.kind === 'Nombre')?.name ?? columns[0]?.name
@@ -50,7 +50,8 @@ export function ColumnProfile({ rows, preview }: { rows: Row[]; preview: boolean
         options={columns.map((c) => ({ value: c.name, label: c.name + ' (' + c.kind + ')' }))}
       />
       <p className="my-2 text-xs text-muted-foreground">
-        {describeValue(rows)} {preview ? 'dans l’aperçu Parquet uniquement' : 'dans le tableau complet'}
+        {describeValue(rows)}{' '}
+        {preview ? 'dans l’aperçu ' + preview + ' uniquement' : 'dans le tableau complet'}
       </p>
       <dl className="divide-y text-xs tabular-nums">
         {Object.entries({

@@ -33,6 +33,25 @@ function renderExplorer(openDetail = false, session = dataSession(), index = 0) 
 }
 
 describe('Navigation dans les variables', () => {
+  it('distingue l’aperçu d’un CSV lié du fichier complet et de sa version historique', async () => {
+    const data = { ...makeCell('data', 'ventes', ''), delimited: 'csv' as const }
+    const session = new Session(blank('Carnet', [data]), false, {
+      run: async () => ({ value: [{ montant: 10 }], stdout: '' }),
+      dispose: vi.fn(),
+    })
+    await session.attachFile(data, new File(['montant\n10'], 'ventes.csv'), 0)
+    expect(renderExplorer(false, session).body).toContain('Aperçu CSV')
+    const { body } = renderExplorer(true, session)
+    expect(body).toContain('Interroger en SQL')
+    expect(body).toContain('dans l’aperçu CSV uniquement')
+    expect(body).toContain('Télécharger le tableau CSV (aperçu CSV)')
+    expect(body).not.toContain('Parquet')
+    session.setInteractive(true)
+    const previous = renderExplorer(true, session).body
+    expect(previous).toContain('Copier l’aperçu')
+    expect(previous).not.toContain('Interroger')
+  })
+
   it('identifie la fonction Rust et réserve son appel à la version active', async () => {
     const rust = makeCell('rust', 'finance', 'pub fn double(n: i32) -> i32 { n * 2 }')
     const session = new Session(blank('Carnet', [rust]))

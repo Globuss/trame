@@ -119,7 +119,7 @@ describe('Choix de la destination des données', () => {
     const file = new File([], 'nom-prive.parquet')
     const note = makeCell('markdown', 'note', '')
     const result = await readImport(file, blank('Exemple', [note]), { index: 5 })
-    expect(result).toMatchObject({ kind: 'parquet', cell: { id: note.id, parquet: true }, index: 1 })
+    expect(result).toMatchObject({ kind: 'linked', cell: { id: note.id, parquet: true }, index: 1 })
     expect(JSON.stringify(result)).not.toContain(file.name)
     const table = makeCell('data', 'ventes', '[]')
     const doc = blank('Exemple', [table])

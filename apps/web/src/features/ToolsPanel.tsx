@@ -3,7 +3,7 @@ import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Search, Network, SlidersHorizontal, Columns2, ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { executionBlocks } from '@/lib/executionPlan'
-import { planExecution, type Cell } from '@trame/domain'
+import { linkedLabel, planExecution, type Cell } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -427,7 +427,7 @@ function Comparison({
           </small>
         )}
         {table && before?.stdout !== after?.stdout && <small>Texte affiché modifié</small>}
-        {c.parquet && <small>Aperçu Parquet limité aux 50 premières lignes.</small>}
+        {linkedLabel(c) && <small>Aperçu {linkedLabel(c)} limité aux 50 premières lignes.</small>}
       </Tile>
       {table && <TableComparison diff={table} name={c.name} choose={choose} />}
     </>

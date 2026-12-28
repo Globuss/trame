@@ -1,3 +1,4 @@
+import { linkedFormat, linkedLabel } from '@trame/domain'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { asError } from '@/lib/session'
@@ -38,6 +39,7 @@ export function useFileImport(
   }, [overlay])
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const linkSelection = useRef(false)
   const [target, setTarget] = useState<UploadTarget>({ index: 0 })
   const previous = doc.cells.find((cell) => cell.id === target.replace)
   const request = useRef(0)
@@ -76,9 +78,10 @@ export function useFileImport(
     setTarget(destination)
     setOverlay('import')
   }
-  function chooseFile() {
+  function chooseFile(link = false) {
     if (!input.current) return
-    input.current.accept = acceptedFiles(previous)
+    linkSelection.current = link
+    input.current.accept = link ? '.csv,.tsv' : acceptedFiles(previous)
     input.current.click()
   }
 
@@ -89,7 +92,7 @@ export function useFileImport(
     if (previous?.disabled) throw new Error('Réactivez la cellule avant de remplacer son contenu.')
     if (previous?.type === 'data') {
       const [table] = tables
-      if (tables.length !== 1 || previous.parquet)
+      if (tables.length !== 1 || linkedFormat(previous))
         throw new Error('Choisissez un seul tableau pour ce remplacement.')
       if (
         !confirmed &&
@@ -160,12 +163,12 @@ export function useFileImport(
     }
   }
 
-  function importFile(file: File, destination = target) {
+  function importFile(file: File, destination = target, link = false) {
     return withImport(async (ticket) => {
       active.current?.dispose()
       const reader = new ImportClient()
       active.current = reader
-      const result = await readImport(file, doc, destination, reader).catch((error) => {
+      const result = await readImport(file, doc, destination, reader, link).catch((error) => {
         reader.dispose()
         throw error
       })
@@ -190,14 +193,32 @@ export function useFileImport(
         toast.success(result.kind === 'image' ? 'Image ajoutée à la note.' : 'Note Markdown ajoutée.')
         return
       }
-      if (result.kind === 'parquet') {
+      if (result.kind === 'linked') {
         const { cell, index } = result
         const { environment } = session.snapshot()
+        const label = linkedLabel(cell)
+        if (cell.delimited && environment && !environment.csvFiles)
+          throw new Error(
+            'Ce profil ne lit pas les CSV et TSV liés. Utilisez le navigateur ou un profil Podman à jour.',
+          )
+        if (environment && file.size > environment.maxFileMiB * 1024 * 1024)
+          throw new Error(
+            'Le profil Podman choisi accepte jusqu’à ' +
+              environment.maxFileMiB +
+              ' Mio par calcul. Sélectionnez un autre environnement.',
+          )
         async function attach(active: number) {
-          if (!(await session.attachParquet(cell, file, index)) || request.current !== active) return
+          if (!(await session.attachFile(cell, file, index)) || request.current !== active) return
           if (!environment) close()
           jump(cell.id)
-          offerRefresh(cell.id, 'Fichier Parquet lié à cet onglet. Seul un aperçu est affiché.')
+          offerRefresh(
+            cell.id,
+            'Fichier ' +
+              label +
+              ' lié à « ' +
+              cell.name +
+              ' ». Les requêtes SQL lisent le fichier entier.',
+          )
         }
         if (!environment) return attach(ticket)
 
@@ -205,13 +226,16 @@ export function useFileImport(
         const volume =
           size < 0.01 ? 'moins de 0,01' : size.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
         setOverlay({
-          title: 'Envoyer le fichier Parquet au serveur local ?',
+          title: 'Envoyer le fichier ' + label + ' au serveur local ?',
           description:
             'Pour afficher un aperçu avec le profil Podman « ' +
             environment.label +
             ' », Trame enverra une copie temporaire du fichier complet (' +
             volume +
-            ' Mio). Chaque nouvelle lecture avec Podman renverra le fichier complet.',
+            ' Mio). ' +
+            (environment.reuseParquet
+              ? 'Le serveur pourra réutiliser cette copie pour les prochains calculs.'
+              : 'Chaque nouvelle lecture avec Podman renverra le fichier complet.'),
           confirm: 'Envoyer et lier',
           action: () => {
             // Un nouvel import ou un changement de session invalide cette confirmation.
@@ -269,7 +293,9 @@ export function useFileImport(
     importError,
     setImportError,
     previous,
-    chooseFile,
+    chooseFile: () => chooseFile(),
+    linkDelimited: () => chooseFile(true),
+    importSelected: (file: File) => importFile(file, target, linkSelection.current),
     askImport,
     importFile,
     paste,

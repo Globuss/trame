@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { Cell, Command } from '@trame/domain'
+import { linkedFormat, type Cell, type Command } from '@trame/domain'
 import { asError, type Session } from '@/lib/session'
 import { readConfig, type ChartConfig } from './settings'
 
@@ -59,11 +59,11 @@ export function cellCommands(
       const bindings = [...(current.bindings ?? []), { cellId: id, name, alias: alias ?? name }]
       send({ type: 'update', id: cell.id, patch: { dependsOn, bindings } })
     } else if (dependsOn !== current.dependsOn) {
-      const parquet = doc.cells.find((c) => c.id === id)?.parquet
+      const file = linkedFormat(doc.cells.find((c) => c.id === id))
       send({
         type: 'update',
         id: cell.id,
-        patch: { dependsOn, ...(parquet && current.type === 'sql' && { engine: 'duckdb' }) },
+        patch: { dependsOn, ...(file && current.type === 'sql' && { engine: 'duckdb' }) },
       })
     }
   }

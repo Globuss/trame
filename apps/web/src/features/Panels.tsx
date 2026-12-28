@@ -1,9 +1,9 @@
 import { shortcutText } from '@/lib/shortcuts'
 import * as ui from '@/components/ui/notebook'
 import { useState, type ReactNode } from 'react'
-import { CircleAlert, Clock3, GitFork, ArrowDown, History, ChevronRight } from 'lucide-react'
+import { CircleAlert, Clock3, GitFork, ArrowDown, History, ChevronRight, Link2 } from 'lucide-react'
 import { executionBlocks } from '@/lib/executionPlan'
-import { planExecution } from '@trame/domain'
+import { linkedLabel, planExecution } from '@trame/domain'
 import {
   ConditionalDialog,
   DialogClose,
@@ -21,7 +21,7 @@ import { type Session } from '@/lib/session'
 import { types } from '@/lib/templates'
 import { KERNEL_IDLE_MS } from '@trame/execution-contract'
 import type { RunnerProfile } from '@/runners/application/execution'
-import { parquetNotice } from '@/runners/profileNotices'
+import { linkedFileNotice } from '@/runners/profileNotices'
 
 export function ImportDialog({
   close,
@@ -32,6 +32,8 @@ export function ImportDialog({
   paste,
   busy,
   parquet,
+  delimited,
+  linkDelimited,
   environment,
   replace,
 }: {
@@ -43,13 +45,20 @@ export function ImportDialog({
   paste: (csv: string) => void
   busy: boolean
   parquet?: boolean
+  delimited?: 'csv' | 'tsv'
+  linkDelimited?: () => void
   environment?: RunnerProfile
   replace?: string
 }) {
   const [csv, setCsv] = useState('')
   const [manual, setManual] = useState(false)
-  const formats = parquet
-    ? 'Parquet (.parquet)'
+  const format = parquet ? 'parquet' : delimited
+  const label = linkedLabel({ parquet: parquet || undefined, delimited })
+  const canLinkDelimited =
+    !environment ||
+    (environment.csvFiles && environment.maxFileMiB > 0 && environment.languages.includes('duckdb'))
+  const formats = format
+    ? label + ' (.' + format + ')'
     : replace
       ? 'CSV, TSV, Excel, JSON, JSON Lines, GeoJSON ou SQLite'
       : 'CSV, TSV, Excel, JSON, GeoJSON, SQLite, Parquet, Markdown, images ou carnets'
@@ -101,7 +110,7 @@ export function ImportDialog({
             choose={choose}
             drop={drop}
             paste={
-              parquet
+              format
                 ? undefined
                 : () => {
                     setError('')
@@ -109,18 +118,33 @@ export function ImportDialog({
                   }
             }
           />
-          {(!replace || parquet) && (
-            <p className="text-xs leading-relaxed text-subtle">
-              {environment
-                ? parquetNotice(environment)
-                : 'Le fichier reste dans cet onglet. Avec Podman, le serveur reçoit le fichier Parquet complet dès l’aperçu.'}
-            </p>
+          {(!replace || format) && (
+            <div className="text-xs leading-relaxed text-subtle">
+              {!replace && (
+                <p>
+                  {canLinkDelimited
+                    ? 'Au-delà de 5 Mio, les CSV et TSV sont automatiquement liés. Leurs données restent hors du carnet.'
+                    : 'Pour lier un CSV ou TSV, choisissez le navigateur ou un profil Podman compatible.'}
+                </p>
+              )}
+              <p>
+                {environment
+                  ? linkedFileNotice(environment, format)
+                  : 'Les fichiers liés restent dans cet onglet. Avec Podman, le serveur reçoit le fichier complet dès l’aperçu.'}
+              </p>
+              {!replace && linkDelimited && canLinkDelimited && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={linkDelimited}>
+                  <Link2 aria-hidden="true" />
+                  Lier un CSV ou TSV
+                </Button>
+              )}
+            </div>
           )}
           <details className="border-t pt-2 text-ui text-subtle [&_h3]:mt-3 [&_h3]:font-medium [&_h3]:text-heading [&_p]:mt-1 [&_p]:leading-relaxed">
             <Summary className="text-heading">Formats et limites</Summary>
-            {!parquet && (
+            {!format && (
               <>
-                <h3>Tableaux</h3>
+                <h3>Tableaux intégrés</h3>
                 <p>
                   CSV, TSV, Excel (.xlsx), JSON, JSON Lines (.jsonl ou .ndjson) et GeoJSON jusqu’à 5 Mio.
                   Vérifiez la ligne des titres dans l’aperçu Excel. Chaque tableau converti peut occuper
@@ -134,11 +158,17 @@ export function ImportDialog({
                 </p>
               </>
             )}
-            {(!replace || parquet) && (
+            {(!replace || format) && (
               <>
-                <h3>Parquet</h3>
+                <h3>{label ? 'Fichier ' + label + ' lié' : 'Fichiers liés'}</h3>
                 <p>
-                  DuckDB affiche un aperçu de 50 lignes maximum. Reliez le fichier à chaque réouverture.
+                  {format
+                    ? 'Pour remplacer cette source, choisissez un autre fichier ' + label + '. '
+                    : 'Les fichiers Parquet sont toujours liés. Vous pouvez aussi lier un CSV ou TSV de 5 Mio ou moins. '}
+                  {!parquet &&
+                    'Pour les fichiers texte, utilisez UTF-8 avec les noms de colonnes en première ligne. '}
+                  DuckDB affiche un aperçu de 50 lignes maximum et interroge le fichier complet. Le
+                  fichier est exclu des exports. Reliez-le à chaque réouverture.
                 </p>
               </>
             )}
@@ -241,7 +271,7 @@ export function Inspector({
           <ChevronRight className="ml-auto size-4 text-muted-foreground" />
         </span>
         <small>
-          {c.parquet ? 'Parquet' : types[c.type]}{' '}
+          {linkedLabel(c) ?? types[c.type]}{' '}
           <span className="ml-2">
             {c.disabled
               ? 'Désactivée'
@@ -368,18 +398,18 @@ function PrivacyGuide() {
       </p>
       <h3>Fichiers partagés</h3>
       <p>
-        Les exports du carnet incluent les données saisies ou importées. Un modèle vide les cellules de
-        données, mais conserve les paramètres, le code et les notes. Vérifiez ces contenus avant de
-        partager le fichier.
+        Les exports du carnet incluent les données intégrées. Les fichiers liés restent à part. Un modèle
+        vide les cellules de données, mais conserve les paramètres, le code et les notes. Vérifiez ces
+        contenus avant de partager le fichier.
       </p>
       <h3>Exécution locale</h3>
       <p>
         Le navigateur exécute le code avec une limite de 30 secondes par cellule. En mode interactif, les
         variables et les tables peuvent rester accessibles aux calculs suivants du même langage. Avec
         Podman, le serveur reçoit le code des cellules exécutées et leurs entrées, y compris les fichiers
-        Parquet complets dès l’aperçu. Par défaut, il supprime les copies en fin de calcul. Les profils
-        avec réutilisation conservent le dernier lot pour DuckDB et, si disponible, Python Jupyter en
-        mode reproductible. Il expire à la fermeture du carnet ou après {KERNEL_IDLE_MS / 60_000} minutes
+        liés complets dès l’aperçu. Par défaut, il supprime les copies en fin de calcul. Les profils avec
+        réutilisation conservent le dernier lot pour DuckDB et, si disponible, Python Jupyter en mode
+        reproductible. Il expire à la fermeture du carnet ou après {KERNEL_IDLE_MS / 60_000} minutes
         d’inactivité. Un arrêt brutal peut laisser des fichiers temporaires. N’exécutez que du code de
         confiance.
       </p>
@@ -420,10 +450,11 @@ function QuickGuide() {
     <>
       <h3>Analyser un fichier</h3>
       <p>
-        Importez un fichier CSV, TSV, JSON, JSON Lines, GeoJSON, Excel ou SQLite. Sélectionnez les
-        tableaux et vérifiez les titres. Choisissez « Interroger en SQL » sous le tableau, puis un
+        Importez un fichier CSV, TSV, Parquet, JSON, JSON Lines, GeoJSON, Excel ou SQLite. Sélectionnez
+        les tableaux et vérifiez les titres. Choisissez « Interroger en SQL » sous le tableau, puis un
         calcul, un regroupement ou un filtre. La requête s’insère dans une cellule modifiable. Tapez{' '}
-        <kbd>@</kbd> après JOIN pour lier une autre table.
+        <kbd>@</kbd> après JOIN pour lier une autre table. Pour un fichier lié, la requête porte sur
+        toutes ses lignes. L’historique conserve seulement l’aperçu et les résultats des calculs.
       </p>
       <h3>Choisir la version d’un tableau</h3>
       <p>

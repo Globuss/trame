@@ -9,9 +9,10 @@ import { makeCell } from '@/lib/templates'
 import { OutputView } from '../OutputView'
 import { sortRows, tableNumber, tableValue } from './presentation'
 
-function render(rows: Record<string, unknown>[], preview = false) {
+function render(rows: Record<string, unknown>[], preview?: 'parquet' | 'csv' | 'tsv') {
   const cell = makeCell('data', 'ventes', '')
-  if (preview) cell.parquet = true
+  if (preview === 'parquet') cell.parquet = true
+  else if (preview) cell.delimited = preview
   const noop = () => {}
   return renderToStaticMarkup(
     createElement(
@@ -128,10 +129,15 @@ describe('Présentation des tableaux', () => {
     expect(footer).toContain('Télécharger le tableau CSV')
   })
 
-  it('distingue les dimensions et le téléchargement d’un aperçu Parquet', () => {
-    const html = render([{ montant: 1250 }], true)
-    expect(html).toContain('Aperçu Parquet (1 ligne, 1 colonne)')
-    expect(html).toContain('Télécharger le tableau CSV (aperçu Parquet)')
-    expect(html).not.toMatch(/Modifier montant|Créer un graphique|Courbe/)
-  })
+  it.each(['parquet', 'csv', 'tsv'] as const)(
+    'distingue les dimensions et le téléchargement d’un aperçu %s',
+    (format) => {
+      const html = render([{ montant: 1250 }], format)
+      const label = format === 'parquet' ? 'Parquet' : format.toUpperCase()
+      expect(html).toContain('Aperçu ' + label + ' (1 ligne, 1 colonne)')
+      expect(html).toContain('Télécharger le tableau CSV (aperçu ' + label + ')')
+      expect(html).toContain('Interroger en SQL')
+      expect(html).not.toMatch(/Modifier montant|Créer un graphique|Courbe/)
+    },
+  )
 })

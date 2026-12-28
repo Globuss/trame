@@ -1,3 +1,4 @@
+import { linkedFormat } from '@trame/domain'
 import type { Cell, Notebook } from '@trame/domain'
 import type { Outputs } from '@/lib/dynamic'
 import { indexCells } from '@/features/cell/useCellView'
@@ -14,7 +15,7 @@ function matches(item: Cell, current: Cell) {
     item.type === current.type &&
     item.name === current.name &&
     item.engine === current.engine &&
-    item.parquet === current.parquet &&
+    linkedFormat(item) === linkedFormat(current) &&
     item.disabled === current.disabled &&
     item.source === contextSource(current) &&
     item.dependsOn.length === current.dependsOn.length &&

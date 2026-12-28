@@ -1,3 +1,4 @@
+import { linkedFormat } from '@trame/domain'
 import { toast } from 'sonner'
 import type { Cell, CellType } from '@trame/domain'
 import type { InsertType } from '@/features/Common'
@@ -38,7 +39,7 @@ export function cellCommands(
     const output = state.results[cell.id]
     if (revision !== undefined) {
       const version = session.registry.get(cell.id, revision)
-      if (cell.parquet || !isQueryVersion(version)) {
+      if (linkedFormat(cell) || !isQueryVersion(version)) {
         toast.error('Cette version ne contient pas de tableau disponible.')
         return
       }

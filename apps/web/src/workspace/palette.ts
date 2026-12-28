@@ -71,7 +71,7 @@ function actions({ navigation, workspace, files }: PaletteProps) {
       items.push({
         id: 'import',
         title: 'Importer un fichier',
-        keywords: 'charger csv excel json parquet',
+        keywords: 'charger csv tsv excel json parquet lier fichier sqlite geojson markdown',
         icon: FileUp,
         perform: () => files.askImport(),
       })

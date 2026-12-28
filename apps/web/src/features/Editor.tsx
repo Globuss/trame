@@ -22,7 +22,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import { tags as t } from '@lezer/highlight'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, Table2, X } from 'lucide-react'
-import type { Cell, CellType, Notebook } from '@trame/domain'
+import { linkedLabel, type Cell, type CellType, type Notebook } from '@trame/domain'
 import { isKernelLanguage } from '@trame/execution-contract'
 import {
   detectContent,
@@ -123,12 +123,13 @@ type Current = () => Props
 
 function referenceOption(current: Current, target: Cell, explicit: boolean): Completion {
   const { cell } = current()
+  const format = linkedLabel(target)
   return {
     label: (explicit ? '@' : '') + target.name,
     detail:
-      target.parquet && cell.type === 'python'
-        ? 'Parquet avec Python Jupyter'
-        : types[target.type] +
+      format && cell.type === 'python'
+        ? format + ' avec Python Jupyter'
+        : (format ?? types[target.type]) +
           (target.disabled ? ' (désactivée)' : revision(current().outputs?.[target.id])),
     type: 'variable',
     boost: 15,

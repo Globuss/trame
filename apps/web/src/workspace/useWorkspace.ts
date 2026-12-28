@@ -143,7 +143,7 @@ export function useWorkspace(navigation: Navigation) {
     setOverlay({
       title: 'Effacer les résultats ?',
       description:
-        'Les résultats, leurs versions, le journal et les actions annulables seront effacés. Les fichiers Parquet seront détachés. Les données intégrées resteront dans le carnet.',
+        'Les résultats, leurs versions, le journal et les actions annulables seront effacés. Les fichiers liés seront détachés. Les données intégrées resteront dans le carnet.',
       confirm: 'Effacer',
       action: () => session.clear(),
     })

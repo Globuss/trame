@@ -1,3 +1,4 @@
+import { linkedLabel } from '@trame/domain'
 import { shortcutText } from '@/lib/shortcuts'
 import type { ReactNode } from 'react'
 import {
@@ -38,6 +39,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
     isData = cell.type === 'data',
     isChart = cell.type === 'chart'
   const isParam = cell.type === 'parameter'
+  const format = linkedLabel(cell)
   const kind = isChart ? readConfig(cell).kind : undefined
   return (
     <div className="flex h-11 items-center gap-1.5 border-b bg-background animate-in fade-in duration-150 ease-paper px-2.5 text-xs last:border-0 @max-[545px]:gap-1 @max-[545px]:px-1.5">
@@ -60,7 +62,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         }
       >
         <Glyph type={cell.type} />
-        {isMd && autoFocus ? 'Texte' : cell.parquet ? 'Parquet' : types[cell.type]}
+        {isMd && autoFocus ? 'Texte' : (format ?? types[cell.type])}
         {cell.type === 'sql' && (
           <span className="shrink-0 text-caption font-normal text-muted-foreground">
             {sqlEngines[cell.engine ?? 'sqlite']}
@@ -124,7 +126,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
             <IconButton label="Remplacer les données" disabled={!!cell.disabled} onClick={replace}>
               <FileInput />
             </IconButton>
-            {!cell.parquet && (
+            {!format && (
               <IconButton
                 label={editing ? 'Aperçu' : 'Modifier les données JSON'}
                 onClick={toggleDataEditor}

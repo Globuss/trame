@@ -1,3 +1,4 @@
+import { linkedFormat } from '@trame/domain'
 import {
   affectedCells,
   defaultParameter,
@@ -22,7 +23,7 @@ function precedingTable(
   if (type !== 'chart' && type !== 'sql') return
   for (let i = index - 1; i >= 0; i--) {
     const cell = doc.cells[i]
-    if (cell.disabled || excluded?.has(cell.id) || (type === 'chart' && cell.parquet)) continue
+    if (cell.disabled || excluded?.has(cell.id) || (type === 'chart' && linkedFormat(cell))) continue
     if (cell.type === 'data' || asTable(results[cell.id]?.value)) return cell
   }
 }
@@ -85,7 +86,8 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
     sources[type],
     sourceDoc && ['chart', 'sql'].includes(type) ? [sourceDoc.id] : [],
   )
-  if (type === 'sql' && (sourceDoc?.parquet || sourceDoc?.engine === 'duckdb')) cell.engine = 'duckdb'
+  if (type === 'sql' && (linkedFormat(sourceDoc) || sourceDoc?.engine === 'duckdb'))
+    cell.engine = 'duckdb'
   return { cell, preview: type === 'chart' && !!graph.x && !!graph.y }
 }
 
@@ -113,7 +115,7 @@ export function planConversion(
       new Set(affectedCells(current.doc, id)),
     )
   let dependsOn = cell.dependsOn.filter(
-    (dep) => to === 'sql' || !current.doc.cells.find((c) => c.id === dep)?.parquet,
+    (dep) => to === 'sql' || !linkedFormat(current.doc.cells.find((c) => c.id === dep)),
   )
   let source = text
   let preview = false
@@ -136,7 +138,7 @@ export function planConversion(
   const name = isNewNote(cell) && focus === id ? freshName(current.doc, outputName(to)) : undefined
   const engine =
     to === 'sql' &&
-    current.doc.cells.some((c) => dependsOn.includes(c.id) && (c.parquet || c.engine === 'duckdb'))
+    current.doc.cells.some((c) => dependsOn.includes(c.id) && (linkedFormat(c) || c.engine === 'duckdb'))
       ? 'duckdb'
       : undefined
   const command: Extract<Command, { type: 'convert' }> = {

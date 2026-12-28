@@ -1,4 +1,4 @@
-import { affectedCells, type Cell, type Notebook } from '@trame/domain'
+import { linkedFormat, affectedCells, type Cell, type Notebook } from '@trame/domain'
 import { chartConfig } from '@/lib/session'
 import { asTable } from '@/lib/tabular'
 
@@ -26,7 +26,7 @@ export function eligibleSources(doc: Notebook, cell: Cell) {
     (c) =>
       c.type !== 'markdown' &&
       !desc.has(c.id) &&
-      (!c.parquet || cell.type === 'sql' || cell.type === 'python'),
+      (!linkedFormat(c) || cell.type === 'sql' || cell.type === 'python'),
   )
 }
 

@@ -10,7 +10,13 @@ import {
   Printer,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { serializeApplication, serializeNotebook, serializeTemplate, type Notebook } from '@trame/domain'
+import {
+  linkedLabel,
+  serializeApplication,
+  serializeNotebook,
+  serializeTemplate,
+  type Notebook,
+} from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { fileFormat } from '@/components/ui/notebook'
 import { exportJupyter } from '@/lib/jupyter'
@@ -134,8 +140,8 @@ export function Sharing({
                     <span className="shrink-0 text-muted-foreground">
                       {c.disabled
                         ? 'Désactivé'
-                        : c.parquet
-                          ? 'Parquet à relier'
+                        : linkedLabel(c)
+                          ? linkedLabel(c) + ' à relier'
                           : includeData && c.source.trim()
                             ? 'Inclus'
                             : 'Tableau à fournir'}
@@ -158,7 +164,7 @@ export function Sharing({
           )}
           <p className="leading-relaxed text-muted-foreground">
             Les notes, le code et les valeurs des paramètres sont toujours inclus. Relisez-les avant de
-            partager. Les résultats, le journal et les fichiers Parquet restent ici.
+            partager. Les résultats, le journal et les fichiers liés restent ici.
           </p>
         </div>
         {notice}

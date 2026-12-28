@@ -1,7 +1,7 @@
 import * as ui from '@/components/ui/notebook'
 import { useId, useMemo, useState } from 'react'
 import { ListFilter, Play, X } from 'lucide-react'
-import type { Cell, RevisionRegistry } from '@trame/domain'
+import { linkedFormat, type Cell, type RevisionRegistry } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Summary } from '@/components/ui/disclosure'
@@ -49,7 +49,7 @@ export function SqlEngineField({
       </div>
       <p className={ui.muted} id={id} aria-live="polite">
         {requireDuckDB
-          ? 'Cette source Parquet nécessite DuckDB. Chaque requête est isolée.'
+          ? 'Les fichiers liés nécessitent DuckDB. Chaque requête est isolée.'
           : engine === 'duckdb'
             ? 'Analyse en mémoire avec médiane. Chaque requête reste isolée, même en mode interactif.'
             : 'Moteur par défaut. Dans le navigateur, le mode interactif conserve les tables créées.'}
@@ -76,30 +76,31 @@ export function QueryDialog({
   create,
 }: QueryDialogProps) {
   const [revision, setRevision] = useState(initialRevision)
-  const [engine, setEngine] = useState<SqlEngine>(table.parquet ? 'duckdb' : (table.engine ?? 'sqlite'))
+  const file = !!linkedFormat(table)
+  const [engine, setEngine] = useState<SqlEngine>(file ? 'duckdb' : (table.engine ?? 'sqlite'))
   const current = useMemo(
     () => (output?.revision && !output.stale && !output.error ? asTable(output.value) : null),
     [output],
   )
   const history = useMemo(
-    () => (table.parquet ? [] : registry.history(table.id)),
-    [table.id, table.parquet, registry, registry.generation],
+    () => (file ? [] : registry.history(table.id)),
+    [table.id, file, registry, registry.generation],
   )
   // Seul le tableau choisi est décodé. Les autres versions restent des métadonnées.
   const rows = useMemo(() => {
     if (revision === undefined) return current
-    if (table.parquet) return null
+    if (file) return null
     const entry = registry.get(table.id, revision)
     if (!isQueryVersion(entry)) return null
     return output?.revision === revision && current ? current : asTable(entry.value)
-  }, [table.id, table.parquet, registry, registry.generation, revision, current, output?.revision])
+  }, [table.id, file, registry, registry.generation, revision, current, output?.revision])
   return (
     <Modal
       title="Interroger en SQL"
       close={close}
       body={'Une nouvelle cellule interrogera le tableau « ' + table.name + ' ».'}
     >
-      {!table.parquet && (
+      {!file && (
         <SqlVersionField
           history={history}
           revision={revision}
@@ -113,7 +114,7 @@ export function QueryDialog({
           name={table.name}
           rows={rows}
           revision={revision}
-          requireDuckDB={table.parquet}
+          requireDuckDB={file}
           engine={engine}
           setEngine={setEngine}
           create={create}

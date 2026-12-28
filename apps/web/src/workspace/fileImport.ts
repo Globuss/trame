@@ -1,4 +1,6 @@
-import type { Cell, Notebook, Command } from '@trame/domain'
+import { linkedFormat, linkedLabel, type Cell, type Notebook, type Command } from '@trame/domain'
+import { linkedFileFormat } from '@trame/execution-contract'
+import { maxUploadBytes } from '@/lib/tableBounds'
 import { isNoteImage, noteImageAccept, readNoteImage } from '@/lib/noteImages'
 import type { ImportedTable, ImportReader, Inspection } from '@/imports/contract'
 import { freshName, makeCell } from '@/lib/templates'
@@ -6,13 +8,14 @@ import { emptyNote, isNewNote } from './cellPlans'
 
 export type UploadTarget = { index: number; replace?: string; pastedSource?: string }
 type FileContents =
-  | { kind: 'parquet'; cell: Cell; index: number }
+  | { kind: 'linked'; cell: Cell; index: number }
   | { kind: 'image'; note: Awaited<ReturnType<typeof readNoteImage>> }
   | Inspection
 
 const dataFormats = '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db'
 export function acceptedFiles(previous?: Cell) {
-  if (previous?.parquet) return '.parquet'
+  const format = linkedFormat(previous)
+  if (format) return '.' + format
   if (previous?.type === 'data') return dataFormats
   return [dataFormats, '.md,.markdown', '.ipynb', '.parquet', noteImageAccept].join(',')
 }
@@ -22,20 +25,43 @@ export async function readImport(
   doc: Notebook,
   target: UploadTarget,
   reader: ImportReader,
+  linkDelimited = false,
 ): Promise<FileContents> {
   const previous = doc.cells.find((c) => c.id === target.replace)
   if (target.replace && !previous) throw new Error('La destination de cet import a changé.')
   if (previous?.disabled) throw new Error('Réactivez la cellule avant de remplacer son contenu.')
-  if (previous?.parquet || /\.parquet$/i.test(file.name)) {
-    if (previous?.type === 'data' && !previous.parquet)
+  // Un fichier lié est transmis directement à DuckDB. Ne jamais le lire en
+  // texte ou l’encoder en JSON pour décider de sa destination.
+  const expected = linkedFormat(previous)
+  const format = linkedFileFormat(file.name)
+  const delimited = format !== 'parquet'
+  if (expected && !file.name.toLowerCase().endsWith('.' + expected))
+    throw new Error('Choisissez un fichier ' + linkedLabel(previous) + ' pour cette source.')
+  if (linkDelimited && !delimited) throw new Error('Choisissez un fichier CSV ou TSV à lier.')
+  if (
+    expected ||
+    /\.parquet$/i.test(file.name) ||
+    (delimited && (linkDelimited || file.size > maxUploadBytes))
+  ) {
+    if (previous?.type === 'data' && !expected)
       throw new Error(
-        'Importez le fichier Parquet dans une nouvelle cellule pour conserver les liaisons existantes.',
+        'Importez ce fichier dans une nouvelle cellule pour conserver les liaisons existantes. Une table intégrée et un fichier lié utilisent des moteurs différents.',
+      )
+    if (target.pastedSource !== undefined)
+      throw new Error(
+        'Enregistrez ce tableau dans un fichier CSV ou TSV puis déposez-le dans le carnet.',
       )
     const empty = previous ?? emptyNote(doc)
-    const name = freshName(doc, 'table_parquet')
-    const source = empty?.parquet ? empty : makeCell('data', name, '')
-    const cell: Cell = { ...source, id: empty?.id ?? source.id, parquet: true }
-    return { kind: 'parquet', cell, index: Math.min(doc.cells.length, target.index) }
+    const source = makeCell('data', freshName(doc, 'table_' + format), '')
+    const cell: Cell =
+      expected && previous
+        ? previous
+        : {
+            ...source,
+            id: empty?.id ?? source.id,
+            ...(format === 'parquet' ? { parquet: true } : { delimited: format }),
+          }
+    return { kind: 'linked', cell, index: Math.min(doc.cells.length, target.index) }
   }
   if (isNoteImage(file)) {
     if (previous && previous.type !== 'markdown')

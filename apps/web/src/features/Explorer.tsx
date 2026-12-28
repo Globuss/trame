@@ -2,7 +2,7 @@ import { FunctionCalls } from './FunctionCalls'
 import * as ui from '@/components/ui/notebook'
 import { useDeferredValue, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowUpRight, Copy, Database, ChevronRight, List, Search } from 'lucide-react'
-import type { Cell, RevisionInput } from '@trame/domain'
+import { linkedFormat, linkedLabel, type Cell, type RevisionInput } from '@trame/domain'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { type Session } from '@/lib/session'
@@ -82,8 +82,9 @@ export function Explorer({
     [value, rows],
   )
   const fixed = !!selected?.revision || !valid
+  const format = linkedLabel(version)
   const canQuery =
-    cell && (fixed ? version?.available && version.tabular && !version.parquet && !cell.parquet : valid)
+    cell && (fixed ? version?.available && version.tabular && !format && !linkedFormat(cell) : valid)
   const showInput = (input: RevisionInput) => {
     const source = registry.get(input.cellId, input.revision)
     return (
@@ -192,8 +193,8 @@ export function Explorer({
           ) : (
             <>
               <p>
-                {version.parquet
-                  ? 'Aperçu Parquet'
+                {format
+                  ? 'Aperçu ' + format
                   : version.engine === 'duckdb'
                     ? 'SQL avec DuckDB'
                     : types[version.type]}{' '}
@@ -269,7 +270,7 @@ export function Explorer({
                               : 'Interroger en SQL'}
                           </Button>
                         )}
-                        {fixed && version.parquet && (
+                        {fixed && format && (
                           <span className={ui.muted}>
                             Seul l’aperçu est conservé. Pour le fichier complet, choisissez le dernier
                             résultat.
@@ -283,7 +284,7 @@ export function Explorer({
                               disabled={!!running}
                               onClick={() => copy(version.name + '_v' + version.revision, rows)}
                             >
-                              <Copy /> {version.parquet ? 'Copier l’aperçu' : 'Copier dans le carnet'}
+                              <Copy /> {format ? 'Copier l’aperçu' : 'Copier dans le carnet'}
                             </Button>
                             <span className={ui.muted}>
                               La copie devient un tableau indépendant, inclus dans les exports du carnet.
@@ -297,15 +298,14 @@ export function Explorer({
                         <DataTable
                           key={version.cellId + ':' + version.revision}
                           rows={rows}
-                          name={
-                            version.name + (version.parquet ? '_apercu' : '') + '_v' + version.revision
-                          }
+                          preview={format}
+                          name={version.name + (format ? '_apercu' : '') + '_v' + version.revision}
                         />
                         {!!rows.length && (
                           <ColumnProfile
                             key={version.cellId + ':' + version.revision}
                             rows={rows}
-                            preview={!!version.parquet}
+                            preview={format}
                           />
                         )}
                       </>

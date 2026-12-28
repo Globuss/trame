@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Markdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowUpRight } from 'lucide-react'
-import type { Cell, Notebook } from '@trame/domain'
+import { linkedLabel, type Cell, type Notebook } from '@trame/domain'
 import { asTable } from '@/lib/tabular'
 import { columnsOf } from '@/lib/sql-query'
 import { chartConfig, type Output } from '@/lib/session'
@@ -155,7 +155,8 @@ export function OutputView({
     )
   const simple = typeof value === 'number',
     text = typeof value === 'string'
-  const small = rows && rows.length <= 1000 && !output.stale && !cell.parquet ? rows : null
+  const format = linkedLabel(cell)
+  const small = rows && rows.length <= 1000 && !output.stale && !format ? rows : null
   const graph = suggestChart(small)
   const fields = Object.keys(small?.[0] ?? {})
   const lat = fields.find((k) => /^(lat|latitude)$/i.test(k)),
@@ -219,7 +220,7 @@ export function OutputView({
               {modes}
               {dimensions && (
                 <span className="px-0.5 tabular-nums">
-                  {cell.parquet ? 'Aperçu Parquet (' + dimensions + ')' : dimensions}
+                  {format ? 'Aperçu ' + format + ' (' + dimensions + ')' : dimensions}
                 </span>
               )}
             </div>
@@ -229,8 +230,8 @@ export function OutputView({
           rows={rows}
           columns={columns}
           displayNames={reading || !!renderHeader}
-          preview={cell.parquet}
-          name={cell.parquet ? cell.name + '_apercu' : cell.name}
+          preview={format}
+          name={format ? cell.name + '_apercu' : cell.name}
           onSql={onSql}
           onChart={onChart}
           onEdit={onEdit}

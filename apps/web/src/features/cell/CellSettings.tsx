@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import type { Cell } from '@trame/domain'
+import { linkedFormat, linkedLabel, type Cell } from '@trame/domain'
 import * as ui from '@/components/ui/notebook'
 import type { Session } from '@/lib/session'
 import { Glyph } from '../Common'
@@ -27,7 +27,7 @@ export function CellSettings({
   const [selection, setDeps] = useState<string[]>()
   const deps = selection ?? cell.dependsOn
   const [preferred, setEngine] = useState<SqlEngine>()
-  const requiresDuckDB = doc.cells.some((c) => c.parquet && deps.includes(c.id))
+  const requiresDuckDB = doc.cells.some((c) => linkedFormat(c) && deps.includes(c.id))
   const engine = requiresDuckDB ? 'duckdb' : (preferred ?? cell.engine ?? 'sqlite')
   const [config, setConfig] = useState(() => readConfig(cell))
   const options = useMemo(() => eligibleSources(doc, cell), [doc, cell])
@@ -90,8 +90,8 @@ export function CellSettings({
 function inputHint(type: Cell['type'], options: Cell[]) {
   if (type === 'sql')
     return 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
-  if (type === 'python' && options.some((c) => c.parquet))
-    return 'Avec Jupyter en mode reproductible, un fichier Parquet devient une relation DuckDB. Pour compter les lignes, utilisez ventes.count("*").fetchone()[0] en adaptant le nom.'
+  if (type === 'python' && options.some((c) => linkedFormat(c)))
+    return 'Avec Jupyter en mode reproductible, un fichier lié devient une relation DuckDB. Pour compter les lignes, utilisez ventes.count("*").fetchone()[0] en adaptant le nom.'
   if (type === 'rust')
     return 'Tapez @ pour ajouter une entrée sous la forme inputs["nom"]. Déclarez une fonction avec pub fn pour l’appeler depuis JavaScript ou TypeScript.'
   if (
@@ -134,7 +134,7 @@ function InputChoices({
               />
               <Glyph type={c.type} />
               {c.name}
-              {c.parquet && <span className={ui.muted}>Parquet</span>}
+              {linkedFormat(c) && <span className={ui.muted}>{linkedLabel(c)}</span>}
               {cell.bindings?.some((b) => b.cellId === c.id) && (
                 <span className={ui.muted}>
                   {cell.bindings

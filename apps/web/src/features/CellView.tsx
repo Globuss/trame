@@ -1,3 +1,4 @@
+import { linkedFormat } from '@trame/domain'
 import { ExecutionNotice } from './cell/ExecutionNotice'
 import { readable } from './labels'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -24,7 +25,7 @@ export function CellView(props: CellViewProps) {
     !editing &&
     view.ready &&
     !executing &&
-    (isChart || (cell.type === 'data' && !cell.parquet && view.hasData))
+    (isChart || (cell.type === 'data' && !linkedFormat(cell) && view.hasData))
   const menu = <CellMenu view={view} />
   const settings = !reading && (
     <Disclosure id={view.settings.id} open={view.settings.open}>

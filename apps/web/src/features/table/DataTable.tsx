@@ -42,7 +42,7 @@ export function DataTable({
   name: string
   columns?: Column[]
   displayNames?: boolean
-  preview?: boolean
+  preview?: string
   onSql?: () => void
   onChart?: () => void
   onEdit?: (source: string) => void
@@ -223,7 +223,9 @@ export function DataTable({
           )}
           <IconButton
             label={
-              preview ? 'Télécharger le tableau CSV (aperçu Parquet)' : 'Télécharger le tableau CSV'
+              preview
+                ? 'Télécharger le tableau CSV (aperçu ' + preview + ')'
+                : 'Télécharger le tableau CSV'
             }
             onClick={() => download(toCsv(rows), name + '.csv', 'text/csv;charset=utf-8')}
           >

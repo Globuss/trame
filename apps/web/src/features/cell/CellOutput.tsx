@@ -1,3 +1,4 @@
+import { linkedFormat, linkedLabel } from '@trame/domain'
 import { memo, type ReactNode } from 'react'
 import * as ui from '@/components/ui/notebook'
 import { FunctionSquare, Settings2 } from 'lucide-react'
@@ -17,7 +18,7 @@ const RenderedOutput = memo(
     before.reading === after.reading &&
     before.cell.name === after.cell.name &&
     before.cell.type === after.cell.type &&
-    before.cell.parquet === after.cell.parquet &&
+    linkedFormat(before.cell) === linkedFormat(after.cell) &&
     before.onEdit === after.onEdit &&
     before.onSql === after.onSql &&
     before.onChart === after.onChart,
@@ -39,6 +40,7 @@ export function CellOutput({
   const { replace, updateTable, onSql, onChart } = actions
   const isData = cell.type === 'data'
   const isChart = cell.type === 'chart'
+  const format = linkedLabel(cell)
   if (out?.stale && reading) {
     return (
       <p className="mr-1 text-xs text-warning @max-[545px]:text-caption px-4 py-3">
@@ -50,11 +52,11 @@ export function CellOutput({
     return (
       <div className="flex min-h-27 flex-col items-center justify-center gap-2 bg-editor p-4 text-center">
         <FileButton onClick={replace}>
-          {cell.parquet ? 'Relier un fichier Parquet pour ' : 'Charger un fichier pour '}
+          {format ? 'Relier un fichier ' + format + ' pour ' : 'Charger un fichier pour '}
           {cell.name}
         </FileButton>
         <p className="text-xs text-muted-foreground">
-          {cell.parquet
+          {format
             ? 'Aperçu de 50 lignes maximum'
             : 'CSV, TSV, Excel, JSON, JSON Lines, GeoJSON ou SQLite'}
         </p>
@@ -65,11 +67,11 @@ export function CellOutput({
     if (out.error || cell.type === 'markdown' || (isData && editing && !reading)) return null
     return (
       <>
-        {cell.parquet && ready && (
+        {format && ready && (
           <p className={ui.muted + ' ' + 'px-4 py-2'}>
             Aperçu de 50 lignes maximum. DuckDB interroge le fichier complet.{' '}
             {view.isolated
-              ? 'Chaque requête envoie une copie temporaire au serveur local.'
+              ? 'Le serveur local reçoit le fichier complet dès l’aperçu.'
               : 'Le fichier reste lié à cet onglet.'}
           </p>
         )}
@@ -87,9 +89,9 @@ export function CellOutput({
               : undefined
           }
           cell={cell}
-          onEdit={isData && !cell.parquet && ready && !reading ? updateTable : undefined}
+          onEdit={isData && !format && ready && !reading ? updateTable : undefined}
           onSql={reading || !ready || running ? undefined : onSql}
-          onChart={reading || !ready || cell.parquet ? undefined : onChart}
+          onChart={reading || !ready || format ? undefined : onChart}
         />
       </>
     )

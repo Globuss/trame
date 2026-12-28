@@ -50,7 +50,7 @@ function Environments() {
           <div>
             <dt>DuckDB 1.5.4 en WebAssembly</dt>
             <dd>
-              Chaque requête repart de zéro. Après restauration, reliez les fichiers Parquet pour
+              Chaque requête repart de zéro. Après restauration, reliez les fichiers externes pour
               relancer les calculs.
             </dd>
           </div>

@@ -15,6 +15,29 @@ import { ApplicationForm } from './ApplicationForm'
 import { Report } from './Report'
 
 describe('Transmettre une analyse', () => {
+  it('redemande le TSV lié à l’ouverture sans inclure le fichier ni son aperçu', async () => {
+    const data = { ...makeCell('data', 'ventes', ''), delimited: 'tsv' as const }
+    const session = new Session(blank('Carnet', [data]), false, {
+      run: async () => ({ value: [{ ville: 'SECRÈTE' }], stdout: '' }),
+      dispose: () => {},
+    })
+    const render = (session: Session) =>
+      renderToStaticMarkup(
+        createElement(ApplicationForm, {
+          session,
+          state: session.snapshot(),
+          untrusted: true,
+          upload: () => {},
+        }),
+      )
+    await session.attachFile(data, new File(['ville\nSECRÈTE'], 'privé.tsv'), 0)
+    expect(render(session)).toContain('TSV lié')
+    const text = serializeApplication(session.snapshot().doc, true)
+    expect(text).not.toMatch(/SECRÈTE|privé/)
+    const copy = new Session(openNotebook(text).notebook)
+    expect(render(copy)).toContain('TSV attendu')
+  })
+
   it('ouvre le fichier de démonstration avec les données fictives de livraison', () => {
     const json = readFileSync(
       new URL('../../../../exemples/livraisons.app.trame.json', import.meta.url),

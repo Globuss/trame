@@ -145,6 +145,14 @@ describe('Afficher une cellule sans exposer de code en lecture', () => {
     expect(render(cell, false)).not.toContain('Modifier les données JSON')
   })
 
+  it.each(['csv', 'tsv'] as const)('demande le bon format pour rétablir une liaison %s', (delimited) => {
+    const cell = { ...makeCell('data', 'ventes', ''), delimited }
+    expect(render(cell, true)).not.toContain('Relier un fichier')
+    const html = render(cell, false)
+    expect(html).toContain('Relier un fichier ' + delimited.toUpperCase() + ' pour ventes')
+    expect(html).not.toMatch(/Parquet|Modifier les données JSON/)
+  })
+
   it('réserve la configuration du graphique vide à l’édition', () => {
     const cell = makeCell('chart', 'ventes', '')
     expect(render(cell, true)).not.toContain('Configurer le graphique')

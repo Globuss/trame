@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { History } from 'lucide-react'
-import { sqlTables } from '@trame/domain'
+import { linkedFormat, sqlTables } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import * as ui from '@/components/ui/notebook'
@@ -39,7 +39,7 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
   const [refs] = useState(() => {
     const linked = new Map(
       doc.cells
-        .filter((c) => cell.dependsOn.includes(c.id) && !c.parquet && c.type !== 'parameter')
+        .filter((c) => cell.dependsOn.includes(c.id) && !linkedFormat(c) && c.type !== 'parameter')
         .map((c) => [c.name, c.id]),
     )
     return sqlTables(cell.source).flatMap((t) => {
@@ -92,7 +92,7 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
       body={
         selected
           ? 'Choisissez les données à lire lors de la prochaine exécution. Le tableau d’origine reste inchangé.'
-          : 'Utilisez @ après FROM ou JOIN pour lier un tableau. Seul l’aperçu d’un fichier Parquet est conservé dans l’historique.'
+          : 'Utilisez @ après FROM ou JOIN pour lier un tableau. Pour un fichier lié, seul l’aperçu est conservé. Pour choisir une version, utilisez le résultat d’une requête SQL.'
       }
     >
       {selected && (

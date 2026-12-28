@@ -1,6 +1,6 @@
 import { readable } from './labels'
 import { FileSpreadsheet, SlidersHorizontal } from 'lucide-react'
-import type { Cell } from '@trame/domain'
+import { linkedLabel, type Cell } from '@trame/domain'
 import type { Session } from '@/lib/session'
 import { FileButton } from '@/components/ui/file-button'
 import { ParameterField } from './Parameter'
@@ -57,12 +57,13 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
             {files.map((cell) => {
               const result = results[cell.id]
               const ready = attached(cell)
+              const format = linkedLabel(cell)
               const label = !ready
-                ? cell.parquet
-                  ? 'Parquet attendu'
+                ? format
+                  ? format + ' attendu'
                   : 'CSV, TSV, Excel, JSON, GeoJSON ou SQLite'
-                : cell.parquet
-                  ? 'Parquet lié'
+                : format
+                  ? format + ' lié'
                   : result?.stale
                     ? 'Données modifiées'
                     : Array.isArray(result?.value)

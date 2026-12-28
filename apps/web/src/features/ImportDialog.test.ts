@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from 'react'
+import { createElement, type ComponentProps, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ImportDialog } from './Panels'
@@ -16,7 +16,7 @@ vi.mock('@/components/ui/dialog', () => {
   }
 })
 
-function render(options: { error?: string; busy?: boolean; replace?: string; parquet?: boolean } = {}) {
+function render(options: Partial<ComponentProps<typeof ImportDialog>> = {}) {
   return renderToStaticMarkup(
     createElement(ImportDialog, {
       busy: false,
@@ -69,6 +69,40 @@ describe('Importer des données depuis le carnet', () => {
     expect(html).toContain('Lecture du fichier')
     expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(2)
   })
+
+  it('explique la liaison automatique et permet aussi de lier un petit fichier', () => {
+    const linkDelimited = vi.fn()
+    const html = render({ linkDelimited })
+    expect(html).toContain('Au-delà de 5 Mio')
+    expect(html).toContain('Lier un CSV ou TSV')
+    expect(html).toContain('50 lignes maximum')
+    expect(html).toContain('exclu des exports')
+    expect(render({ replace: 'ventes', linkDelimited })).not.toContain('Lier un CSV ou TSV')
+    const environment = {
+      id: 'analyse',
+      label: 'Analyse',
+      version: 'a'.repeat(64),
+      languages: ['duckdb' as const],
+      memoryMiB: 512,
+      cpus: 1,
+      maxFileMiB: 1024,
+      timeoutMs: 30000,
+    }
+    expect(render({ linkDelimited, environment })).not.toContain('Lier un CSV ou TSV')
+    expect(render({ linkDelimited, environment: { ...environment, csvFiles: true } })).toContain('1 Gio')
+    expect(render({ replace: 'ventes', delimited: 'csv', environment })).toContain('ne lit pas les CSV')
+  })
+
+  it.each(['csv', 'tsv'] as const)(
+    'remplace une liaison %s uniquement par un fichier du même format',
+    (delimited) => {
+      const html = render({ replace: 'ventes', delimited, linkDelimited: vi.fn() })
+      expect(html).toContain(delimited.toUpperCase() + ' (.' + delimited + ')')
+      expect(html).toContain('UTF-8')
+      expect(html).toContain('première ligne')
+      expect(html).not.toMatch(/5 Mio|Parquet|Excel|Coller un tableau|Lier un CSV ou TSV/)
+    },
+  )
 })
 
 describe('Aperçu de la sélection', () => {
