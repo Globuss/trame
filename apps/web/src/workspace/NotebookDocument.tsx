@@ -78,12 +78,11 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
         tabIndex={-1}
         key={doc.id}
         data-application={appMode ? '' : undefined}
-        data-cover={cover ? '' : undefined}
         data-reading={reading ? '' : undefined}
-        className="group/doc relative mx-auto w-[min(68rem,89%)] animate-in fade-in duration-200 ease-paper focus-visible:-outline-offset-2 pt-[clamp(2rem,4.7vh,3.25rem)] pb-24 @max-[720px]:w-[calc(100%-2.375rem)] @max-[720px]:pt-6 @max-[545px]:w-[calc(100%-1.625rem)] data-reading:[&>section]:mb-6 @min-[720px]:data-cover:[&>section:first-of-type_[data-note]]:max-w-[61%]"
+        className="group/doc relative mx-auto w-[min(68rem,89%)] motion-safe:animate-in motion-safe:fade-in duration-200 ease-paper focus-visible:-outline-offset-2 pt-[clamp(2rem,4.7vh,3.25rem)] pb-24 @max-[720px]:w-[calc(100%-2.375rem)] @max-[720px]:pt-6 @max-[545px]:w-[calc(100%-1.625rem)] data-reading:[&>section]:mb-6"
       >
         <div className="mb-6 [&:has(+section_[data-note])]:mb-1 flex items-center justify-between gap-4 @max-[545px]:items-start @max-[545px]:gap-2">
-          <h1 className="min-w-0 has-[input]:flex-1 text-document leading-tight font-[680] tracking-[-0.05em] wrap-anywhere text-balance text-heading @min-[720px]:group-data-cover/doc:max-w-[58%]">
+          <h1 className="min-w-0 has-[input]:flex-1 text-document leading-tight font-[680] tracking-[-0.05em] wrap-anywhere text-balance text-heading">
             {reading ? (
               doc.title
             ) : renaming ? (

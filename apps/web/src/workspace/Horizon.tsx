@@ -31,7 +31,7 @@ export const Horizon = memo(function Horizon() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 top-0 h-52 overflow-hidden select-none @max-[720px]:hidden print:hidden"
+      className="pointer-events-none absolute inset-x-0 top-0 h-52 overflow-hidden mask-b-from-20% mask-b-to-50% select-none @max-[720px]:hidden print:hidden"
     >
       <svg
         viewBox="0 0 640 215"
