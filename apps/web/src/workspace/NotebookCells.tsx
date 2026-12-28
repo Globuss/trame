@@ -106,7 +106,7 @@ const NotebookRow = memo(function NotebookRow({
       >
         {!reading && (
           <span
-            className="absolute top-1.5 right-full flex h-8 group-has-[[data-note]]/cell:top-0 w-10 cursor-grab items-center justify-center font-mono text-[0.6875rem] text-muted-foreground select-none active:cursor-grabbing data-active:text-primary @max-[720px]:w-4 @max-[545px]:hidden"
+            className="absolute top-1.5 right-full flex h-8 group-has-[[data-note]]/cell:top-0 w-10 cursor-grab items-center justify-center font-mono text-[0.6875rem] text-muted-foreground select-none active:cursor-grabbing opacity-0 transition-opacity duration-150 ease-paper group-hover/cell:opacity-100 group-focus-within/cell:opacity-100 data-active:text-primary @max-[720px]:w-4 @max-[545px]:hidden"
             data-active={active ? '' : undefined}
             draggable
             title="Glisser pour déplacer"
@@ -149,7 +149,7 @@ const NotebookRow = memo(function NotebookRow({
         />
       </section>
       {!reading && i < doc.cells.length - 1 && (
-        <div className="group/insert relative flex h-8 items-center justify-center gap-2 before:h-px before:flex-1 before:bg-input before:opacity-0 before:transition-opacity after:h-px after:flex-1 after:bg-input after:opacity-0 after:transition-opacity hover:before:opacity-100 hover:after:opacity-100 focus-within:before:opacity-100 focus-within:after:opacity-100">
+        <div className="group/insert relative flex h-7 items-center justify-center gap-2 before:h-px before:flex-1 before:bg-input before:opacity-0 before:transition-opacity after:h-px after:flex-1 after:bg-input after:opacity-0 after:transition-opacity hover:before:opacity-100 hover:after:opacity-100 focus-within:before:opacity-100 focus-within:after:opacity-100">
           <AddBlock small onPick={(t) => latest.current.commands.add(t, i + 1)} />
         </div>
       )}

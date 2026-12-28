@@ -9,7 +9,7 @@ import {
   Table2,
   Plus,
   ChevronDown,
-  FolderOpen,
+  FileUp,
   type LucideIcon,
 } from 'lucide-react'
 import type { CellType } from '@trame/domain'
@@ -98,6 +98,8 @@ export function download(text: string, name: string, mime: string) {
   setTimeout(() => URL.revokeObjectURL(url), 4000)
 }
 export type InsertType = CellType | 'upload'
+const insertionLabels = { ...types, markdown: 'Texte', data: 'Tableau d’exemple' }
+
 export function AddBlock({
   onPick,
   small = false,
@@ -105,51 +107,69 @@ export function AddBlock({
   onPick: (type: InsertType) => void
   small?: boolean
 }) {
+  const choice = (type: CellType) => (
+    <DropdownMenuItem onSelect={() => onPick(type)}>
+      <Glyph type={type} />
+      {insertionLabels[type]}
+    </DropdownMenuItem>
+  )
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          type="button"
           size="icon-sm"
           className={
             small
               ? 'size-7.5 rounded-full border border-input bg-background p-0 text-subtle opacity-0 transition-[opacity,color,background-color,border-color] duration-150 group-hover/insert:opacity-100 focus-visible:opacity-100 hover:border-ring hover:bg-active hover:text-primary data-[state=open]:opacity-100 pointer-coarse:opacity-100 [&>svg]:size-4'
-              : 'rounded-l-none border-l-0 text-subtle'
+              : 'size-8.5 rounded-lg rounded-l-none border-l-0 border-border text-subtle @max-[545px]:rounded-lg @max-[545px]:border-l @max-[545px]:text-primary hover:bg-active hover:text-primary'
           }
           variant={small ? 'ghost' : 'outline'}
           aria-label={small ? 'Insérer une cellule ici' : 'Choisir le type de cellule'}
           title={small ? 'Insérer une cellule ici' : 'Choisir le type de cellule'}
         >
-          {small ? <Plus /> : <ChevronDown />}
+          {small ? (
+            <Plus />
+          ) : (
+            <>
+              <Plus className="@min-[545px]:hidden" />
+              <ChevronDown className="@max-[545px]:hidden" />
+            </>
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={small ? 'center' : 'end'} className="w-52">
-        {(Object.keys(types) as CellType[]).map((t) => (
-          <DropdownMenuItem key={t} onSelect={() => onPick(t)}>
-            <Glyph type={t} />
-            {t === 'markdown' ? 'Texte (Markdown)' : t === 'parameter' ? 'Paramètre' : types[t]}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => onPick('upload')}>
-          <FolderOpen />
-          CSV, Excel ou Parquet
+          <FileUp className="text-chart" />
+          Importer un fichier
         </DropdownMenuItem>
+        {choice('markdown')}
+        {choice('chart')}
+        {choice('parameter')}
+        <DropdownMenuSeparator />
+        {choice('sql')}
+        {choice('python')}
+        {choice('javascript')}
+        {choice('typescript')}
+        <DropdownMenuSeparator />
+        {choice('data')}
       </DropdownMenuContent>
     </DropdownMenu>
   )
   if (small) return menu
   return (
-    <div className="inline-flex items-end [&_button:focus-visible]:z-1">
+    <div className="inline-flex shrink-0 items-center [&_button:focus-visible]:z-1">
       <Button
+        type="button"
         size="sm"
-        className="rounded-r-none text-ui text-foreground [&>svg]:text-primary @max-[545px]:w-8 @max-[545px]:gap-0 @max-[545px]:px-0! @max-[545px]:text-[0px]"
+        className="h-8.5 rounded-lg rounded-r-none border-border text-heading @max-[545px]:hidden hover:bg-active hover:text-primary [&>svg]:text-primary"
         variant="outline"
         aria-label="Ajouter une cellule"
         title="Écrire ou coller du contenu"
         onClick={() => onPick('markdown')}
       >
         <Plus />
-        Ajouter une cellule
+        Ajouter
       </Button>
       {menu}
     </div>

@@ -2,9 +2,8 @@ import { ariaShortcut, shortcutText } from '@/lib/shortcuts'
 import { memo } from 'react'
 import type { Cell } from '@trame/domain'
 import { readable } from '@/features/labels'
-import { CircleHelp, Clock3, Search, LoaderCircle, PanelLeft, Plus, ShieldCheck } from 'lucide-react'
+import { CircleHelp, History, Search, LoaderCircle, PanelLeft, Plus, ShieldCheck } from 'lucide-react'
 import * as ui from '@/components/ui/notebook'
-import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
 import { IconButton, Glyph } from '@/features/Common'
 import { RunnerControl } from '@/runners/RunnerControl'
@@ -35,14 +34,14 @@ export function Sidebar({ navigation, workspace, files }: Props) {
         data-open={side ? '' : undefined}
         inert={!side}
         aria-hidden={!side}
-        className="group/nav relative w-0 shrink-0 overflow-hidden transition-[width] duration-200 ease-paper [--nav:15.5rem] data-open:w-(--nav) max-[1181px]:[--nav:14rem] max-[861px]:fixed max-[861px]:inset-y-0 max-[861px]:left-0 max-[861px]:z-40 max-[861px]:[--nav:min(17rem,85vw)]"
+        className="group/nav relative w-0 shrink-0 overflow-hidden transition-[width] duration-200 ease-paper [--nav:15.75rem] data-open:w-(--nav) max-[1181px]:[--nav:14rem] max-[861px]:fixed max-[861px]:inset-y-0 max-[861px]:left-0 max-[861px]:z-40 max-[861px]:[--nav:min(17rem,85vw)]"
       >
         <aside
-          className="absolute inset-y-0 right-0 flex w-(--nav) flex-col overflow-y-auto overscroll-contain bg-sidebar px-3 text-ui text-sidebar-foreground opacity-0 transition-opacity duration-200 ease-paper group-data-open/nav:opacity-100 max-[1181px]:px-2.5 [&_button:focus-visible]:outline-sidebar-accent [&_h2]:mx-2.5 [&_h2]:mb-2 [&_h2]:flex [&_h2]:items-center [&_h2]:justify-between [&_h2]:text-[0.6875rem] [&_h2]:font-semibold [&_h2]:tracking-[0.1em] [&_h2]:text-sidebar-label [&_h2]:uppercase [&_h2_span]:tabular-nums [&_h2_span]:font-medium"
+          className="absolute inset-y-0 right-0 flex w-(--nav) flex-col overflow-y-auto overscroll-contain border-r border-sidebar-line bg-sidebar px-3.5 text-ui text-sidebar-foreground opacity-0 transition-opacity duration-200 ease-paper group-data-open/nav:opacity-100 max-[1181px]:px-2.5 [&_button:focus-visible]:outline-sidebar-accent [&_h2]:mx-2.5 [&_h2]:mb-1.5 [&_h2]:flex [&_h2]:items-center [&_h2]:justify-between [&_h2]:text-caption [&_h2]:font-semibold [&_h2]:text-sidebar-label [&_h2_span]:tabular-nums [&_h2_span]:font-medium"
           aria-label="Espace de travail"
         >
-          <div className="flex h-15 shrink-0 items-center gap-2.5 pr-1 pl-2 text-2xl font-[650] tracking-[-0.035em] text-background">
-            <img src="/trame.svg" width="28" height="28" alt="" />
+          <div className="flex h-16 shrink-0 items-center gap-2 pr-1 pl-2 text-[1.4rem] font-bold tracking-[-0.055em] text-heading">
+            <img src="/trame.svg" width="30" height="30" alt="" />
             Trame
             <IconButton
               className={ui.navIcon + ' ml-auto'}
@@ -52,48 +51,45 @@ export function Sidebar({ navigation, workspace, files }: Props) {
               <PanelLeft />
             </IconButton>
           </div>
-          <div className="px-0.5 pt-2">
-            <Button
-              variant="outline"
-              className="mb-1 w-full justify-start gap-2.5 border-sidebar-line bg-sidebar-hover text-background hover:border-sidebar-label/40 hover:bg-sidebar-line [&_svg]:text-sidebar-accent"
-              onClick={() => setOverlay('new')}
+          <div className="space-y-0.5 pt-1 [@media(max-height:760px)]:pt-0">
+            <button
+              type="button"
+              className="mb-2 flex h-9 w-full items-center gap-2.5 rounded-lg border border-sidebar-line bg-background px-2.5 text-cell text-muted-foreground shadow-control hover:border-input hover:text-heading"
+              onClick={() => setOverlay('commands')}
+              aria-label="Commandes"
+              aria-keyshortcuts={ariaShortcut('commands')}
+              aria-haspopup="dialog"
             >
-              <Plus size={18} />
+              <Search size={16} aria-hidden="true" />
+              Rechercher
+              <kbd
+                aria-hidden="true"
+                className="ml-auto bg-paper px-1.5 font-sans text-xs font-medium text-sidebar-label"
+              >
+                {shortcutText('commands')}
+              </kbd>
+            </button>
+            <button type="button" className={ui.navAction} onClick={() => setOverlay('new')}>
+              <Plus aria-hidden="true" className="size-4.5!" />
               Nouveau carnet
-            </Button>
+            </button>
             <FileButton
-              className="mt-1 w-full justify-start gap-2.5 border-sidebar-line bg-sidebar text-sidebar-foreground hover:border-sidebar-label/40 hover:bg-sidebar-hover focus-visible:ring-sidebar-accent focus-visible:ring-offset-sidebar [&_svg]:text-sidebar-accent"
+              variant="ghost"
+              className={ui.navAction + ' justify-start hover:bg-sidebar-hover!'}
               size="default"
               onClick={() => askImport()}
               busy={busy}
             >
               Importer un fichier
             </FileButton>
-            <button
-              type="button"
-              className={ui.navAction}
-              onClick={() => setOverlay('commands')}
-              aria-keyshortcuts={ariaShortcut('commands')}
-              aria-haspopup="dialog"
-            >
-              <Search aria-hidden="true" /> Commandes
-              <kbd
-                aria-hidden="true"
-                className="ml-auto bg-sidebar-hover px-1.5 font-sans text-sidebar-label"
-              >
-                {shortcutText('commands')}
-              </kbd>
-            </button>
           </div>
-          <div className="mt-5 mb-2 -mx-1 min-h-24 flex-1 overflow-auto overscroll-contain px-1 [scrollbar-width:thin]">
+          <div className="mt-5 mb-2 -mx-1 [@media(max-height:760px)]:mt-3 min-h-24 flex-1 overflow-auto overscroll-contain px-1 [scrollbar-width:thin]">
             <BookList workspace={workspace} rename={() => setOverlay('rename')} />
             <nav
-              className="mt-4 border-t border-sidebar-line pt-4 [&_button]:min-h-8 [&_button]:py-1 [&_button]:text-cell [&_button]:font-normal"
+              className="mt-5 [@media(max-height:760px)]:mt-3 [&_button]:min-h-8 [&_button]:py-1 [&_button]:text-cell [&_button]:font-normal"
               aria-label="Cellules du carnet"
             >
-              <h2>
-                Sommaire <span>{doc.cells.length}</span>
-              </h2>
+              <h2>Dans ce carnet</h2>
               {doc.cells.map((c, i) => (
                 <OutlineItem
                   key={c.id}
@@ -110,14 +106,14 @@ export function Sidebar({ navigation, workspace, files }: Props) {
               {!doc.cells.length && <p className="pl-2 text-sidebar-label">Aucune cellule</p>}
             </nav>
           </div>
-          <footer className="border-t border-sidebar-line pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <footer className="border-t border-sidebar-line pt-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] text-cell">
             {!appMode && <RunnerControl session={session} />}
             <button
               onClick={() => togglePanel('journal')}
               className={ui.navAction}
               aria-pressed={panel?.type === 'journal'}
             >
-              <Clock3 />
+              <History />
               Journal d’activité
             </button>
             <div className="flex items-center gap-1">
@@ -126,7 +122,7 @@ export function Sidebar({ navigation, workspace, files }: Props) {
                 className={ui.navAction}
                 title="Confidentialité et stockage"
               >
-                <ShieldCheck />
+                <ShieldCheck className="text-positive!" />
                 Session locale
               </button>
               <IconButton className={ui.navIcon} label="Guide rapide" onClick={() => setOverlay('help')}>
@@ -164,11 +160,8 @@ const OutlineItem = memo(function OutlineItem({
       aria-current={active ? 'location' : undefined}
       onClick={() => jump(id)}
     >
-      <span className="font-mono text-[0.6875rem] tabular-nums text-sidebar-label" aria-hidden="true">
-        {String(index + 1).padStart(2, '0')}
-      </span>
       <Glyph type={type} inSidebar />
-      <span className="truncate" title={name}>
+      <span className="truncate" title={'Cellule ' + (index + 1) + ', ' + name}>
         {readable(name)}
       </span>
       {stale ? (

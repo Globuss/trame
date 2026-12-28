@@ -22,6 +22,15 @@ describe('Proposer les colonnes d’un graphique', () => {
   })
 })
 
+it('présente le graphique et son tableau de ventes avant les calculs SQL et Python', () => {
+  const { cells } = examples()[0]
+  expect(cells.map((cell) => cell.type)).toEqual(['markdown', 'chart', 'data', 'sql', 'python'])
+  const [, chart, table, query, summary] = cells
+  expect(chart.dependsOn).toEqual([table.id])
+  expect(query.dependsOn).toEqual([table.id])
+  expect(summary.dependsOn).toEqual([query.id])
+})
+
 it('recalcule les relances après modification du seuil sans inclure les livraisons ni les litiges', async () => {
   const { cells } = examples()[1]
   const query = cells.find((c) => c.name === 'a_relancer')!

@@ -1,3 +1,5 @@
+import { cn } from '@/lib/utils'
+import { buttonVariants } from './button'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
@@ -44,10 +46,22 @@ describe('Contraste des tokens de Trame', () => {
     (surface) => {
       for (const token of ['foreground', 'accent', 'code', 'query', 'warning'])
         contrast('sidebar-' + token, surface, 4.5)
-      contrast('background', surface, 4.5)
+      contrast('heading', surface, 4.5)
       contrast('sidebar-label', surface, 4.5)
     },
   )
+  it('garde la couleur du texte des boutons quelle que soit la taille du libellé', () => {
+    for (const size of ['ui', 'cell', 'caption', 'document', 'metric']) {
+      const classes = cn(buttonVariants(), 'text-' + size).split(' ')
+      expect(classes).toContain('text-primary-foreground')
+      expect(classes).toContain('text-' + size)
+    }
+  })
+  it('distingue les deux sens de variation et le texte de la sélection', () => {
+    contrast('positive', 'gain-bg', 4.5)
+    contrast('negative', 'loss-bg', 4.5)
+    contrast('sidebar-label', 'paper', 4.5)
+  })
   it('conserve les contrastes des boutons et du texte sélectionné', () => {
     for (const surface of ['primary', 'destructive', 'heading'])
       contrast('primary-foreground', surface, 4.5)

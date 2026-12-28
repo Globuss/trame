@@ -451,7 +451,7 @@ function QuickGuide() {
       </p>
       <h3>Retrouver une valeur ou une fonction</h3>
       <p>
-        Ouvrez « Variables et fonctions » ou cliquez sur le numéro de version d’un résultat. Dans le
+        Ouvrez « Variables » ou choisissez « Versions » dans le menu du tableau ou du graphique. Dans le
         navigateur, pour appeler une fonction Python autonome depuis TypeScript ou JavaScript, exécutez
         sa définition puis sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Les
         fonctions qui utilisent un import ou une variable globale restent en Python.

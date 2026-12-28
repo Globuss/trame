@@ -64,6 +64,14 @@ describe('Choisir l’indicateur principal du graphique', () => {
     const html = render('last', [...rows, { mois: 'Janvier', actuel: 0, précédent: 15 }])
     expect(html).toContain('Dernière valeur 0 €')
     expect(html).toContain('-100 %')
+    expect(html).toContain('bg-loss-bg text-negative')
+  })
+
+  it('distingue une hausse et une valeur stable, même sans la couleur', () => {
+    expect(render()).toContain('bg-gain-bg text-positive')
+    const stable = render('last', [{ mois: 'Juin', actuel: 10, précédent: 10 }])
+    expect(stable).toContain('>0 %</span>')
+    expect(stable).not.toMatch(/bg-gain-bg|bg-loss-bg|lucide-arrow/)
   })
 
   it('affiche la référence à zéro sans inventer de variation relative', () => {
@@ -99,17 +107,20 @@ describe('Lire le graphique et ses valeurs', () => {
     expect(model(850, [rows[0], { ...rows[2], précédent: 29.9 }]).showEnds).toBe(false)
     expect(model(850, rows.slice(0, 1)).showEnds).toBe(false)
   })
-  it('distingue la série principale hachurée de la comparaison en pointillés', () => {
+  it('distingue la courbe continue et son dégradé de la comparaison en tirets', () => {
     const html = render('last', rows, config.compare, 'line')
-    const pattern = html.match(/<pattern id="([^"]+)"/)?.[1]
-    expect(pattern).toBeTruthy()
-    expect(html).toContain('fill="url(#' + pattern + ')"')
+    const gradient = html.match(/<linearGradient id="([^"]+)"/)?.[1]
+    expect(gradient).toBeTruthy()
+    expect(html).toContain('fill="url(#' + gradient + ')"')
+    expect(html).toMatch(/stroke="var\(--color-chart\)"[^>]*stroke-width="3"/)
     expect(html).toMatch(/stroke="var\(--color-comparison\)"[^>]*stroke-dasharray=/)
-    expect(html).not.toContain('linearGradient')
-    expect(render()).not.toContain('<pattern')
+    expect(html).not.toContain('<pattern')
+    expect(render()).not.toContain('<linearGradient')
+    // Deux points terminaux et le halo, quelle que soit la longueur de la série.
+    expect(html.match(/<circle /g)).toHaveLength(3)
   })
 
-  it('ramène les hachures à zéro lorsque la courbe passe sous cet axe', () => {
+  it('ramène la surface du dégradé à zéro lorsque la courbe passe sous cet axe', () => {
     const html = render('none', [{ ...rows[0], actuel: -15 }, rows[1]], '', 'line')
     const zero = html.match(/<line [^>]*y1="([^"]+)"[^>]*stroke="var\(--color-muted-foreground\)"/)?.[1]
     const area = html.match(/<path d="([^"]+)" fill="url\(#/)?.[1]
@@ -120,6 +131,14 @@ describe('Lire le graphique et ses valeurs', () => {
         .slice(1)
         .map((part) => part.split(' ')[1].replace('Z', '')),
     ).toEqual([zero, zero])
+  })
+
+  it('préserve le titre accessible et le montant quand la barre de réglages affiche le titre', () => {
+    const html = renderToStaticMarkup(createElement(Plot, { config, rows, externalTitle: true }))
+    expect(html).toMatch(/<figcaption[^>]*><div class="sr-only"><span[^>]*>Prix<\/span>/)
+    expect(html).toContain('aria-label="Prix, Somme 60')
+    expect(html).toContain('<strong')
+    expect(render()).not.toMatch(/<figcaption[^>]*><div class="sr-only">/)
   })
 
   it('préserve les valeurs exactes et les en-têtes pour les lecteurs d’écran', () => {

@@ -57,38 +57,53 @@ export function PlotSeries({ model, active, id }: Props) {
               d={paths[k]}
               stroke={color}
               strokeLinecap="round"
+              strokeLinejoin="round"
               fill="none"
-              strokeWidth={k ? 2 : 2.75}
-              strokeDasharray={k ? '6 5' : undefined}
+              strokeWidth={k ? 2 : 3}
+              strokeDasharray={k ? '6 6' : undefined}
             />
             {showEnds && (
               <text
                 aria-hidden="true"
-                x={X(n - 1) + 12}
+                x={X(n - 1) + 15}
                 y={Y(arr[n - 1]) + 4}
-                className={k ? 'fill-keyword font-medium' : 'fill-primary font-semibold'}
+                className={
+                  k ? 'fill-subtle text-cell font-medium' : 'fill-heading text-cell font-semibold'
+                }
               >
                 {lastLabels[k]}
               </text>
             )}
-            {arr.map(
-              (v, i) =>
-                (i === n - 1 || i === active || (!k && n <= 20 && span >= 28)) && (
-                  <circle
-                    key={i}
-                    className="transition-[fill,stroke] duration-150"
-                    cx={X(i)}
-                    cy={Y(v)}
-                    fill={i === active || i === n - 1 ? color : 'var(--color-background)'}
-                    r={i === active ? 5 : i === n - 1 ? 4.5 : 3.25}
-                    stroke={i === active || i === n - 1 ? 'var(--color-background)' : color}
-                    strokeWidth="1.75"
-                  />
-                ),
+            {active !== undefined && active !== n - 1 && (
+              <circle
+                cx={X(active)}
+                cy={Y(arr[active])}
+                fill={color}
+                r="5"
+                stroke="var(--color-background)"
+                strokeWidth="2"
+                className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-100 print:hidden"
+              />
+            )}
+            {k === 1 && n > 0 && (
+              <circle
+                cx={X(n - 1)}
+                cy={Y(arr[n - 1])}
+                fill={color}
+                r="4"
+                stroke="var(--color-background)"
+                strokeWidth="1.5"
+              />
             )}
           </g>
         )
       })}
+      {!bar && n > 0 && (
+        <g transform={'translate(' + X(n - 1) + ' ' + Y(series[0][n - 1]) + ')'} fill={primary}>
+          <circle r="10" opacity=".14" />
+          <circle r="5.5" stroke="var(--color-background)" strokeWidth="2" />
+        </g>
+      )}
     </g>
   )
 }

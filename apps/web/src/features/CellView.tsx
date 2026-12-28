@@ -15,6 +15,13 @@ export function CellView(props: CellViewProps) {
   const { cell, reading, editing, collapsed, executing, actions } = view
   const isParam = cell.type === 'parameter'
   const isChart = cell.type === 'chart'
+  const visual =
+    !reading &&
+    !collapsed &&
+    !editing &&
+    view.ready &&
+    !executing &&
+    (isChart || (cell.type === 'data' && !cell.parquet && view.hasData))
   const menu = <CellMenu view={view} />
   const settings =
     view.settings &&
@@ -39,12 +46,12 @@ export function CellView(props: CellViewProps) {
   return (
     <article
       aria-busy={executing}
-      className="overflow-clip rounded-lg border bg-background shadow-cell transition-[border-color,box-shadow] duration-150 hover:border-input focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-active aria-busy:border-ring"
+      className="overflow-clip rounded-xl border bg-background shadow-cell transition-[border-color,box-shadow] duration-150 hover:border-input focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-active aria-busy:border-ring"
       aria-label={types[cell.type] + ' ' + cell.name}
     >
-      {!reading && <CellToolbar view={view}>{menu}</CellToolbar>}
+      {!reading && !visual && <CellToolbar view={view}>{menu}</CellToolbar>}
       {reading && !isParam && !isChart && (
-        <div className="animate-in fade-in duration-150 px-4 pt-3.5 pb-2 text-[0.96875rem] font-semibold text-heading wrap-anywhere">
+        <div className="animate-in fade-in duration-150 px-6 pt-5 pb-2 text-[1.0625rem] font-semibold tracking-tight text-heading wrap-anywhere @max-[720px]:px-4">
           {readable(cell.name)}
         </div>
       )}
@@ -55,7 +62,7 @@ export function CellView(props: CellViewProps) {
           <>
             {!reading && <LinkedFunctions view={view} />}
             {!reading && !isChart && (cell.type !== 'data' || editing) && <CellEditor view={view} />}
-            <CellOutput view={view} />
+            <CellOutput view={view} visual={visual} />
             <PublishedFunctions view={view} />
             {!reading && <DependencySummary view={view} />}
           </>

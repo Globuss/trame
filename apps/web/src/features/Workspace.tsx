@@ -25,7 +25,7 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
       <div
         role="group"
         aria-label="Vue du carnet"
-        className="flex items-center gap-0.5 rounded-lg bg-paper p-1 max-[1000px]:hidden"
+        className="flex items-center gap-1 max-[1080px]:hidden"
       >
         {modes.map((k) => {
           const { icon: Icon, title } = views[k]
@@ -35,7 +35,7 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
               size="sm"
               variant="ghost"
               aria-pressed={mode === k}
-              className="h-7.5 text-cell text-subtle aria-pressed:bg-background aria-pressed:font-semibold aria-pressed:text-heading aria-pressed:shadow-sm aria-pressed:[&_svg]:text-primary"
+              className="h-9 gap-2 rounded-lg text-cell text-subtle aria-pressed:bg-active aria-pressed:font-semibold aria-pressed:text-primary"
               onClick={() => change(k)}
             >
               <Icon />
@@ -51,7 +51,7 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
             variant="ghost"
             title="Changer de vue"
             aria-label={'Vue ' + views[mode].title}
-            className="bg-paper text-heading min-[1000px]:hidden max-[550px]:gap-1 max-[550px]:px-1.5!"
+            className="bg-active text-primary min-[1080px]:hidden max-[550px]:gap-1 max-[550px]:px-1.5!"
           >
             <Current className="text-primary" />
             <span className="max-[550px]:hidden">{views[mode].title}</span>

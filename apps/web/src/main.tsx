@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from './components/ui/tooltip'
 import App from './App'
-import '@fontsource-variable/ibm-plex-sans'
+import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
 

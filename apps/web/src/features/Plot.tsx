@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, useId, useMemo, type PointerEvent } from 'react'
+import { memo, useEffect, useRef, useState, useId, useMemo, type PointerEvent } from 'react'
 import { buildPlot, number, formatValue, human, type PlotProps } from './plot/model'
 import { PlotSeries } from './plot/PlotSeries'
 import { PlotSummary, Sample } from './plot/PlotSummary'
-export function Plot({ config, rows }: PlotProps) {
+
+export function Plot({ config, rows, externalTitle = false }: PlotProps) {
   const { x, y, compare, unit } = config
   const id = useId().replaceAll(':', '')
   const box = useRef<HTMLDivElement>(null)
@@ -36,7 +37,7 @@ export function Plot({ config, rows }: PlotProps) {
   } = model
   const value = (n: number) => formatValue(n, unit)
   const active = hover !== undefined && hover >= 0 && hover < n ? hover : undefined
-  const names = [y, compare].filter(Boolean)
+  const names = useMemo(() => [y, compare].filter(Boolean), [y, compare])
   const inspect = (event: PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect()
     const offset = ((event.clientX - bounds.left) * width) / bounds.width
@@ -47,8 +48,13 @@ export function Plot({ config, rows }: PlotProps) {
     )
   }
   return (
-    <figure className="px-6 pt-4 pb-4 tabular-nums @max-[720px]:p-4 print:break-inside-avoid">
-      <PlotSummary model={model} names={names} unit={unit} />
+    <figure
+      className={
+        'bg-background px-6 pb-5 tabular-nums @max-[720px]:px-4 @max-[720px]:pb-4 print:break-inside-avoid ' +
+        (externalTitle ? 'pt-0' : 'pt-5 @max-[720px]:pt-4')
+      }
+    >
+      <PlotSummary model={model} names={names} unit={unit} externalTitle={externalTitle} />
       <div ref={box} className="relative mt-4">
         <span className="sr-only" id={id + '-help'}>
           Utilisez les flèches gauche et droite pour lire les valeurs. Échap ferme l’infobulle.
@@ -95,16 +101,10 @@ export function Plot({ config, rows }: PlotProps) {
         >
           {!bar && n > 1 && (
             <defs>
-              <pattern
-                id={id}
-                width="6"
-                height="6"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(35)"
-              >
-                <rect width="6" height="6" fill="var(--color-chart)" opacity=".05" />
-                <path d="M3 0V6" stroke="var(--color-chart)" strokeOpacity=".12" strokeWidth="1" />
-              </pattern>
+              <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={top} y2={bottom}>
+                <stop offset="0" stopColor="var(--color-chart)" stopOpacity=".20" />
+                <stop offset="1" stopColor="var(--color-chart)" stopOpacity=".01" />
+              </linearGradient>
             </defs>
           )}
           {ticks.map((v, i) => (
@@ -115,7 +115,9 @@ export function Plot({ config, rows }: PlotProps) {
                 y1={Y(v)}
                 y2={Y(v)}
                 stroke={v === 0 ? 'var(--color-muted-foreground)' : 'var(--color-border)'}
-                strokeOpacity={v === 0 ? '.6' : '1'}
+                strokeOpacity={v === 0 ? '.35' : '1'}
+                strokeDasharray={v === 0 ? undefined : '2 4'}
+                strokeLinecap="round"
               />
               <text x={left - 11} y={Y(v) + 4} textAnchor="end">
                 {number(v, true)}
@@ -124,7 +126,7 @@ export function Plot({ config, rows }: PlotProps) {
           ))}
           {labelIndices.map((i) => (
             <g key={i}>
-              <path d={'M' + X(i) + ' ' + bottom + 'v5'} stroke="var(--color-border)" />
+              <path d={'M' + X(i) + ' ' + bottom + 'v4'} stroke="var(--color-border)" />
               <text x={X(i)} y={h - 6} textAnchor="middle">
                 {labels[i]}
               </text>
@@ -153,34 +155,53 @@ export function Plot({ config, rows }: PlotProps) {
             </div>
           )}
         </div>
-        <div className="sr-only">
-          <table>
-            <caption>
-              {heading}
-              {unit ? ' (' + unit + ')' : ''}
-            </caption>
-            <thead>
-              <tr>
-                {[x, ...names].map((k, i) => (
-                  <th key={i} scope="col">
-                    {human(k)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>
-                  <th scope="row">{String(r[x])}</th>
-                  {names.map((k, j) => (
-                    <td key={j}>{String(r[k])}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PlotTable heading={heading} unit={unit} x={x} names={names} rows={rows} />
       </div>
     </figure>
   )
 }
+
+// Le déplacement du pointeur ne doit pas reconstruire les 1 000 lignes accessibles.
+const PlotTable = memo(function PlotTable({
+  heading,
+  unit,
+  x,
+  names,
+  rows,
+}: {
+  heading: string
+  unit: string
+  x: string
+  names: string[]
+  rows: PlotProps['rows']
+}) {
+  return (
+    <div className="sr-only">
+      <table>
+        <caption>
+          {heading}
+          {unit ? ' (' + unit + ')' : ''}
+        </caption>
+        <thead>
+          <tr>
+            {[x, ...names].map((k, i) => (
+              <th key={i} scope="col">
+                {human(k)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <th scope="row">{String(r[x])}</th>
+              {names.map((k, j) => (
+                <td key={j}>{String(r[k])}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+})

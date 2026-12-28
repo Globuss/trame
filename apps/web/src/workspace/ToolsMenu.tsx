@@ -67,7 +67,7 @@ export function ToolsMenu({ workspace: { state, session, run }, togglePanel }: P
           {state.interactive ? 'Relancer tous les calculs' : 'Actualiser les résultats'}
           <kbd className="ml-auto whitespace-nowrap font-sans">{shortcutText('refresh')}</kbd>
         </DropdownMenuItem>
-        <div className="hidden max-[1380px]:block">
+        <div className="hidden max-[1520px]:block">
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={!session.canUndo} onSelect={() => session.undo()}>
             <Undo2 />

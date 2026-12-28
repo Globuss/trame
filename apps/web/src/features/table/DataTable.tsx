@@ -24,7 +24,7 @@ export function DataTable({
   rows,
   name,
   columns,
-  reading = false,
+  displayNames = false,
   preview,
   onSql,
   onChart,
@@ -33,7 +33,7 @@ export function DataTable({
   rows: Record<string, unknown>[]
   name: string
   columns?: Column[]
-  reading?: boolean
+  displayNames?: boolean
   preview?: boolean
   onSql?: () => void
   onChart?: () => void
@@ -43,7 +43,7 @@ export function DataTable({
   const [offset, setOffset] = useState(0)
   const [order, sort] = useState<Order>()
   const fields = useMemo(() => columns ?? columnsOf(rows), [columns, rows])
-  const labels = useMemo(() => (reading ? columnLabels(fields) : undefined), [reading, fields])
+  const labels = useMemo(() => (displayNames ? columnLabels(fields) : undefined), [displayNames, fields])
   const sorted = useMemo(() => sortRows(rows, order), [rows, order])
   const count = 6
   const page = Math.min(offset, Math.max(0, Math.ceil(rows.length / count) - 1))
@@ -64,7 +64,7 @@ export function DataTable({
       >
         <table
           aria-label={'Données de ' + name}
-          className="w-full text-left text-ui [&_:is(th,td)]:max-w-80 [&_:is(th,td)]:truncate [&_:is(th,td)]:border-b [&_:is(th,td)]:px-3.5 @max-[545px]:[&_:is(th,td)]:px-2.5"
+          className="w-full text-left text-ui [&_:is(th,td)]:max-w-80 [&_:is(th,td)]:truncate [&_:is(th,td)]:border-b [&_:is(th,td)]:px-6 @max-[720px]:[&_:is(th,td)]:px-4 @max-[545px]:[&_:is(th,td)]:px-2.5"
         >
           <thead className="bg-muted text-xs text-subtle [&_th]:py-1 [&_th]:font-semibold [&_th]:transition-colors [&_th:is(:hover,:focus-within)]:bg-accent [&_svg]:size-3.5 [&_svg]:text-primary [&_svg]:transition-opacity [&_th[aria-sort=none]_button:not(:hover,:focus-visible)_svg]:opacity-0">
             <tr>

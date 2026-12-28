@@ -93,12 +93,9 @@ LIMIT 3;`,
     [sales.id],
   )
   const salesBook = blank('Analyse des ventes', [
-    makeCell(
-      'markdown',
-      'introduction',
-      'Évolution mensuelle du chiffre d’affaires et comparaison avec l’année précédente.',
-    ),
+    makeCell('markdown', 'introduction', 'Chiffre d’affaires mensuel de 2026 comparé à 2025.'),
     revenue,
+    sales,
     best,
     makeCell(
       'python',
@@ -108,7 +105,6 @@ print(f"Meilleur mois : {premier['mois']}")
 premier["ca_2026"]`,
       [best.id],
     ),
-    sales,
   ])
   const orders = dataCell('commandes', [
     { id: 1841, fournisseur: 'Atelier Orme', retard_h: 90 },

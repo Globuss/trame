@@ -2,6 +2,10 @@ import * as ui from '@/components/ui/notebook'
 import type { CellType } from '@trame/domain'
 import {
   ArrowDown,
+  Play,
+  Braces,
+  History,
+  ChevronUp,
   ArrowRightLeft,
   ArrowUp,
   Copy,
@@ -27,7 +31,7 @@ import {
 import { Glyph } from '../Common'
 import type { CellViewState } from './useCellView'
 
-export function CellMenu({ view }: { view: CellViewState }) {
+export function CellMenu({ view, compact = false }: { view: CellViewState; compact?: boolean }) {
   const { cell, doc, index, actions } = view
   const { configure, convert, assist, duplicate, move, remove, replace, trace } = actions
   return (
@@ -42,11 +46,34 @@ export function CellMenu({ view }: { view: CellViewState }) {
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuItem onSelect={configure}>
           <Settings2 />
           Configurer
         </DropdownMenuItem>
+        {compact && (
+          <>
+            <DropdownMenuItem onSelect={actions.run} disabled={view.running}>
+              <Play />{' '}
+              <span className="truncate">
+                {cell.type === 'chart' ? 'Actualiser le graphique' : 'Actualiser le tableau'}
+              </span>
+            </DropdownMenuItem>
+            {view.out?.revision && (
+              <DropdownMenuItem onSelect={() => actions.explore(cell.id)}>
+                <History /> Versions (v{view.out.revision})
+              </DropdownMenuItem>
+            )}
+            {cell.type === 'data' && !cell.parquet && (
+              <DropdownMenuItem onSelect={actions.toggleDataEditor}>
+                <Braces /> Modifier les données JSON
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={actions.toggleCollapse}>
+              <ChevronUp /> Replier
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <ArrowRightLeft />

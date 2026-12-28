@@ -1,5 +1,9 @@
 import type { chartConfig } from '@/lib/session'
-export type PlotProps = { config: ReturnType<typeof chartConfig>; rows: Record<string, unknown>[] }
+export type PlotProps = {
+  config: ReturnType<typeof chartConfig>
+  rows: Record<string, unknown>[]
+  externalTitle?: boolean
+}
 
 const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 const small = new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: 3 })
@@ -65,7 +69,7 @@ function linePath(points: number[][]) {
     .join(' ')
 }
 
-const indicatorLabels = { sum: 'Somme', average: 'Moyenne', last: 'Dernière valeur', none: '' }
+export const indicatorLabels = { sum: 'Somme', average: 'Moyenne', last: 'Dernière valeur', none: '' }
 
 function summarize(values: number[], indicator: keyof typeof indicatorLabels) {
   if (!values.length || indicator === 'none') return null
@@ -93,7 +97,7 @@ export function buildPlot({ rows, config }: PlotProps, width: number) {
   const stride = step(max - min)
   const low = Math.floor(min / stride) * stride,
     high = Math.ceil((max || (!min ? 1 : 0)) / stride) * stride
-  const h = width > 540 ? 218 : 188
+  const h = width > 540 ? 234 : 188
   const ticks = Array.from({ length: Math.min(12, 1 + Math.round((high - low) / stride)) }, (_, i) => {
     const v = low + i * stride
     return Math.abs(v) < stride * 1e-8 ? 0 : v
@@ -106,7 +110,7 @@ export function buildPlot({ rows, config }: PlotProps, width: number) {
   })
   const gap = Math.max(43, Math.max(...labels.map((text) => text.length)) * 7 + 11)
   const lastLabels = series.map((values) => formatValue(values[rows.length - 1], unit))
-  const endWidth = Math.max(...lastLabels.map((label) => label.length)) * 7.5 + 16
+  const endWidth = Math.max(...lastLabels.map((label) => label.length)) * 8 + 20
   const labelEnds = kind === 'line' && width >= 610 && rows.length > 1 && endWidth <= 124
   const bottom = h - 30,
     top = 12

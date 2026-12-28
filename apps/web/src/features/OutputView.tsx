@@ -94,12 +94,14 @@ export function OutputView({
   output,
   cell,
   reading = false,
+  renderHeader,
   onSql,
   onChart,
   onEdit,
 }: {
   output: Output
   reading?: boolean
+  renderHeader?: (modes?: React.ReactNode, dimensions?: string) => React.ReactNode
   cell: Cell
   onSql?: () => void
   onChart?: () => void
@@ -125,7 +127,13 @@ export function OutputView({
         Relancez le graphique pour afficher les nouvelles données.
       </p>
     )
-  if (isChart && rows?.length) return <Plot rows={rows} config={chartConfig(cell)} />
+  if (isChart && rows?.length)
+    return (
+      <>
+        {renderHeader?.()}
+        <Plot rows={rows} config={chartConfig(cell)} externalTitle={!!renderHeader} />
+      </>
+    )
   const simple = typeof value === 'number',
     text = typeof value === 'string'
   const small = rows && rows.length <= 1000 && !output.stale && !cell.parquet ? rows : null
@@ -162,42 +170,46 @@ export function OutputView({
     options.unshift('Image')
   if (options.length) options.push('JSON')
   const view = options.includes(selected) ? selected : options[0]
+  const modes = view && (
+    <div
+      className="flex flex-wrap items-center gap-0.5 rounded-lg bg-paper p-0.5 text-caption font-medium text-subtle"
+      role="group"
+      aria-label={'Affichage de ' + cell.name}
+    >
+      {options.map((v) => (
+        <button
+          type="button"
+          key={v}
+          className="min-h-7 rounded-md px-2.5 text-subtle hover:text-heading focus-visible:z-1 aria-pressed:bg-background aria-pressed:text-heading aria-pressed:shadow-control @max-[545px]:px-2"
+          aria-pressed={view === v}
+          onClick={() => select(v)}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
+  )
+  const dimensions = rows?.length ? tableSize(rows.length, columns.length) : undefined
   return (
     <div className="text-ui [&_pre]:max-h-88 [&_pre]:overflow-auto [&_pre]:px-4 [&_pre]:py-3.5 [&_pre]:font-mono [&_pre]:leading-relaxed [&_pre]:wrap-anywhere [&_pre]:whitespace-pre-wrap">
       {output.stdout && <pre>{output.stdout}</pre>}
-      {view && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 text-xs text-muted-foreground group-data-[application]/doc:hidden">
-          <div
-            className="flex flex-wrap items-center gap-0.5 rounded-lg bg-paper p-0.5 font-medium"
-            role="group"
-            aria-label={'Affichage de ' + cell.name}
-          >
-            {options.map((v) => (
-              <button
-                type="button"
-                key={v}
-                className="min-h-6 rounded-md px-2.5 text-subtle hover:text-heading focus-visible:z-1 aria-pressed:bg-background aria-pressed:text-heading aria-pressed:shadow-xs @max-[545px]:px-2"
-                aria-pressed={view === v}
-                onClick={() => select(v)}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-          {!!rows?.length && (
-            <span className="px-0.5 tabular-nums">
-              {cell.parquet
-                ? 'Aperçu Parquet (' + tableSize(rows.length, columns.length) + ')'
-                : tableSize(rows.length, columns.length)}
-            </span>
+      {renderHeader
+        ? renderHeader(modes, dimensions)
+        : view && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 text-xs text-muted-foreground group-data-[application]/doc:hidden">
+              {modes}
+              {dimensions && (
+                <span className="px-0.5 tabular-nums">
+                  {cell.parquet ? 'Aperçu Parquet (' + dimensions + ')' : dimensions}
+                </span>
+              )}
+            </div>
           )}
-        </div>
-      )}
       {view === 'Tableau' && rows ? (
         <DataTable
           rows={rows}
           columns={columns}
-          reading={reading}
+          displayNames={reading || !!renderHeader}
           preview={cell.parquet}
           name={cell.parquet ? cell.name + '_apercu' : cell.name}
           onSql={onSql}

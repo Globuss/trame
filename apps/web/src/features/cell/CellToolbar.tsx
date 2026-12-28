@@ -41,7 +41,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
   const isParam = cell.type === 'parameter'
   const kind = isChart ? readConfig(cell).kind : undefined
   return (
-    <div className="flex h-11 items-center gap-1.5 border-b bg-muted/80 animate-in fade-in duration-150 ease-paper px-2.5 text-xs last:border-0 @max-[545px]:gap-1 @max-[545px]:px-1.5">
+    <div className="flex h-11 items-center gap-1.5 border-b bg-background animate-in fade-in duration-150 ease-paper px-2.5 text-xs last:border-0 @max-[545px]:gap-1 @max-[545px]:px-1.5">
       {!isMd && !isParam && (
         <IconButton
           className="size-7 rounded-md text-primary hover:bg-active hover:text-primary [&>svg]:size-3.5!"

@@ -6,6 +6,9 @@ import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
 import { AddBlock } from '@/features/Common'
 import { ApplicationForm } from '@/features/ApplicationForm'
+import { FirstSteps } from './FirstSteps'
+import { emptyNote } from './cellPlans'
+import { Horizon } from './Horizon'
 import { NotebookCells } from './NotebookCells'
 import type { CellCommands } from './cellCommands'
 import type { FileImport } from './useFileImport'
@@ -21,9 +24,17 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
   const { askImport, busy, importFile } = files
   const { add } = commands
   const [dropping, showDrop] = useState(false)
+  const intro = doc.cells[0]
+  const cover =
+    !appMode &&
+    !state.environment &&
+    !state.interactive &&
+    !missing.length &&
+    !(intro?.type === 'markdown' && intro.source.includes('\n'))
+  const firstSteps = !reading && emptyNote(doc)
   return (
     <div
-      className="@container min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain scroll-pt-4 bg-canvas"
+      className="@container relative isolate min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain scroll-pt-4 bg-canvas"
       ref={notebook}
       onDragOverCapture={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
@@ -54,22 +65,28 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
           Déposer le fichier pour l’importer
         </div>
       )}
+      {cover && <Horizon />}
       <main
         id="document"
         tabIndex={-1}
         key={doc.id}
         data-application={appMode ? '' : undefined}
+        data-cover={cover ? '' : undefined}
         data-reading={reading ? '' : undefined}
-        className="group/doc mx-auto w-[min(66rem,90%)] animate-in fade-in duration-200 ease-paper focus-visible:-outline-offset-2 pt-[clamp(1.25rem,3.6vh,2.5rem)] pb-24 @max-[720px]:w-[calc(100%-2.375rem)] @max-[720px]:pt-6 @max-[545px]:w-[calc(100%-1.625rem)] data-reading:[&>section]:mb-6"
+        className="group/doc relative mx-auto w-[min(68rem,89%)] animate-in fade-in duration-200 ease-paper focus-visible:-outline-offset-2 pt-[clamp(2rem,4.7vh,3.25rem)] pb-24 @max-[720px]:w-[calc(100%-2.375rem)] @max-[720px]:pt-6 @max-[545px]:w-[calc(100%-1.625rem)] data-reading:[&>section]:mb-6 @min-[720px]:data-cover:[&>section:first-of-type_[data-note]]:max-w-[61%]"
       >
-        <div className="mb-1.5 flex items-center justify-between gap-4 @max-[545px]:items-start @max-[545px]:gap-2 [&_h1]:min-w-0 [&_h1]:text-document [&_h1]:leading-tight [&_h1]:font-semibold [&_h1]:tracking-[-0.035em] [&_h1]:wrap-anywhere [&_h1]:text-heading [&_h1_button]:max-w-full [&_h1_button]:text-left [&_h1_svg]:ml-3 [&_h1_svg]:inline-block [&_h1_svg]:size-4 [&_h1_svg]:align-middle [&_h1_svg]:text-muted-foreground [&_h1_svg]:opacity-0 [&_h1_svg]:transition-opacity [&_h1_button:is(:hover,:focus-visible)_svg]:opacity-100 @max-[545px]:[&_h1_svg]:hidden">
-          <h1>
+        <div className="mb-6 [&:has(+section_[data-note])]:mb-1 flex items-center justify-between gap-4 @max-[545px]:items-start @max-[545px]:gap-2">
+          <h1 className="min-w-0 text-document leading-tight font-[680] tracking-[-0.05em] wrap-anywhere text-balance text-heading @min-[720px]:group-data-cover/doc:max-w-[58%]">
             {reading ? (
               doc.title
             ) : (
-              <button onClick={() => setOverlay('rename')} aria-label={'Renommer ' + doc.title}>
+              <button
+                className="group/rename max-w-full text-left"
+                onClick={() => setOverlay('rename')}
+                aria-label={'Renommer ' + doc.title}
+              >
                 {doc.title || 'Sans titre'}
-                <Pencil />
+                <Pencil className="ml-3 inline-block size-4 align-middle text-muted-foreground opacity-0 transition-opacity group-hover/rename:opacity-100 group-focus-visible/rename:opacity-100 @max-[545px]:hidden" />
               </button>
             )}
           </h1>
@@ -77,7 +94,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             <Button
               variant="outline"
               size="sm"
-              className="min-[1000px]:hidden"
+              className="min-[1080px]:hidden"
               onClick={() => switchView('edit')}
             >
               <Pencil />
@@ -151,7 +168,8 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
           </div>
         )}
         <NotebookCells navigation={navigation} workspace={workspace} files={files} commands={commands} />
-        {!reading && !!doc.cells.length && (
+        {firstSteps && <FirstSteps onPick={(t) => add(t, doc.cells.length)} busy={busy} />}
+        {!reading && !!doc.cells.length && !firstSteps && (
           <div className="my-2 flex items-center gap-4 text-xs text-muted-foreground @max-[720px]:[&>span]:hidden">
             <AddBlock onPick={(t) => add(t, doc.cells.length)} />
             <span>

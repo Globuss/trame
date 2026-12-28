@@ -2,16 +2,16 @@
 
 Un carnet d’analyse doit permettre de répondre à deux questions. Que montre ce résultat ? Comment a-t-il été obtenu ? Dans Trame, la position du résultat, sa légende et ses unités servent de repères lorsqu’on change de vue.
 
-- En **Édition**, on doit pouvoir identifier une source, lire sa requête et vérifier le résultat juste en dessous. Le sommaire reprend les numéros et les icônes de la feuille.
+- En **Édition**, on doit pouvoir identifier une source, lire sa requête et vérifier le résultat juste en dessous. Le sommaire reprend les noms des cellules, accompagnés d’une icône de type.
 - En **Lecture**, on suit le raisonnement par les notes, les tableaux et les graphiques. En **Application**, on règle les paramètres avant de consulter les résultats. On peut lire le montant de référence à côté de la variation sans survoler une courbe.
 
-Le T de Trame est construit sur une grille. Le bleu nuit délimite la navigation, le fond clair rapproche chaque calcul de sa sortie et le vert signale les actions principales. Les nombres occupent une largeur constante pour faciliter la comparaison ligne à ligne.
+Le T de Trame évoque un ruban plié. Sur la couverture du carnet, un paysage de fines courbes bleues fait écho au tracé du graphique. Le cobalt guide les actions, le blanc laisse respirer le document et les chiffres tabulaires facilitent les comparaisons.
 
 ## Ce qui a guidé les choix
 
 | Observation | Choix pour Trame | Comment le vérifier |
 | --- | --- | --- |
-| [Hex](https://learn.hex.tech/docs/explore-data/notebook-view/develop-your-notebook) permet de retrouver les cellules depuis un plan et leurs données depuis un explorateur. | Le plan numéroté correspond à la marge de la feuille. Variables ouvre directement les tableaux, valeurs et fonctions. | À 1280 × 720, les cinq cellules du premier carnet doivent être visibles sans faire défiler le sommaire. L’ancienne composition en montrait deux en entier. |
+| [Hex](https://learn.hex.tech/docs/explore-data/notebook-view/develop-your-notebook) permet de retrouver les cellules depuis un plan et leurs données depuis un explorateur. | Le sommaire suit l’ordre des cellules. Variables ouvre directement les tableaux, valeurs et fonctions. | À 1280 × 720, les cinq cellules du premier carnet doivent être visibles sans faire défiler le sommaire. |
 | [marimo](https://docs.marimo.io/guides/apps/) masque par défaut le code dans une application. | Le choix de vue est explicite. L’application montre les entrées, les fichiers et les résultats. On retrouve le même carnet en Édition. | Dans Suivi des livraisons, changer le seuil puis actualiser sans ouvrir l’éditeur. Revenir au code sans perdre le résultat. |
 | [Nielsen Norman Group](https://www.nngroup.com/articles/progressive-disclosure/) recommande de réserver un second niveau aux fonctions plus rares. | Lancer, changer de vue, explorer et partager restent accessibles au premier niveau. Les réglages, la comparaison et les opérations sur les cellules sont regroupés par contexte. | Accéder aux mêmes actions au clavier, à la souris et sur écran tactile, y compris lorsque la place manque pour un libellé. |
 | [Carbon](https://www.carbondesignsystem.com/building-blocks/foundations/motion/overview) recommande des mouvements discrets pour les tâches répétées. Le [W3C](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) décrit la désactivation des mouvements non essentiels. | Entrée courte, sortie encore plus rapide, pas de rebond. Le mode de mouvement réduit du système est prioritaire. | Les éléments fermés ne doivent plus recevoir de clic ni de focus. Une frappe dans l’éditeur ne doit pas relancer l’animation de la cellule. |
@@ -20,17 +20,17 @@ Ces références orientent la conception. Pour tester la compréhension avec des
 
 ## Composition
 
-- La navigation sur fond bleu nuit contient la création, l’import, les carnets et le sommaire. Le pied donne accès au journal, aux informations de confidentialité et au guide rapide.
-- Le bandeau supérieur indique la vue, l’origine ou l’état de sauvegarde du carnet quand l’espace le permet, et les actions principales. Le titre reste sur la feuille. L’action principale sur fond vert foncé conserve sa place pendant l’exécution.
-- La feuille mesure au plus 1 056 px. Le titre et le texte Markdown suivent le même alignement que les cellules. La marge sert au repérage et au déplacement. Les numéros représentent l’ordre des cellules, indépendamment de leurs versions et de leur ordre d’exécution.
-- Une barre de 44 px présente le lancement, le type, le nom réutilisable, l’état et le menu. Le code se lit au-dessus de sa sortie. Les sources sont accessibles en pied de cellule et dans le menu.
+- La navigation sur fond clair regroupe recherche, création, import et sommaire. Les carnets ont une couverture colorée et un titre. Le pied donne accès à l’environnement, au journal, aux informations de confidentialité et au guide rapide.
+- Le bandeau supérieur donne accès aux vues et aux actions principales. Le titre reste sur la feuille. Le bouton d’exécution bleu conserve sa place pendant le calcul.
+- La feuille mesure au plus 1 088 px. Le titre et la première note laissent de la place à l’illustration. Sous 720 px de largeur disponible et en mode Application, la couverture disparaît. Les numéros en marge, visibles au survol ou au focus, indiquent la position des cellules.
+- Pour le code, une barre de 44 px présente le lancement, le type, le nom réutilisable, l’état et le menu au-dessus de l’éditeur. Pour un tableau ou un graphique prêt à lire, une seule ligne regroupe le titre et les choix de représentation. En édition, le titre ouvre les réglages et le menu de la cellule donne accès aux versions et aux dépendances.
 - Les panneaux de provenance, d’activité, de recherche, de comparaison, de versions, de calcul et d’assistance partagent un emplacement à droite. Les dialogues sont réservés aux réglages, aux confirmations et aux transferts de fichiers.
 
 ## Écriture et vues
 
-- Le bouton « Ajouter une cellule » ouvre la saisie. Sa flèche donne accès à la liste des types. La commande `/` retrouve les mêmes actions au clavier. Une suggestion sous l’éditeur laisse l’auteur choisir la conversion.
+- Dans un nouveau carnet, proposer trois points de départ sous la première note vide. On peut importer un fichier, écrire une requête SQL ou ajouter un paramètre. Le bouton « Ajouter » ouvre la saisie et sa flèche donne accès à la liste des types. Sur une feuille étroite, le bouton « + » ouvre directement cette liste. La commande `/` retrouve les actions au clavier.
 - Les références `@` proposent uniquement des sources compatibles avec le graphe. Le texte de la note reflète la valeur courante ou signale le calcul nécessaire. Les contrôles de saisie gardent un libellé visible, y compris dans la vue Application.
-- Les trois vues Édition, Lecture et Application sont affichées côte à côte à partir de 1000 px. Sur écran plus étroit, le bouton de la vue courante ouvre le choix. Cette dernière vue donne la priorité aux paramètres, aux fichiers et aux résultats. Le bouton principal affiche « Actualiser » en mode reproductible. Les anciennes sorties périmées disparaissent des vues de consultation.
+- Les trois vues Édition, Lecture et Application sont affichées côte à côte à partir de 1 080 px. Sur écran plus étroit, le bouton de la vue courante ouvre le choix. La vue Application donne la priorité aux paramètres, aux fichiers et aux résultats. Le bouton principal affiche « Actualiser » en mode reproductible. Les anciennes sorties périmées disparaissent des vues de consultation.
 - La poignée de déplacement apparaît en marge au survol. Les options « Monter » et « Descendre » restent disponibles au clavier et sur écran tactile.
 - Entre deux cellules, centrer un bouton rond de 30 px dans un intervalle de 32 px. Afficher le repère au survol et au focus, garder le bouton visible sur écran tactile.
 - La barre des notes propose des commandes de mise en forme au clavier et à la souris. L’aperçu partage le rendu de la note en lecture.
@@ -42,14 +42,15 @@ Les variables Tailwind définies dans [style.css](./apps/web/src/style.css) et l
 
 | Usage | Valeur | Règle |
 | --- | --- | --- |
-| Navigation et repère actif | `#132635` et `#72E5CE` | Carnets, sommaire et accès aux outils |
-| Fond et cellule | `#F4F7FA` et `#FFFFFF` | Distinguer les cellules par la surface et un filet |
-| Action et sélection | `#006961` et `#D9F3EE` | Exécution, vue active et commandes sélectionnées |
-| Titres et texte | `#102437` et `#233344` | Résultats, libellés et notes |
-| Gris secondaire | `#55687A` | Aide et métadonnées |
-| Trait et focus | `#DCE4EA` et `#007E75` | Séparation, puis repérage au clavier |
-| Ambre et carmin | `#855100` et `#B12242` | Calcul périmé, erreur ou suppression |
-| Séries | `#008477` et `#6861BA` | Courbe continue et zone hachurée, comparaison en pointillés ou barres groupées |
+| Navigation et repère actif | `#F8F9FC` et `#2549D7` | Carnets, sommaire et accès aux outils |
+| Feuille et éditeur | `#FFFFFF` et `#FAFBFE` | Surface de lecture et fond du code |
+| Action et sélection | `#294DE2` et `#EDF1FF` | Exécution, vue active et commandes sélectionnées |
+| Titres et texte | `#151724` et `#262939` | Résultats, libellés et notes |
+| Gris secondaire | `#61677B` | Aide et métadonnées |
+| Trait et focus | `#E4E6ED` et `#435FF1` | Séparation, puis repérage au clavier |
+| Ambre et carmin | `#955409` et `#BF304C` | Calcul périmé, erreur ou suppression |
+| Séries | `#335AFF` et `#D76435` | Courbe continue sur fond dégradé et comparaison en pointillés ou barres groupées |
+| Variation | `#097850` et `#B22647` | Le signe et la flèche précisent le sens de la variation |
 
 Le [test de contraste](./apps/web/src/components/ui/contrast.test.ts) vérifie les couples de tokens pour le texte courant, le code et les commandes principales. Le seuil retenu pour le [texte courant](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) est de 4,5 pour 1. Les éléments graphiques et le focus visent au moins 3 pour 1. Le nombre, la légende et le tracé restent lisibles ensemble.
 
@@ -67,18 +68,18 @@ Une bulle de conversation identifie l’assistant. Les icônes de type aident à
 
 | Élément | Famille et taille |
 | --- | --- |
-| Titre de page | IBM Plex Sans, 26 à 34 px, graisse 600 |
-| Paragraphes | IBM Plex Sans, 15,5 px, interligne 1,625 |
-| Valeur principale | IBM Plex Sans, 28 à 36 px, graisse 600, chiffres tabulaires |
-| Interface | IBM Plex Sans, 14 px pour les commandes, 13 px pour les cellules, 12 px pour les légendes |
+| Titre de page | DM Sans, 28 à 42 px, graisse 680 |
+| Paragraphes | DM Sans, 15,5 px, interligne 1,625 |
+| Valeur principale | DM Sans, 30 à 38 px, graisse 600, chiffres tabulaires |
+| Interface | DM Sans, 14 px pour les commandes, 13 px pour les cellules, 12 px pour les légendes |
 | Code et identifiants | JetBrains Mono, 12 à 13 px |
 
-Les deux polices sont locales. Utiliser des pas de 4 à 8 px pour les commandes, de 16 à 24 px pour la page et les graphiques. Les rayons sont de 6 px sur les contrôles, de 10 px sur les cellules et de 12 px sur les dialogues. Les ombres les plus visibles sont réservées aux éléments superposés.
+Les deux polices sont locales. Utiliser des pas de 4 à 8 px pour les commandes, de 16 à 24 px pour la page et les graphiques. Les rayons sont de 7 à 10 px sur les contrôles et de 14 px sur les cellules. Les ombres les plus visibles sont réservées aux éléments superposés.
 
 ## Lire et comparer les résultats
 
 - Aligner les colonnes numériques et leurs titres à droite. Afficher les nombres au format français sans imposer un arrondi à trois décimales. Distinguer une valeur absente, une chaîne vide et zéro. Conserver les zéros initiaux des identifiants textuels.
-- En lecture, dans l’application et dans le rapport imprimable, `ca_2026` devient « CA 2026 » et `hausse_pct` devient « Hausse (%) ». Le suffixe change le libellé uniquement. Si deux colonnes portent alors le même titre, conserver tous les noms d’origine. Garder les clés exactes pour l’édition des données, le SQL et le CSV.
+- Dans les tableaux du carnet, dans l’application et dans le rapport imprimable, `ca_2026` devient « CA 2026 » et `hausse_pct` devient « Hausse (%) ». Le suffixe change le libellé uniquement. Si deux colonnes portent alors le même titre, conserver tous les noms d’origine. Garder les clés exactes pour l’édition des données, le SQL et le CSV.
 - Trier sur la valeur d’origine. Vérifier ce comportement dans le carnet de ventes en triant le chiffre d’affaires 2026 du plus grand au plus petit. Sélectionner les 49 600 € de décembre doit ouvrir la ligne 12 et la valeur éditable `49600`.
 - Préciser le calcul de l’indicateur et l’unité. Afficher la base de comparaison même quand elle vaut zéro. Dans ce cas, omettre la variation en pourcentage. La flèche exprime le sens de la variation, sans jugement sur sa valeur métier.
 - À partir de 610 px de largeur de tracé, inscrire la dernière valeur en bout de courbe si deux observations au moins sont présentes et si les libellés tiennent sans se chevaucher. Garder les valeurs accessibles au clavier et dans le tableau.
@@ -117,7 +118,7 @@ Indiquer le moteur sur la cellule SQL. Le formulaire de requête et les réglage
 
 Dans le pied du tableau, regrouper les actions **Interroger en SQL** et **Graphique** avant la pagination et le téléchargement. Sur un petit écran, conserver le nom accessible complet quand le bouton est réduit à **SQL**. Le formulaire de requête montre les types détectés à la demande, le calcul choisi et son SQL. L’utilisateur choisit séparément de créer ou de créer et exécuter.
 
-Le numéro de version dans l’entête ouvre **Variables et fonctions**. Le panneau présente les mêmes tableaux triables que le carnet. Distinguer visuellement un résultat historique, sa copie dans une nouvelle cellule et le résultat actif. Une fonction liée affiche sa signature en police monospace, le langage d’origine, la cellule et le numéro de version. La coche et la durée signalent la réussite du calcul.
+Pour ouvrir **Variables et fonctions**, cliquer sur la version dans l’en-tête du code ou sur **Versions** dans le menu d’un tableau ou d’un graphique. Le panneau présente les mêmes tableaux triables que le carnet. Distinguer visuellement un résultat historique, sa copie dans une nouvelle cellule et le résultat actif. Une fonction liée affiche sa signature en police monospace, le langage d’origine, la cellule et le numéro de version. La coche et la durée signalent la réussite du calcul.
 
 ## Petits écrans et accessibilité
 

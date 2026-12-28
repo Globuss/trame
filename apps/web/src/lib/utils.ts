@@ -1,5 +1,11 @@
 import { clsx, type ClassValue } from 'clsx'
-import { twMerge } from 'tailwind-merge'
+import { extendTailwindMerge } from 'tailwind-merge'
+
+// Sans ces tailles, la fusion des classes confond text-cell et text-primary-foreground.
+const twMerge = extendTailwindMerge({
+  extend: { theme: { text: ['caption', 'cell', 'ui', 'document', 'metric'] } },
+})
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }

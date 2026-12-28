@@ -3,6 +3,7 @@ import * as ui from '@/components/ui/notebook'
 import { FunctionSquare, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
+import { VisualToolbar } from './VisualToolbar'
 import { OutputView } from '../OutputView'
 import type { CellViewState } from './useCellView'
 
@@ -25,7 +26,7 @@ const RenderedOutput = memo(
 const placeholder =
   'grid min-h-27 place-items-center text-ui text-muted-foreground [&_button]:h-auto [&_button]:max-w-full [&_button]:wrap-anywhere [&_button]:whitespace-normal'
 
-export function CellOutput({ view }: { view: CellViewState }) {
+export function CellOutput({ view, visual }: { view: CellViewState; visual?: boolean }) {
   const { cell, reading, hasData, editing, out, ready, running, actions } = view
   const { replace, updateTable, onSql, onChart, configure } = actions
   const isData = cell.type === 'data'
@@ -67,6 +68,13 @@ export function CellOutput({ view }: { view: CellViewState }) {
         <RenderedOutput
           output={out}
           reading={reading}
+          renderHeader={
+            visual
+              ? (modes, dimensions) => (
+                  <VisualToolbar view={view} modes={modes} dimensions={dimensions} />
+                )
+              : undefined
+          }
           cell={cell}
           onEdit={isData && !cell.parquet && ready && !reading ? updateTable : undefined}
           onSql={reading || !ready || running ? undefined : onSql}

@@ -88,4 +88,43 @@ describe('Afficher une cellule sans exposer de code en lecture', () => {
     expect(render(cell, true)).not.toContain('Configurer le graphique')
     expect(render(cell, false)).toContain('Configurer le graphique')
   })
+
+  it('regroupe les commandes d’un tableau prêt sans changer les clés éditables', () => {
+    const cell = makeCell('data', 'ventes', '[{"ca_2026":84}]')
+    const result = { ms: 1, stdout: '', value: [{ ca_2026: 84 }] }
+    const html = render(cell, false, result)
+    expect(html.match(/aria-label="Options de ventes"/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="Configurer ventes"')
+    expect(html).toContain('aria-label="Affichage de ventes"')
+    expect(html).toContain('>CA 2026</span>')
+    expect(html).toContain('title="ca_2026"')
+    expect(html).toContain('aria-label="Modifier ca_2026, valeur 84"')
+    expect(html).not.toContain('Exécuter ventes')
+    expect(render(cell, true, result)).not.toMatch(
+      /Options de ventes|Modifier ca_2026|Configurer ventes/,
+    )
+  })
+
+  it('garde le titre et les contrôles du graphique, et propose une relance après modification', () => {
+    const cell = makeCell(
+      'chart',
+      'evolution',
+      JSON.stringify({
+        title: 'Ventes mensuelles',
+        x: 'mois',
+        y: 'montant',
+        compare: '',
+        kind: 'line',
+        unit: '€',
+      }),
+    )
+    const result = { ms: 1, stdout: '', value: [{ mois: 'Mai', montant: 310 }] }
+    const html = render(cell, false, result)
+    expect(html).toContain('aria-label="Configurer evolution"')
+    expect(html).toContain('>Ventes mensuelles</span>')
+    expect(html).toContain('aria-label="Type de graphique"')
+    expect(html).not.toContain('Exécuter evolution')
+    expect(render(cell, false, { ...result, stale: true })).toContain('Exécuter evolution')
+    expect(render(cell, true, result)).not.toMatch(/Configurer evolution|Type de graphique/)
+  })
 })

@@ -33,14 +33,14 @@ export function Toolbar({ navigation, workspace }: Props) {
         ? 'Non exporté'
         : 'Fichier local'
   return (
-    <header className="flex h-15 shrink-0 items-center gap-2.5 border-b bg-background px-5 max-[1181px]:px-3 max-[861px]:h-14 max-[861px]:gap-2 max-[690px]:gap-1 max-[690px]:px-1.5">
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b bg-background px-6 max-[1181px]:px-3 max-[861px]:h-14 max-[861px]:gap-2 max-[690px]:gap-1 max-[690px]:px-1.5">
       {!side && (
         <IconButton label="Afficher la navigation" onClick={() => toggleSide(true)}>
           <PanelLeft />
         </IconButton>
       )}
       <ViewSwitcher mode={mode} change={switchView} />
-      <div className="shrink-0 border-l pl-2 max-[735px]:hidden min-[861px]:max-[1180px]:hidden">
+      <div className="shrink-0 pl-1 max-[800px]:hidden min-[861px]:max-[1340px]:hidden">
         <DraftStatus
           drafts={drafts}
           doc={doc}
@@ -50,7 +50,7 @@ export function Toolbar({ navigation, workspace }: Props) {
       </div>
       <div className="ml-auto flex items-center gap-1 max-[861px]:gap-0">
         {!appMode && (
-          <div className="mr-1 flex items-center border-r pr-2 max-[1380px]:hidden">
+          <div className="mr-1 flex items-center border-r pr-2 max-[1520px]:hidden">
             <IconButton
               label="Annuler la dernière modification"
               disabled={!session.canUndo}
@@ -77,18 +77,6 @@ export function Toolbar({ navigation, workspace }: Props) {
             <span className="max-[550px]:hidden">Variables</span>
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label="Partager et exporter le carnet"
-          aria-keyshortcuts={ariaShortcut('share')}
-          title={'Partager et exporter le carnet (' + shortcutText('share') + ')'}
-          className="text-cell text-subtle max-[1250px]:w-8 max-[1250px]:px-0!"
-          onClick={() => setOverlay('export')}
-        >
-          <Share2 />
-          <span className="max-[1250px]:hidden">Partager</span>
-        </Button>
         {appMode ? (
           <Button
             variant="ghost"
@@ -104,24 +92,36 @@ export function Toolbar({ navigation, workspace }: Props) {
           </Button>
         ) : (
           <>
-            <ToolsMenu workspace={workspace} togglePanel={togglePanel} />
-            <div className="mx-1 h-5 w-px bg-border max-[690px]:hidden" />
             <Button
               size="sm"
               variant="ghost"
               aria-pressed={panel?.type === 'ai'}
-              className="h-8.5 text-cell text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[1270px]:w-8 max-[1270px]:px-0! max-[1270px]:[&_span]:hidden"
+              className="h-8.5 text-cell text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[1210px]:w-8 max-[1210px]:px-0! max-[1210px]:[&_span]:hidden"
               onClick={() => togglePanel('ai')}
               aria-label="Assistant"
             >
               <MessageSquareText />
               <span>Assistant</span>
             </Button>
+            <ToolsMenu workspace={workspace} togglePanel={togglePanel} />
+            <div className="mx-2 h-5 w-px bg-border max-[690px]:hidden" />
           </>
         )}
         <Button
           size="sm"
-          className="ml-1 h-9 min-w-32 gap-2 font-semibold shadow-cell hover:bg-primary/90 max-[690px]:min-w-0 max-[690px]:gap-1 max-[690px]:text-xs max-[420px]:px-2! max-[370px]:[&_svg]:hidden [&_svg]:size-3.5!"
+          variant="outline"
+          aria-label="Partager et exporter le carnet"
+          aria-keyshortcuts={ariaShortcut('share')}
+          title={'Partager et exporter le carnet (' + shortcutText('share') + ')'}
+          className="h-9 rounded-lg text-cell font-semibold text-foreground max-[700px]:w-8 max-[700px]:px-0!"
+          onClick={() => setOverlay('export')}
+        >
+          <Share2 />
+          <span className="max-[700px]:hidden">Partager</span>
+        </Button>
+        <Button
+          size="sm"
+          className="ml-1.5 h-9 min-w-32 gap-2 rounded-lg text-cell font-semibold has-[>svg]:px-3.5 max-[690px]:ml-1 max-[690px]:min-w-0 max-[690px]:gap-1 max-[690px]:text-xs max-[420px]:px-2! max-[370px]:[&_svg]:hidden [&_svg]:size-3.5!"
           disabled={!running && !doc.cells.some((c) => c.type !== 'markdown')}
           aria-keyshortcuts={running ? undefined : ariaShortcut('run')}
           title={
