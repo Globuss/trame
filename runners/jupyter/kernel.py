@@ -1,0 +1,54 @@
+"""Initialisation de la session IPython, une seule fois par conteneur."""
+import datetime
+import decimal
+import json
+import sys
+
+from IPython import get_ipython
+
+
+def convert(value):
+    np = sys.modules.get("numpy")
+    pd = sys.modules.get("pandas")
+    if pd is not None:
+        if value is pd.NA or value is pd.NaT:
+            return None
+        if isinstance(value, pd.DataFrame):
+            if not value.columns.is_unique or not all(isinstance(k, str) for k in value.columns):
+                raise ValueError("Utilisez des noms de colonnes textuels distincts.")
+            return value.astype(object).where(value.notna(), None).to_dict(orient="records")
+        if isinstance(value, pd.Series):
+            return value.astype(object).where(value.notna(), None).to_list()
+    if np is not None:
+        if isinstance(value, np.ndarray):
+            return value.tolist()
+        if isinstance(value, np.generic):
+            return value.item()
+    if isinstance(value, (datetime.date, datetime.time)):
+        return value.isoformat()
+    if isinstance(value, decimal.Decimal):
+        return str(value)
+    raise ValueError("Le résultat doit être compatible avec JSON.")
+
+
+def result_bundle(value):
+    text = json.dumps(value, ensure_ascii=False, default=convert, allow_nan=False, separators=(",", ":"))
+    if len(text.encode()) > 2 * 1024 * 1024:
+        raise ValueError("Résultat trop volumineux. Limitez les lignes ou agrégez les données.")
+    return {"application/vnd.trame.value": text}, {}
+
+
+def bind(encoded):
+    inputs, files = json.loads(encoded)
+    if files:
+        import duckdb
+        for name in files:
+            inputs[name] = duckdb.read_parquet("/inputs/" + name + ".parquet")
+    get_ipython().user_ns.update(inputs)
+
+
+# Restituer la valeur complète de la dernière expression, même lorsque le
+# rendu habituel d'un tableau par IPython serait du HTML tronqué.
+shell = get_ipython()
+shell.displayhook.compute_format_data = result_bundle
+shell.user_ns["_trame_bind"] = bind

@@ -17,7 +17,7 @@ export function localConnection() {
   return ['--url=unix://' + socket]
 }
 
-export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
+function builder(noPull) {
   const connection = localConnection()
   const run = (args, verbose = false) =>
     execFileSync('podman', [...connection, ...args], {
@@ -27,11 +27,12 @@ export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
     })?.trim()
   if (run(['info', '--format', '{{.Host.Security.Rootless}}']) !== 'true')
     throw new Error('Podman rootless est nécessaire.')
-  function image(kind) {
-    const tag = 'localhost/trame-' + kind + ':dev'
+  return function image(kind, target) {
+    const tag = 'localhost/trame-' + kind + (target ? '-' + target : '') + ':dev'
     run(
       [
         'build',
+        ...(target ? ['--layers', '--target', target] : []),
         '--pull=' + (noPull ? 'never' : 'missing'),
         '--http-proxy=false',
         '-t',
@@ -44,6 +45,10 @@ export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Image non identifiée.')
     return 'sha256:' + id
   }
+}
+
+export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
+  const image = builder(noPull)
   const python = image('python')
   const javascript = image('node')
   return {
@@ -61,5 +66,17 @@ export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
     memoryMiB: 768,
     timeoutMs: 30000,
     maxFileMiB: 32768,
+  }
+}
+
+export function buildJupyterProfile(native, noPull = false) {
+  const image = builder(noPull)
+  return {
+    ...native,
+    id: 'jupyter',
+    label: 'Jupyter',
+    images: { ...native.images, python: image('jupyter', 'python'), r: image('jupyter', 'r') },
+    jupyter: ['python', 'r'],
+    reuseParquet: true,
   }
 }
