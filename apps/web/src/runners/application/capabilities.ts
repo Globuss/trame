@@ -63,13 +63,17 @@ export function isRustBinding(binding: { alias: string }) {
   return binding.alias.includes('.')
 }
 
+export function callsRust(cell: Cell) {
+  return cell.bindings?.some(isRustBinding)
+}
+
 export function callsPython(cell: Cell) {
   return cell.bindings?.some((binding) => !isRustBinding(binding))
 }
 
 export function compatibleProfiles(cells: Cell[], profiles: RunnerProfile[]) {
   const needsPythonFunctions = cells.some(callsPython)
-  const needsRustFunctions = cells.some((cell) => cell.bindings?.some(isRustBinding))
+  const needsRustFunctions = cells.some(callsRust)
   const needsFiles = cells.some((cell) => linkedFormat(cell))
   const needsCsv = cells.some((cell) => cell.delimited)
   const needsPythonFiles = needsFiles && pythonLinkedFiles(cells)
@@ -95,6 +99,23 @@ export class ProfileRequired extends Error {
 }
 
 export function checkProfile(plan: Cell[], profile?: RunnerProfile, interactive = false) {
+  // Le moteur Rust seul suffit pour calculer une valeur. Une fonction liée
+  // exige aussi le pont du profil, qui a pu changer depuis l’ouverture du carnet.
+  const needsRustFunctions = plan.some(callsRust)
+  if (needsRustFunctions) {
+    for (const cell of plan) {
+      const rust = cell.bindings?.filter(isRustBinding)
+      if (rust?.length && new Set(rust.map((b) => b.cellId)).size > MAX_RUST_MODULES)
+        throw new Error(
+          'Dans « ' + cell.name + ' », limitez les appels aux fonctions de quatre cellules Rust.',
+        )
+    }
+    if (!profile?.rustFunctions)
+      throw new ProfileRequired(
+        plan.map((cell) => cell.id),
+        'rust',
+      )
+  }
   if (pythonLinkedFiles(plan)) {
     if (!profile)
       throw new ProfileRequired(
@@ -111,11 +132,6 @@ export function checkProfile(plan: Cell[], profile?: RunnerProfile, interactive 
       throw new Error(
         'Ce profil ne lit pas les CSV et TSV liés. Utilisez le navigateur ou un profil Podman à jour.',
       )
-    const rust = cell.bindings?.filter(isRustBinding)
-    if (rust?.length && new Set(rust.map((b) => b.cellId)).size > MAX_RUST_MODULES)
-      throw new Error(
-        'Dans « ' + cell.name + ' », limitez les appels aux fonctions de quatre cellules Rust.',
-      )
     if (profile && !profile.pythonFunctions && callsPython(cell)) {
       const remedy = browserCompatible(plan)
         ? 'Choisissez le navigateur ou reconstruisez les images Podman puis redémarrez Trame.'
@@ -124,13 +140,9 @@ export function checkProfile(plan: Cell[], profile?: RunnerProfile, interactive 
         `Le profil « ${profile.label} » ne permet pas les appels Python de « ${cell.name} ». ${remedy}`,
       )
     }
-    if (profile && rust?.length && !profile.rustFunctions)
-      throw new Error(
-        'Choisissez un profil qui permet les appels de fonctions Rust ou reconstruisez les images Podman.',
-      )
     const missing = missingKernel(cell, profile)
     if (!missing) continue
-    if (!profile)
+    if (!profile || needsRustFunctions)
       throw new ProfileRequired(
         plan.map((item) => item.id),
         missing,

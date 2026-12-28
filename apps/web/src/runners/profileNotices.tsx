@@ -1,6 +1,6 @@
 import { KERNEL_IDLE_MS, type LinkedFileFormat } from '@trame/execution-contract'
 import type { Cell } from '@trame/domain'
-import { callsPython, isRustBinding, labels } from './application/capabilities'
+import { callsPython, callsRust, labels } from './application/capabilities'
 import { shortcutText } from '@/lib/shortcuts'
 import type { RunnerProfile } from './application/execution'
 
@@ -70,11 +70,10 @@ export function pythonNotice(profile: RunnerProfile) {
 export function unavailableNotice(cells: Cell[], profiles: RunnerProfile[]) {
   if (cells.some(callsPython) && !profiles.some((profile) => profile.pythonFunctions))
     return 'Aucun profil ne permet les appels Python. Reconstruisez les images Podman puis redémarrez Trame.'
-  if (
-    cells.some((cell) => cell.bindings?.some(isRustBinding)) &&
-    !profiles.some((profile) => profile.rustFunctions)
-  )
-    return 'Aucun profil compatible avec ces fonctions Rust. Reconstruisez les images Podman puis redémarrez Trame.'
+  if (cells.some(callsRust) && !profiles.some((profile) => profile.rustFunctions))
+    return profiles.some((profile) => profile.languages.includes('rust'))
+      ? 'Ce serveur exécute Rust, mais aucun profil ne permet d’appeler ses fonctions depuis JavaScript ou TypeScript. Vérifiez le serveur ouvert ou redémarrez Trame avec les profils à jour.'
+      : 'Aucun profil de ce serveur ne propose Rust. Activez un profil avec Rust et les appels de fonctions depuis JavaScript ou TypeScript.'
   return 'Aucun profil ne couvre ce calcul et ses entrées. Vérifiez les langages disponibles sur le serveur.'
 }
 

@@ -4,7 +4,7 @@ import { Session } from '@/lib/session'
 import { examples, makeCell } from '@/lib/templates'
 import { exportRegistry } from '@/lib/registry-export'
 import { exportJupyter, importJupyter } from '@/lib/jupyter'
-import { compatibleProfiles } from './application/capabilities'
+import { compatibleProfiles, ProfileRequired } from './application/capabilities'
 import { IsolatedExecution, type RunnerGateway, type RunnerProfile } from './application/execution'
 import { HttpRunners } from './infrastructure/http'
 
@@ -48,6 +48,46 @@ function scenario() {
 }
 
 describe('Fonctions Rust dans une cellule JavaScript ou TypeScript', () => {
+  it('redemande un profil pour un appel Rust sans rejouer la cellule ou effacer sa valeur', async () => {
+    const { session, rust, ts, runner, execute } = scenario()
+    const old = { ...profile, version: 'b'.repeat(64), rustFunctions: undefined }
+    const run = vi.fn(async () => ({ value: 42, stdout: '' }))
+    const dispose = vi.fn()
+    session.setEnvironment({ profile: old, run, dispose })
+    await session.run(rust.id)
+    const before = session.snapshot()
+    const error = await session.run(ts.id).catch((e) => e)
+    expect(error).toBeInstanceOf(ProfileRequired)
+    expect(error.ids).toEqual([rust.id, ts.id])
+    expect(run).toHaveBeenCalledOnce()
+    expect(session.snapshot()).toBe(before)
+    expect(dispose).not.toHaveBeenCalled()
+    expect(execute).not.toHaveBeenCalled()
+    // Même identifiant, nouveau catalogue après le redémarrage du serveur.
+    session.setEnvironment(runner)
+    expect(dispose).toHaveBeenCalledOnce()
+    await session.run(ts.id)
+    expect(execute.mock.calls.map(([, job]) => job.language)).toEqual(['rust', 'typescript'])
+    expect(session.snapshot().results[ts.id].value).toBe(30)
+  })
+
+  it('propose un autre environnement avant tout envoi si le moteur Rust manque aussi', async () => {
+    const { session, rust, ts } = scenario()
+    const run = vi.fn()
+    session.setEnvironment({
+      profile: {
+        ...profile,
+        languages: ['typescript'],
+        version: 'c'.repeat(64),
+        rustFunctions: undefined,
+      },
+      run,
+      dispose: vi.fn(),
+    })
+    await expect(session.run()).rejects.toMatchObject({ ids: [rust.id, ts.id] })
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it('conserve les fonctions liées dans les formats de carnet et leur provenance dans le registre', async () => {
     const { doc, ts, rust, execute, session } = scenario()
     expect(compatibleProfiles(doc.cells, [profile, { ...profile, rustFunctions: undefined }])).toEqual([

@@ -14,7 +14,13 @@ import { Button } from '@/components/ui/button'
 import * as ui from '@/components/ui/notebook'
 import type { Session } from '@/lib/session'
 import { useRunnerControl, useRunWithProfile } from './useRunnerControl'
-import { callsPython, interactiveLabels, labels, missingKernel } from './application/capabilities'
+import {
+  callsPython,
+  callsRust,
+  interactiveLabels,
+  labels,
+  missingKernel,
+} from './application/capabilities'
 import type { RunnerProfile } from './application/execution'
 import {
   KernelHelpNotice,
@@ -36,6 +42,7 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
     chosen,
     selected,
     missingPythonCalls,
+    missingRustCalls,
     disabled,
     show,
     apply,
@@ -102,6 +109,12 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
               Le serveur local recevra le code exécuté et ses entrées liées. {linkedFileNotice(selected)}
             </p>
             <KernelHelpNotice profile={selected} />
+            {missingRustCalls && (
+              <p role="status" className="text-warning">
+                Ce profil ne permet pas d’appeler les fonctions Rust de ce carnet. Choisissez un profil
+                qui accepte ces appels.
+              </p>
+            )}
             {missingPythonCalls && (
               <p role="status" className="text-warning">
                 Ce profil ne permet pas les appels Python de ce carnet. Pour les activer, reconstruisez
@@ -129,25 +142,37 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
 const option =
   'flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-medium transition-colors hover:bg-paper has-checked:border-ring has-checked:bg-active/40 has-disabled:cursor-default [&_input]:mt-1 [&_small]:mt-1 [&_small]:block [&_small]:text-xs [&_small]:font-normal [&_small]:text-subtle'
 
-function CatalogStatus({ catalog }: Pick<ReturnType<typeof useRunnerControl>, 'catalog'>) {
+function CatalogStatus({
+  catalog,
+  unavailable,
+}: Pick<ReturnType<typeof useRunnerControl>, 'catalog'> & {
+  unavailable?: string
+}) {
   if (catalog.isFetching)
     return (
       <p role="status" className={ui.muted}>
         Vérification du serveur…
       </p>
     )
-  if (!catalog.isPaused && !catalog.isError && catalog.data?.enabled && catalog.data.available)
+  if (
+    !unavailable &&
+    !catalog.isPaused &&
+    !catalog.isError &&
+    catalog.data?.enabled &&
+    catalog.data.available
+  )
     return null
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p role="status" className={ui.muted}>
-        {catalog.isPaused
-          ? 'La connexion est interrompue. Vérifiez le réseau.'
-          : catalog.isError
-            ? catalog.error.message
-            : catalog.data?.enabled
-              ? 'Le moteur de calcul est indisponible. Vérifiez que Podman est démarré sur le serveur.'
-              : 'Seul le navigateur est activé. Pour utiliser le serveur local, démarrez Trame avec npm run start:podman.'}
+        {unavailable ??
+          (catalog.isPaused
+            ? 'La connexion est interrompue. Vérifiez le réseau.'
+            : catalog.isError
+              ? catalog.error.message
+              : catalog.data?.enabled
+                ? 'Le moteur de calcul est indisponible. Vérifiez que Podman est démarré sur le serveur.'
+                : 'Seul le navigateur est activé. Pour utiliser le serveur local, démarrez Trame avec npm run start:podman.')}
       </p>
       <Button size="sm" variant="ghost" onClick={() => void catalog.refetch()}>
         <RefreshCw />
@@ -202,28 +227,34 @@ type RunWithProfileProps = {
 }
 
 export function RunWithProfile({ session, cells, close, run }: RunWithProfileProps) {
-  const { catalog, ready, profiles, selected, hasFiles, choose, disabled, apply } = useRunWithProfile(
-    session,
-    cells,
-  )
+  const { environment, catalog, ready, profiles, selected, hasFiles, choose, disabled, apply } =
+    useRunWithProfile(session, cells)
   const needsPythonFunctions = cells.some(callsPython)
+  const needsRustFunctions = cells.some(callsRust)
+  const replaceProfile = environment && needsRustFunctions && !environment.rustFunctions
   const required = cells.map((cell) => missingKernel(cell)).find((language) => language)
   return (
     <ConditionalDialog onClose={close}>
       <DialogContent className={ui.modal}>
         <DialogTitle>
-          Exécuter {required ? labels[required] : 'le calcul'} sur le serveur local ?
+          {replaceProfile
+            ? 'Changer de profil pour appeler Rust ?'
+            : 'Exécuter ' + (required ? labels[required] : 'le calcul') + ' sur le serveur local ?'}
         </DialogTitle>
         <DialogDescription>
-          Le serveur recevra le code exécuté et les entrées liées. Ce choix réinitialise les résultats et
-          s’applique à ce carnet dans cet onglet.
+          {replaceProfile &&
+            'La version active du profil « ' +
+              environment.label +
+              ' » ne permet pas les appels de fonctions Rust. '}
+          Le serveur recevra le code exécuté et les entrées liées. Autoriser un profil réinitialise les
+          résultats de ce carnet dans cet onglet.
         </DialogDescription>
-        <CatalogStatus catalog={catalog} />
-        {ready && !selected && (
-          <p role="status" className={ui.muted}>
-            {unavailableNotice(cells, catalog.data?.profiles ?? [])}
-          </p>
-        )}
+        <CatalogStatus
+          catalog={catalog}
+          unavailable={
+            ready && !selected ? unavailableNotice(cells, catalog.data?.profiles ?? []) : undefined
+          }
+        />
         {selected &&
           (profiles.length > 1 ? (
             <fieldset className="space-y-2 text-ui">
@@ -237,8 +268,13 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
             </p>
           ))}
         {selected &&
-          (hasFiles || selected.reuseParquet || interactiveLabels(selected) || needsPythonFunctions) && (
+          (hasFiles ||
+            selected.reuseParquet ||
+            interactiveLabels(selected) ||
+            needsPythonFunctions ||
+            needsRustFunctions) && (
             <div className={ui.muted}>
+              {needsRustFunctions && <p>{functionNotice(selected)}</p>}
               {needsPythonFunctions && <p>{pythonNotice(selected)}</p>}
               {(hasFiles || selected.reuseParquet) && <p>{linkedFileNotice(selected)}</p>}
               <KernelHelpNotice profile={selected} />

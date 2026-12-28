@@ -84,6 +84,8 @@ Exécuter la cellule TypeScript. Le résultat attendu est **1 001 000**. Les lig
 
 Ouvrir **De Rust à TypeScript** et choisir **Tout exécuter**. Le contrôle TypeScript appelle deux fois la même fonction Rust. Il vérifie qu’un panier moyen de 30 € est obtenu pour trois commandes et que le calcul accepte une journée sans vente.
 
+Exécuter une cellule Rust et appeler ses fonctions depuis TypeScript sont deux capacités distinctes. Si le profil actif ne permet pas ces appels, Trame propose un profil compatible. **Autoriser et exécuter** réinitialise les résultats affichés et relance le calcul. Si aucun profil ne convient, vérifier le serveur et le port ouverts. Après une mise à jour des profils, redémarrer le serveur concerné avec `npm run start:podman` puis choisir **Réessayer**. Un profil personnalisé doit activer `rustFunctions`.
+
 Pour un essai à partir de zéro, nommer une cellule Rust `rust` et exécuter le code suivant avec Podman.
 
 ```rust

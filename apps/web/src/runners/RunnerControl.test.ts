@@ -33,12 +33,13 @@ const profile: RunnerProfile = {
   maxFileMiB: 1024,
 }
 
-function prompt(catalog: Catalog, cells: Cell[] = [rust], refresh = false) {
+function prompt(catalog: Catalog, cells: Cell[] = [rust], refresh = false, active?: RunnerProfile) {
   const client = new QueryClient({
     defaultOptions: { queries: { refetchOnMount: refresh, gcTime: Infinity } },
   })
   client.setQueryData(['runners', 'catalog'], catalog)
   const session = new Session(blank('Test', cells), false, { run: vi.fn(), dispose: vi.fn() })
+  if (active) session.setEnvironment({ profile: active, run: vi.fn(), dispose: vi.fn() })
   const run = vi.fn()
   const html = renderToStaticMarkup(
     createElement(
@@ -47,12 +48,32 @@ function prompt(catalog: Catalog, cells: Cell[] = [rust], refresh = false) {
       createElement(RunWithProfile, { session, cells, close: vi.fn(), run }),
     ),
   )
-  expect(session.snapshot().environment).toBeUndefined()
+  expect(session.snapshot().environment).toBe(active)
   expect(run).not.toHaveBeenCalled()
   return html
 }
 
 describe('Autorisation au premier calcul', () => {
+  it('distingue le moteur Rust des appels depuis TypeScript et permet de relire le catalogue', () => {
+    const caller = makeCell('typescript', 'controle', 'risque.moyenne([])', [rust.id])
+    caller.bindings = [{ cellId: rust.id, name: 'moyenne', alias: 'risque.moyenne' }]
+    const cells = [rust, caller]
+    const old: RunnerProfile = { ...profile, languages: ['rust', 'typescript'] }
+    const catalog = { enabled: true, available: true, profiles: [old] }
+    const message = prompt(catalog, cells, false, old)
+    expect(message).toContain('Changer de profil pour appeler Rust')
+    expect(message).toContain('Ce serveur exécute Rust')
+    expect(message).toContain('Réessayer')
+    expect(message).not.toMatch(/Autoriser et exécuter|Reconstruisez|risque\.moyenne/)
+    const updated: RunnerProfile = { ...old, version: 'b'.repeat(64), rustFunctions: true }
+    const other = { ...updated, id: 'jupyter', label: 'Jupyter', version: 'c'.repeat(64) }
+    const html = prompt({ ...catalog, profiles: [other, updated] }, cells, false, old)
+    expect(html).toMatch(/checked=""[^<]*<span>Podman \(Analyse\)/)
+    expect(html).toContain('réinitialise les résultats')
+    expect(html).toContain('Autoriser et exécuter')
+    expect(html).not.toContain('Réessayer')
+  })
+
   it('oriente vers un profil capable d’appeler Python quand le carnet requiert aussi Rust', () => {
     const source = makeCell('python', 'tarifs', 'def total(): return 42')
     const caller = makeCell('typescript', 'commande', 'total()', [source.id])

@@ -5,7 +5,12 @@ import type { Cell } from '@trame/domain'
 import type { Session } from '@/lib/session'
 import { executionBlocks } from '@/lib/executionPlan'
 import { IsolatedExecution, type RunnerProfile } from './application/execution'
-import { browserCompatible, callsPython, compatibleProfiles } from './application/capabilities'
+import {
+  browserCompatible,
+  callsPython,
+  callsRust,
+  compatibleProfiles,
+} from './application/capabilities'
 import { HttpRunners } from './infrastructure/http'
 
 const gateway = new HttpRunners()
@@ -38,18 +43,26 @@ function useCatalog(open: boolean) {
 }
 
 export function useRunWithProfile(session: Session, cells: Cell[]) {
-  const { running } = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
+  const { running, environment } = useSyncExternalStore(
+    session.subscribe,
+    session.snapshot,
+    session.snapshot,
+  )
   const [selection, choose] = useState<string>()
   const { catalog, ready } = useCatalog(true)
   const hasFiles = cells.some((cell) => linkedFormat(cell))
   const profiles = ready && catalog.data ? compatibleProfiles(cells, catalog.data.profiles) : []
-  const selected = profiles.find((profile) => profile.version === selection) ?? profiles[0]
+  const selected =
+    profiles.find((profile) => profile.version === selection) ??
+    profiles.find((profile) => profile.id === environment?.id) ??
+    profiles[0]
   function apply() {
     if (!selected || session.snapshot().running) return false
     session.setEnvironment(new IsolatedExecution(selected, gateway))
     return true
   }
   return {
+    environment,
     catalog,
     ready,
     hasFiles,
@@ -73,7 +86,8 @@ export function useRunnerControl(session: Session, inline = false) {
       ? compatibleProfiles(cells, catalog.data.profiles)[0]
       : undefined
   const preferred = inline && open && browserCompatible(cells) ? 'browser' : recommended?.version
-  const chosen = selection ?? preferred ?? environment?.version ?? 'browser'
+  const current = catalog.data?.profiles.find((p) => p.id === environment?.id)
+  const chosen = selection ?? preferred ?? current?.version ?? environment?.version ?? 'browser'
   const selected = catalog.data?.profiles.find((p) => p.version === chosen)
   const unavailable = chosen !== 'browser' && (!selected || !ready)
   function apply(profile?: RunnerProfile) {
@@ -93,6 +107,7 @@ export function useRunnerControl(session: Session, inline = false) {
     chosen,
     selected,
     missingPythonCalls: !!(open && selected && !selected.pythonFunctions && cells.some(callsPython)),
+    missingRustCalls: !!(open && selected && !selected.rustFunctions && cells.some(callsRust)),
     disabled: !!running || unavailable || chosen === (environment?.version ?? 'browser'),
     show: () => {
       choose(undefined)
