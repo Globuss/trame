@@ -13,8 +13,60 @@ import { blank, makeCell, examples } from '@/lib/templates'
 import { Session } from '@/lib/session'
 import { ApplicationForm } from './ApplicationForm'
 import { Report } from './Report'
+import { SqlSharingNotice } from './Sharing'
 
 describe('Transmettre une analyse', () => {
+  it('signale les lignes d’origine uniquement si le partage les inclut', async () => {
+    const data = makeCell('data', 'ventes', '[{"montant":42,"client":"PRIVÉ"}]')
+    const writer = {
+      ...makeCell('sql', 'corriger', 'DELETE FROM ventes', [data.id]),
+      engine: 'duckdb' as const,
+    }
+    const doc = blank('Carnet', [data, writer])
+    const session = new Session(doc, false, {
+      run: async () => ({ value: [], stdout: '' }),
+      dispose() {},
+    })
+    await session.run(writer.id)
+    expect(session.snapshot().results[data.id].value).toEqual([])
+    const current = session.snapshot().doc
+    const notice = (application: boolean, includeData: boolean) =>
+      renderToStaticMarkup(createElement(SqlSharingNotice, { doc: current, application, includeData }))
+    expect(notice(false, true)).toContain('Le carnet Trame inclut les données intégrées d’origine')
+    expect(notice(true, true)).toContain('L’application inclut les données intégrées d’origine')
+    expect(notice(true, false)).not.toContain('lignes supprimées')
+    expect(notice(true, false)).toContain('Relancez les requêtes SQL')
+    expect(notice(false, true)).not.toMatch(/PRIVÉ|Relier à cette session/)
+    for (const json of [serializeNotebook(current), serializeApplication(current, true)])
+      expect(json).toContain('PRIVÉ')
+    for (const json of [serializeTemplate(current), serializeApplication(current)]) {
+      expect(json).not.toContain('PRIVÉ')
+      expect(json).toContain('DELETE FROM ventes')
+    }
+    expect(serializeNotebook(current)).toBe(serializeNotebook(doc))
+    expect(new Session(openNotebook(serializeNotebook(current)).notebook).registry.history()).toEqual([])
+  })
+
+  it.each(['ventes@v2', 'ventes VERSION AS OF 2'])(
+    'explique la reconnexion de la référence %s sans exposer la requête',
+    (reference) => {
+      const data = makeCell('data', 'ventes', '[]')
+      const query = makeCell('sql', 'total', 'SELECT * FROM ' + reference, [data.id])
+      const doc = blank('Test', [data, query])
+      const html = renderToStaticMarkup(createElement(SqlSharingNotice, { doc, includeData: true }))
+      expect(html).toContain('Versions des sources')
+      expect(html).toContain('Relier à cette session')
+      expect(html).not.toMatch(/SELECT|ventes|lignes supprimées/)
+    },
+  )
+
+  it('évite les avertissements pour les lectures courantes et le texte cité', () => {
+    const query = makeCell('sql', 'bilan', "SELECT 'DELETE FROM ventes@v1' FROM ventes")
+    query.engine = 'duckdb'
+    const doc = blank('Test', [query])
+    expect(renderToStaticMarkup(createElement(SqlSharingNotice, { doc, includeData: true }))).toBe('')
+  })
+
   it('redemande le TSV lié à l’ouverture sans inclure le fichier ni son aperçu', async () => {
     const data = { ...makeCell('data', 'ventes', ''), delimited: 'tsv' as const }
     const session = new Session(blank('Carnet', [data]), false, {

@@ -127,8 +127,9 @@ export function CellOutput({
               </Button>
             )}
             <span className="wrap-anywhere">
-              Table modifiée par <code className="text-heading">{mutation.writerName}</code>. La
-              prochaine exécution de cette cellule repartira des données d’origine.
+              Table modifiée par <code className="text-heading">{mutation.writerName}</code>. Relancer
+              cette source rétablit ses données d’origine. « Tout exécuter » rejoue ensuite les
+              écritures.
             </span>
           </div>
         )}

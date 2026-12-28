@@ -15,12 +15,14 @@ import {
   serializeApplication,
   serializeNotebook,
   serializeTemplate,
+  sqlMutationTarget,
   type Notebook,
 } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { fileFormat } from '@/components/ui/notebook'
 import { exportJupyter } from '@/lib/jupyter'
 import { asError } from '@/lib/session'
+import { versionedSources } from '@/lib/sqlHistory'
 import { download } from './Common'
 import { Modal } from './Panels'
 import { exportMarkdown } from '@/lib/exportMarkdown'
@@ -28,7 +30,7 @@ import { exportMarkdown } from '@/lib/exportMarkdown'
 const formats = {
   json: {
     title: 'Carnet Trame',
-    description: 'Continuer le travail avec les données et le code.',
+    description: 'Conserver le code et les données intégrées d’origine.',
     icon: FileJson2,
     serialize: serializeNotebook,
     suffix: '.trame.json',
@@ -58,6 +60,43 @@ const formats = {
     suffix: '.md',
     mime: 'text/markdown',
   },
+}
+
+export function SqlSharingNotice({
+  doc,
+  application = false,
+  includeData,
+}: {
+  doc: Notebook
+  application?: boolean
+  includeData: boolean
+}) {
+  const writes = doc.cells.some(
+    (c) => c.type === 'sql' && c.engine === 'duckdb' && sqlMutationTarget(c.source),
+  )
+  const pinned = doc.cells.some((c) => versionedSources(c).some((ref) => ref.revision))
+  if (!writes && !pinned) return null
+  return (
+    <div className="space-y-1 rounded-lg bg-paper px-3 py-2 text-xs leading-relaxed text-subtle">
+      {writes && (
+        <p>
+          {includeData && (
+            <strong className="font-medium text-heading">
+              {application ? 'L’application' : 'Le carnet Trame'} inclut les données intégrées d’origine,
+              même les lignes supprimées en SQL.{' '}
+            </strong>
+          )}
+          L’historique reste dans cet onglet. Relancez les requêtes SQL pour retrouver les modifications.
+        </p>
+      )}
+      {pinned && (
+        <p>
+          À la réouverture, recalculez les sources en mode Édition. Dans « Versions des sources »,
+          vérifiez les données puis choisissez « Relier à cette session ».
+        </p>
+      )}
+    </div>
+  )
 }
 
 export function Sharing({
@@ -162,6 +201,7 @@ export function Sharing({
               Inclure les données intégrées dans le fichier
             </label>
           )}
+          <SqlSharingNotice doc={doc} application includeData={includeData} />
           <p className="leading-relaxed text-muted-foreground">
             Les notes, le code et les valeurs des paramètres sont toujours inclus. Relisez-les avant de
             partager. Les résultats, le journal et les fichiers liés restent ici.
@@ -214,6 +254,7 @@ export function Sharing({
         <h3 className="text-xs font-medium text-muted-foreground">
           Fichiers de travail sans les résultats ni le journal
         </h3>
+        <SqlSharingNotice doc={doc} includeData={!!embedded.length} />
         {(Object.keys(formats) as (keyof typeof formats)[]).map((key) => {
           const { title, description, icon: Icon } = formats[key]
           return (

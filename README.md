@@ -179,6 +179,8 @@ Les numéros commencent à 1 pour chaque cellule et chaque session. Le texte de 
 
 ### Modifier une table et suivre ses versions
 
+Pour essayer, importer [Simuler une remise sans la cumuler](./exemples/remise-versionnee.trame.json). Cliquer sur **Tout exécuter** puis ouvrir **Versions de la table**. Le fauteuil passe de 100 € à 90 €. En mode **Application**, passer de 10 à 20 % et cliquer deux fois sur **Actualiser**. Le prix reste à 80 €.
+
 Dans une nouvelle cellule **SQL DuckDB**, saisir `UPDATE @` et choisir un résultat SQL ou un tableau de données intégré. La sélection lie la table à la cellule. Si `requete_table_csv` contient déjà les effectifs par nature de culture, exécuter cette instruction seule.
 
 ```sql
@@ -196,7 +198,10 @@ SELECT 'après' AS etat, Nature, nb FROM requete_table_csv@v5 WHERE Nature = 'LO
 - Chaque `UPDATE`, `INSERT INTO` ou `DELETE FROM` direct réussi crée une version, même si aucune ligne ne change. Utiliser une seule instruction par cellule et un nom de table simple. Les versions historiques sont en lecture seule. Les scripts qui commencent par `WITH`, `CREATE` ou `BEGIN` ne publient aucune modification des entrées.
 - Le moteur travaille sur une copie temporaire. Si le calcul échoue ou est interrompu, aucune écriture n’est publiée. Les lecteurs de la version courante sont à actualiser. Ceux qui ciblent une version précise gardent leur résultat.
 - Relancer uniquement la cellule d’écriture applique à nouveau l’opération à la dernière version. Relancer la cellule source recrée la table à partir de ses données ou de sa requête. **Tout exécuter** rejoue le carnet. Placer les lectures du résultat modifié après les écritures.
+- En mode reproductible, **Actualiser** recalcule les lectures périmées sans répéter les écritures déjà appliquées. Si une écriture ou son paramètre a changé, l’actualisation du carnet reconstruit la table concernée et rejoue ses écritures actives dans l’ordre du plan. Si la relance d’une seule branche risque d’appliquer deux fois une écriture, Trame la bloque.
 - Les fichiers CSV, TSV et Parquet liés restent intacts. Pour les gros fichiers, commencer par un agrégat ou un extrait. La table complète après modification doit tenir dans les 2 Mio de résultat JSON du moteur et, sous Podman, dans 10 000 lignes. Les colonnes doivent contenir des valeurs simples et de type homogène. Pour relire les colonnes d’une table vidée par `DELETE`, utiliser DuckDB.
+
+**Avant de partager**, vérifier les données intégrées d’origine. Un `DELETE` ne retire aucune ligne du fichier `.trame.json` exporté. Les instantanés et les reçus restent en mémoire. Après réouverture, une référence à une version de l’ancienne session bloque le plan avant son premier calcul. En mode Édition, exécuter la source séparément, vérifier la version à utiliser dans **Versions des sources**, puis choisir **Relier à cette session**.
 
 ### Fonctions partagées
 
