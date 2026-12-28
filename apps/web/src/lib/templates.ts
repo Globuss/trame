@@ -156,7 +156,7 @@ ORDER BY retard_h DESC;`,
       'Quelles commandes en transit ont plus de **{{seuil}} heures** de retard ? Ajustez le seuil puis actualisez les résultats. Les brouillons restent dans le carnet.',
     ),
     params,
-    makeCell('markdown', 'bilan', '**Relances à préparer** · {{a_relancer}}'),
+    makeCell('markdown', 'bilan', '**Relances à préparer**\n\n{{a_relancer}}'),
     late,
     makeCell('sql', 'sans_suivi', 'SELECT * FROM commandes WHERE id NOT IN (SELECT id FROM suivi);', [
       orders.id,

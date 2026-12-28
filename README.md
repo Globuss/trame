@@ -25,9 +25,11 @@ Pour développer, arrêter le serveur de production puis lancer `npm run dev`. O
 | Carnet | Geste | Résultat attendu avec les données fictives |
 | --- | --- | --- |
 | Analyse des ventes | Cliquer sur **Tout exécuter**, puis basculer le graphique en barres. | 389 450 € de chiffre d’affaires, décembre en tête à 49 600 €. |
-| Suivi des livraisons | Dans le menu avec l’œil, choisir **Application** puis **Actualiser**. Dans **… → Comparer les résultats**, prendre une référence. Passer le seuil de 48 à 72 heures et actualiser. | Les trois relances passent à une, la commande 1841. La commande 1843 reste signalée sans suivi. Les brouillons restent dans le carnet. |
+| Suivi des livraisons | Choisir **Application** puis **Actualiser**. Passer le seuil de 48 à 72 heures et actualiser à nouveau. | Les trois relances passent à une, la commande 1841. La commande 1843 reste signalée sans suivi. Les brouillons restent dans le carnet. |
 | Atelier multilangage | Lancer le carnet puis ouvrir le menu du bloc `bulletin` et choisir **Voir les dépendances**. | Python crée les données, SQL les classe, JavaScript calcule la moyenne, TypeScript affiche 16.3 °C. |
 | De Python à TypeScript | Exécuter la cellule `commande`. | TypeScript appelle la fonction Python `total(150, 4)` et vérifie que le retour vaut 600. |
+
+En haut du carnet, choisir **Édition**, **Lecture** ou **Application**. Sur un petit écran, ouvrir le sélecteur de vue à côté de la navigation. Les numéros du sommaire correspondent à ceux de la marge en Édition. Pour lire les valeurs du graphique au clavier, placer le focus sur le tracé et utiliser les flèches gauche et droite.
 
 Pour partir d’une page vide, créer un carnet puis coller directement les lignes de [ventes.csv](./exemples/ventes.csv) avec les titres. Accepter **Importer le tableau** puis choisir **Graphique** sous le tableau. La première série totalise 120 000. Cliquer sur le nom du graphique pour choisir les axes, l’unité et la série de comparaison. Dans les réglages du graphique, choisir la somme, la moyenne, la dernière valeur dans l’ordre des lignes ou aucun indicateur. Les deux séries utilisent le même calcul.
 
@@ -60,7 +62,7 @@ Dans **… → Comparer les résultats**, prendre une référence, remplacer les
 
 ## Versions des résultats et fonctions partagées
 
-**Variables et fonctions** affiche les résultats nommés du carnet et les fonctions Python publiées. La recherche porte sur les noms, langages et signatures. Les variables internes aux moteurs restent en dehors de cet explorateur. Cliquer sur **v1**, **v2** ou une autre version pour consulter son heure, sa valeur et les versions exactes des entrées déclarées. Une erreur laisse la dernière réussite consultable. Consulter une ancienne version ne change pas le résultat actif. **Copier dans le carnet** transforme un ancien tableau en données intégrées et exportables.
+Le bouton **Variables** ouvre le panneau **Variables et fonctions**. Il affiche les résultats nommés du carnet et les fonctions Python publiées. La recherche porte sur les noms, langages et signatures. Les variables internes aux moteurs restent en dehors de cet explorateur. Cliquer sur **v1**, **v2** ou une autre version pour consulter son heure, sa valeur et les versions exactes des entrées déclarées. Une erreur laisse la dernière réussite consultable. Consulter une ancienne version ne change pas le résultat actif. **Copier dans le carnet** transforme un ancien tableau en données intégrées et exportables.
 
 Le [registre de session](./libs/domain/REGISTRY.md) est temporaire. **Journal d’activité → Effacer les résultats et le journal** le vide aussi pour les cellules supprimées. Les versions locales du document et les exports du carnet excluent le registre. **Exporter les métadonnées** produit à la demande un fichier séparé pour [examiner la provenance dans DuckDB](./tools/REGISTRY.md). Il contient les noms et les liens, sans valeurs, documentation des fonctions ni code.
 
@@ -74,7 +76,7 @@ Pour essayer le parcours du destinataire, importer [l’application de suivi des
 
 1. Dans un carnet, ajouter un **Paramètre** depuis la flèche à côté de **Ajouter une cellule** ou avec `/param`. Choisir un nombre, un curseur, une date, un texte, une liste ou une case à cocher. Insérer sa valeur avec `@` dans le calcul et dans les notes.
 2. Choisir **Partager → Application Trame**. Le fichier `.app.trame.json` contient le code, les réglages, les notes et les valeurs des paramètres. Les cellules de données sont vidées par défaut. Activer la case d’inclusion uniquement pour transmettre les tableaux intégrés. Les fichiers Parquet devront être reliés.
-3. Le destinataire utilise **Importer un fichier** dans Trame. Les champs et les fichiers apparaissent en premier. Vérifier le code via **Modifier** avant de faire confiance au carnet, puis lancer **Actualiser**. Cette présentation laisse le code accessible. Elle ne crée ni lien hébergé ni contrôle d’accès.
+3. Le destinataire utilise **Importer un fichier** dans Trame. Les champs et les fichiers apparaissent en premier. Vérifier le code en vue **Édition** avant de faire confiance au carnet, puis lancer **Actualiser**. Cette présentation laisse le code accessible. Elle ne crée ni lien hébergé ni contrôle d’accès.
 
 ### Remettre un compte rendu
 

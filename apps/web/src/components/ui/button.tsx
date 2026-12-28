@@ -4,18 +4,19 @@ import { cn } from '@/lib/utils'
 import { Slot } from 'radix-ui'
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-ui font-[550] tracking-[-0.01em] whitespace-nowrap transition-colors duration-150 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-ui font-medium whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive motion-safe:transition-[color,background-color,border-color,translate,opacity] motion-safe:duration-150 motion-safe:ease-paper motion-safe:active:translate-y-px motion-safe:active:duration-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
+        default: 'bg-primary text-primary-foreground hover:bg-primary/95 active:bg-primary',
         destructive:
-          'bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40',
+          'bg-destructive text-primary-foreground hover:bg-destructive/95 focus-visible:ring-destructive active:bg-destructive',
         outline:
-          'border border-input bg-background hover:bg-muted hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
-        link: 'text-primary hover:bg-accent hover:text-accent-foreground',
+          'border border-input bg-background text-foreground hover:border-muted-foreground/50 hover:bg-muted aria-expanded:bg-active',
+        secondary: 'bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground',
+        ghost:
+          'hover:bg-accent hover:text-accent-foreground data-[state=open]:bg-active data-[state=open]:text-accent-foreground',
+        link: 'text-primary hover:bg-active focus-visible:bg-active',
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',

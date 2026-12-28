@@ -74,11 +74,11 @@ function simpleRow(value: unknown) {
 }
 
 function normalizeSource(type: unknown, source: unknown, inputs: unknown, index: number): string {
-  const prefix = 'Cellule ' + (index + 1) + ' — '
+  const prefix = 'Dans la cellule ' + (index + 1) + ', '
   if (type === 'parameter') {
     const config = jsonValue(source)
     if (!record(config) || !hasOnly(config, ['label', 'kind', 'value', 'options', 'min', 'max', 'step']))
-      throw new Error(prefix + 'paramètre invalide.')
+      throw new Error(prefix + 'le paramètre est invalide.')
     const text = JSON.stringify(config)
     parseParameter(text)
     return text
@@ -109,9 +109,9 @@ function normalizeSource(type: unknown, source: unknown, inputs: unknown, index:
     typeof type !== 'string' ||
     !['markdown', 'sql', 'python', 'javascript', 'typescript'].includes(type)
   ) {
-    throw new Error(prefix + 'type non pris en charge.')
+    throw new Error(prefix + 'ce type n’est pas pris en charge.')
   }
-  if (typeof source !== 'string' || !source.trim()) throw new Error(prefix + 'contenu manquant.')
+  if (typeof source !== 'string' || !source.trim()) throw new Error(prefix + 'le contenu est manquant.')
   return source
 }
 
@@ -133,7 +133,9 @@ export function parseProposal(raw: string): Notebook {
   const cells = value.cells.map((cell: unknown, index: number) => {
     if (!record(cell) || !hasOnly(cell, ['type', 'name', 'source', 'dependsOn'])) {
       throw new Error(
-        'Cellule ' + (index + 1) + ' — seuls type, name, source et dependsOn sont acceptés.',
+        'Dans la cellule ' +
+          (index + 1) +
+          ', seuls les champs type, name, source et dependsOn sont acceptés.',
       )
     }
     const { name, type, source, dependsOn } = cell

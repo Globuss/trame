@@ -19,16 +19,15 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
   const missing = files.filter((c) => !attached(c)).length
   const stale = doc.cells.some((c) => results[c.id]?.stale)
   return (
-    <div className="mb-6 space-y-3">
+    <div className="mt-4 mb-6 space-y-3 animate-in fade-in duration-200 ease-paper">
       {untrusted && (
         <p className="rounded-lg border border-warning/25 bg-warning/5 px-4 py-3 text-ui text-warning">
-          Aucun code exécuté à l’ouverture. Utilisez « Modifier » pour le vérifier avant le premier
-          calcul.
+          Aucun code exécuté à l’ouverture. Vérifiez le code en vue Édition avant le premier calcul.
         </p>
       )}
       {!!(fields.length + files.length) && (
         <section className="overflow-hidden rounded-lg border" aria-label="Entrées de l’application">
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-sage px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-paper px-4 py-3">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-heading">
               <SlidersHorizontal className="size-4 text-primary" />
               Entrées
@@ -41,7 +40,7 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
                   : missing
                     ? missing + ' fichiers à fournir'
                     : stale
-                      ? 'Valeurs modifiées · cliquez sur « Actualiser »'
+                      ? 'Les valeurs ont changé. Cliquez sur « Actualiser ».'
                       : 'Ajustez les valeurs puis cliquez sur « Actualiser ».'}
             </p>
           </div>

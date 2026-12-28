@@ -20,7 +20,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import {
-  Dialog,
+  ConditionalDialog,
+  DialogClose,
   DialogContent,
   DialogTitle,
   DialogDescription,
@@ -69,6 +70,7 @@ export function IconButton({
   children,
   disabled = false,
   pressed,
+  expanded,
   className,
 }: {
   label: string
@@ -76,6 +78,7 @@ export function IconButton({
   children: ReactNode
   disabled?: boolean
   pressed?: boolean
+  expanded?: boolean
   className?: string
 }) {
   return (
@@ -88,6 +91,7 @@ export function IconButton({
           size="icon-sm"
           aria-label={label}
           aria-pressed={pressed}
+          aria-expanded={expanded}
           onClick={onClick}
           disabled={disabled}
         >
@@ -121,7 +125,7 @@ export function AddBlock({
           size="icon-sm"
           className={
             small
-              ? 'size-7 rounded-full border border-input bg-background p-0 text-muted-foreground opacity-0 shadow-xs transition-opacity group-hover/insert:opacity-100 focus-visible:opacity-100 hover:border-ring hover:bg-mint hover:text-primary data-[state=open]:opacity-100 pointer-coarse:opacity-100 [&>svg]:size-4'
+              ? 'size-7.5 rounded-full border border-input bg-background p-0 text-subtle opacity-0 transition-[opacity,color,background-color,border-color] duration-150 group-hover/insert:opacity-100 focus-visible:opacity-100 hover:border-ring hover:bg-active hover:text-primary data-[state=open]:opacity-100 pointer-coarse:opacity-100 [&>svg]:size-4'
               : 'rounded-l-none border-l-0 text-subtle'
           }
           variant={small ? 'ghost' : 'outline'}
@@ -135,7 +139,7 @@ export function AddBlock({
         {(Object.keys(types) as CellType[]).map((t) => (
           <DropdownMenuItem key={t} onSelect={() => onPick(t)}>
             <Glyph type={t} />
-            {t === 'markdown' ? 'Texte · Markdown' : t === 'parameter' ? 'Paramètre · champ' : types[t]}
+            {t === 'markdown' ? 'Texte (Markdown)' : t === 'parameter' ? 'Paramètre' : types[t]}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
@@ -151,7 +155,7 @@ export function AddBlock({
     <div className="inline-flex items-end [&_button:focus-visible]:z-1">
       <Button
         size="sm"
-        className="rounded-r-none text-xs text-subtle @max-[545px]:w-8 @max-[545px]:gap-0 @max-[545px]:px-0! @max-[545px]:text-[0px]"
+        className="rounded-r-none text-ui text-subtle @max-[545px]:w-8 @max-[545px]:gap-0 @max-[545px]:px-0! @max-[545px]:text-[0px]"
         variant="outline"
         aria-label="Ajouter une cellule"
         title="Écrire ou coller du contenu"
@@ -179,12 +183,7 @@ function EntryDialog({
   const parsed = numeric ? Number(text.replace(',', '.')) : text
   const invalid = numeric && (!text.trim() || !Number.isFinite(parsed))
   return (
-    <Dialog
-      open
-      onOpenChange={(v) => {
-        if (!v) close()
-      }}
-    >
+    <ConditionalDialog onClose={close}>
       <DialogContent className={ui.modal}>
         <DialogTitle>Modifier une valeur</DialogTitle>
         <DialogDescription>
@@ -227,14 +226,16 @@ function EntryDialog({
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={close}>
-              Annuler
-            </Button>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Annuler
+              </Button>
+            </DialogClose>
             <Button disabled={invalid || edit.initial === parsed}>Enregistrer</Button>
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </ConditionalDialog>
   )
 }
 export function DataTable({
@@ -277,7 +278,7 @@ export function DataTable({
         .slice(start, start + count)
     : values
   return (
-    <div className="[&_table]:w-full [&_table]:text-left [&_table]:text-ui [&_table]:tabular-nums [&_:is(th,td)]:max-w-80 [&_:is(th,td)]:truncate [&_:is(th,td)]:border-b [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-2 [&_th]:bg-sage [&_th]:font-semibold [&_th]:text-subtle [&_th_button]:flex [&_th_button]:w-full [&_th_button]:items-center [&_th_button]:gap-1.5 [&_th_button]:overflow-hidden [&_th_button]:text-left [&_th_button]:-outline-offset-1 [&_th_svg]:size-3.5 [&_th_svg]:text-primary [&_th[aria-sort=none]_button:not(:hover,:focus-visible)_svg]:opacity-0 [&_th:is(:hover,:focus-within)]:bg-accent [&_tbody_tr:hover]:bg-editor">
+    <div className="[&_table]:w-full [&_table]:text-left [&_table]:text-ui [&_table]:tabular-nums [&_:is(th,td)]:max-w-80 [&_:is(th,td)]:truncate [&_:is(th,td)]:border-b [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-2 [&_th]:bg-paper [&_th]:font-semibold [&_th]:text-subtle [&_th_button]:flex [&_th_button]:w-full [&_th_button]:items-center [&_th_button]:gap-1.5 [&_th_button]:overflow-hidden [&_th_button]:text-left [&_th_button]:-outline-offset-1 [&_th_svg]:size-3.5 [&_th_svg]:transition-opacity [&_th_button]:min-h-6 [&_th]:transition-colors [&_tr]:transition-colors [&_th_svg]:text-primary [&_th[aria-sort=none]_button:not(:hover,:focus-visible)_svg]:opacity-0 [&_th:is(:hover,:focus-within)]:bg-accent [&_tbody_tr:hover]:bg-editor">
       <div className="overflow-auto">
         <table aria-label={'Données de ' + name}>
           <thead>
@@ -315,16 +316,17 @@ export function DataTable({
               <tr key={i}>
                 {keys.map((k) => {
                   const v = Object.hasOwn(r, k) ? r[k] : null
-                  const value = v == null ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+                  const value =
+                    v == null ? 'Sans valeur' : typeof v === 'object' ? JSON.stringify(v) : String(v)
                   return (
                     <td key={k} title={value.length > 32 ? value : undefined}>
                       {onEdit && (typeof v === 'string' || typeof v === 'number') ? (
                         <button
-                          className="flex min-w-10 max-w-full items-center gap-1.5 rounded py-0.5 text-left hover:bg-mint hover:ring-4 hover:ring-mint focus-visible:bg-mint [&_svg]:text-primary [&_svg]:opacity-0 [&:is(:hover,:focus-visible)_svg]:opacity-100"
-                          aria-label={'Modifier ' + k + ' · ' + value}
+                          className="flex min-h-6 min-w-10 max-w-full items-center gap-1.5 rounded py-0.5 text-left hover:bg-active hover:ring-4 hover:ring-active focus-visible:bg-active [&_svg]:text-primary [&_svg]:opacity-0 [&_svg]:transition-opacity [&:is(:hover,:focus-visible)_svg]:opacity-100"
+                          aria-label={'Modifier ' + k + ', valeur ' + (value || 'vide')}
                           onClick={() => setEdit({ row: rows.indexOf(r), column: k, initial: v })}
                         >
-                          <span className="truncate">{value || '—'}</span>
+                          <span className="truncate">{value || 'Vide'}</span>
                           <Pencil size={12} />
                         </button>
                       ) : (
@@ -349,7 +351,7 @@ export function DataTable({
       )}
       <div className="flex flex-wrap items-center justify-between py-1 pr-2.5 pl-4 text-caption text-subtle [&>div]:ml-auto [&>div]:flex-wrap @max-[385px]:px-1.5">
         <span>
-          {start + 1}–{start + values.length} sur {rows.length} ligne{rows.length > 1 ? 's' : ''}
+          {start + 1} à {start + values.length} sur {rows.length} ligne{rows.length > 1 ? 's' : ''}
         </span>
         <div className="flex items-center">
           {onSql && (

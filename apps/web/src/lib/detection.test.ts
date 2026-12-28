@@ -233,7 +233,7 @@ describe('Appeler une fonction Python depuis une autre cellule', () => {
       const prefix = 'const prix = '
       const editor = await complete(type, prefix + '@calc', undefined, pythonResult)
       const fn = editor.options.find((option) => option.label === '@calculTTC')
-      expect(fn?.detail).toBe('Python · tarifs · v3')
+      expect(fn?.detail).toBe('Fonction Python de tarifs (v3)')
       expect(fn?.info).toContain('calculTTC(prix: int) -> float')
       expect(fn?.info).toContain('Prix TTC.')
       expect(editor.onReference).not.toHaveBeenCalled()
@@ -264,7 +264,7 @@ describe('Appeler une fonction Python depuis une autre cellule', () => {
       props.doc.cells.push({ id: 'other', type: 'python', name: 'autre', source: '', dependsOn: [] })
       props.cell.bindings = [{ cellId: 'other', name: 'vente', alias: 'tarifs_ventes' }]
     })
-    expect(editor.choose('@ventes', 'Python · tarifs · v3')).toBe('tarifs_ventes_2()')
+    expect(editor.choose('@ventes', 'Fonction Python de tarifs (v3)')).toBe('tarifs_ventes_2()')
     expect(editor.onReference).toHaveBeenCalledWith('tax', 'ventes', 'tarifs_ventes_2')
   })
 
@@ -349,7 +349,7 @@ describe('Écrire une requête sur les tableaux du carnet', () => {
     }
     const sql = ' FROM ventes AS v JOIN clients c'
     const editor = await complete('sql', 'SELECT i' + sql, 'SELECT i'.length, join)
-    expect(editor.choose('id', 'Colonne · ventes')).toBe('SELECT v.id' + sql)
+    expect(editor.choose('id', 'Colonne de ventes')).toBe('SELECT v.id' + sql)
     const qualified = await complete('sql', 'SELECT c.' + sql, 'SELECT c.'.length, join)
     expect(qualified.labels).not.toContain('Prix TTC')
     expect(qualified.choose('prenom')).toBe('SELECT c.prenom' + sql)

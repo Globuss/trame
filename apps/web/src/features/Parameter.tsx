@@ -10,7 +10,7 @@ import {
 import { toast } from 'sonner'
 import { asError, type Session } from '@/lib/session'
 import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
+import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { Modal } from './Panels'
 
 function Control({
@@ -52,7 +52,7 @@ function Control({
         />
         <input
           {...base}
-          aria-label={'Valeur · ' + label}
+          aria-label={'Valeur du paramètre « ' + label + ' »'}
           type="number"
           value={buffer}
           min={config.min}
@@ -233,9 +233,11 @@ export function ParameterSettings({
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={close}>
-            Annuler
-          </Button>
+          <DialogClose asChild>
+            <Button type="button" variant="outline">
+              Annuler
+            </Button>
+          </DialogClose>
           <Button>Appliquer</Button>
         </DialogFooter>
       </form>

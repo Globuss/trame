@@ -19,8 +19,13 @@ const rows = [
   { mois: 'Mai', actuel: 30, précédent: 10 },
 ]
 
-function render(indicator?: string, values = rows, compare = config.compare) {
-  const source = JSON.stringify({ ...config, indicator, compare })
+function render(
+  indicator?: string,
+  values = rows,
+  compare = config.compare,
+  kind: 'bar' | 'line' = 'bar',
+) {
+  const source = JSON.stringify({ ...config, indicator, compare, kind })
   const chart = chartConfig(makeCell('chart', 'prix', source))
   return renderToStaticMarkup(createElement(Plot, { config: chart, rows: values })).replace(
     /[\u00a0\u202f]/g,
@@ -49,8 +54,8 @@ describe('Choisir l’indicateur principal du graphique', () => {
     ['last', 'Dernière valeur', '30', '10', '+200'],
   ])('compare les deux séries avec le même calcul pour %s', (metric, label, main, baseline, diff) => {
     const html = render(metric)
-    expect(html).toContain('aria-label="Prix · ' + label + ' ' + main + ' €"')
-    expect(html).toContain('title="' + label + ' de précédent · ' + baseline + ' €"')
+    expect(html).toContain('aria-label="Prix, ' + label + ' ' + main + ' €"')
+    expect(html).toContain('title="' + label + ' de précédent (' + baseline + ' €)"')
     expect(html).toContain(diff + ' %')
   })
 
@@ -62,7 +67,7 @@ describe('Choisir l’indicateur principal du graphique', () => {
 
   it('affiche la référence à zéro sans inventer de variation relative', () => {
     const html = render('last', [{ mois: 'Mai', actuel: 5, précédent: 0 }])
-    expect(html).toContain('précédent · 0 €')
+    expect(html).toContain('précédent (0 €)')
     expect(html).not.toMatch(/par rapport à|NaN|Infinity|∞/)
     expect(render('average', rows, '')).not.toContain('par rapport à')
   })
@@ -78,5 +83,42 @@ describe('Choisir l’indicateur principal du graphique', () => {
 
   it('rejette un indicateur inconnu dans un carnet importé', () => {
     expect(() => render('inconnu')).toThrow(/Configuration du graphique invalide/)
+  })
+})
+
+describe('Lire le graphique et ses valeurs', () => {
+  it('distingue la série principale hachurée de la comparaison en pointillés', () => {
+    const html = render('last', rows, config.compare, 'line')
+    const pattern = html.match(/<pattern id="([^"]+)"/)?.[1]
+    expect(pattern).toBeTruthy()
+    expect(html).toContain('fill="url(#' + pattern + ')"')
+    expect(html).toMatch(/stroke="var\(--color-comparison\)"[^>]*stroke-dasharray=/)
+    expect(html).not.toContain('linearGradient')
+    expect(render()).not.toContain('<pattern')
+  })
+
+  it('ramène les hachures à zéro lorsque la courbe passe sous cet axe', () => {
+    const html = render('none', [{ ...rows[0], actuel: -15 }, rows[1]], '', 'line')
+    const zero = html.match(/<line [^>]*y1="([^"]+)"[^>]*stroke="var\(--color-muted-foreground\)"/)?.[1]
+    const area = html.match(/<path d="([^"]+)" fill="url\(#/)?.[1]
+    expect(zero).toBeTruthy()
+    expect(
+      area
+        ?.split('L')
+        .slice(1)
+        .map((part) => part.split(' ')[1].replace('Z', '')),
+    ).toEqual([zero, zero])
+  })
+
+  it('préserve les valeurs exactes et les en-têtes pour les lecteurs d’écran', () => {
+    const html = render('none', [{ ...rows[0], mois: '2026-03-19', actuel: 0.00012345 }], '', 'line')
+    expect(html).toContain('<caption>Prix (€)</caption>')
+    expect(html).toContain('<th scope="col">actuel</th>')
+    expect(html).toContain('<th scope="row">2026-03-19</th><td>0.00012345</td>')
+    expect(html).toContain('19/03/26</text>')
+    expect(html).toContain('tabindex="0"')
+    expect(html).toContain('aria-live="polite"')
+    expect(html).toContain('flèches gauche et droite')
+    expect(html).not.toMatch(/<pattern|NaN|Infinity|∞/)
   })
 })

@@ -86,10 +86,8 @@ export function Explorer({
         onClick={() => select(input)}
       >
         {source && <Glyph type={source.type} />}
-        <span>
-          {source?.name ?? cells.find((c) => c.id === input.cellId)?.name ?? 'Entrée'} · v
-          {input.revision}
-        </span>
+        <span>{source?.name ?? cells.find((c) => c.id === input.cellId)?.name ?? 'Entrée'}</span>
+        <code>v{input.revision}</code>
         <small>{source ? 'Consulter' : 'Expirée'}</small>
       </button>
     )
@@ -133,7 +131,9 @@ export function Explorer({
           )}
           {!!functions.length && (
             <>
-              <h3>Fonctions · {functions.length}</h3>
+              <h3>
+                {functions.length} fonction{functions.length > 1 ? 's' : ''}
+              </h3>
               {functions.map(({ fn, c }) => (
                 <button
                   key={c.id + ':' + fn.name}
@@ -143,14 +143,18 @@ export function Explorer({
                   <FunctionSquare className="size-4 text-primary" />
                   <span>
                     <span className="font-mono">{fn.signature}</span>
-                    <small>Python · {c.name}</small>
+                    <small>Fonction Python de {c.name}</small>
                   </span>
                   <code>v{results[c.id].revision}</code>
                 </button>
               ))}
             </>
           )}
-          {!!matches.length && <h3>Variables et tableaux · {matches.length}</h3>}
+          {!!matches.length && (
+            <h3>
+              Variables et tableaux <span className="ml-2">{matches.length}</span>
+            </h3>
+          )}
           {matches.map((c) => {
             const result = results[c.id]
             const latest = registry.latest(c.id)
@@ -160,16 +164,18 @@ export function Explorer({
                 <span>
                   {c.name}
                   <small>
-                    {c.parquet ? 'Aperçu Parquet' : c.engine === 'duckdb' ? 'DuckDB' : types[c.type]} ·{' '}
-                    {result?.error
-                      ? 'En erreur'
-                      : result?.stale
-                        ? 'À relancer'
-                        : !result
-                          ? 'À exécuter'
-                          : result.functions?.length
-                            ? result.functions.map((fn) => fn.name + '()').join(', ')
-                            : (latest?.summary ?? 'Disponible')}
+                    {c.parquet ? 'Aperçu Parquet' : c.engine === 'duckdb' ? 'DuckDB' : types[c.type]}{' '}
+                    <span className="ml-2">
+                      {result?.error
+                        ? 'En erreur'
+                        : result?.stale
+                          ? 'À relancer'
+                          : !result
+                            ? 'À exécuter'
+                            : result.functions?.length
+                              ? result.functions.map((fn) => fn.name + '()').join(', ')
+                              : (latest?.summary ?? 'Disponible')}
+                    </span>
                   </small>
                 </span>
                 {latest && <code>v{latest.revision}</code>}
@@ -215,10 +221,10 @@ export function Explorer({
                   select({ cellId: selected.cellId, revision: Number(e.target.value) || undefined })
                 }
               >
-                <option value="">Dernière réussite · v{history[0].revision}</option>
+                <option value="">Dernier résultat (v{history[0].revision})</option>
                 {history.map((r) => (
                   <option value={r.revision} key={r.revision}>
-                    v{r.revision} · {date(r.at)}
+                    Version {r.revision} du {date(r.at)}
                   </option>
                 ))}
                 {!version && <option value={selected.revision}>Version expirée</option>}
@@ -235,18 +241,23 @@ export function Explorer({
             <>
               <p>
                 {version.parquet
-                  ? 'Parquet · aperçu'
+                  ? 'Aperçu Parquet'
                   : version.engine === 'duckdb'
-                    ? 'SQL · DuckDB'
+                    ? 'SQL avec DuckDB'
                     : types[version.type]}{' '}
-                · {date(version.at)}
+                <time className="ml-2" dateTime={version.at}>
+                  {date(version.at)}
+                </time>
                 <br />
-                {version.ms} ms · {version.bytes.toLocaleString('fr-FR')} octets
-                {version.interactive && ' · Mode interactif'}
+                {version.ms} ms{' '}
+                <span className="ml-2">
+                  {version.bytes.toLocaleString('fr-FR')} octet{version.bytes > 1 ? 's' : ''}
+                </span>
+                {version.interactive && <span className="ml-2">Mode interactif</span>}
               </p>
               {!valid && (
                 <div className="mr-1 text-xs text-warning @max-[545px]:text-caption">
-                  Version historique · le résultat actif reste inchangé.
+                  Vous consultez une ancienne version. Le résultat actif reste inchangé.
                 </div>
               )}
               {!!version.functions.length && (

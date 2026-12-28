@@ -83,7 +83,7 @@ export function NotebookReview({ source, onChange, onCreate, running }: Props) {
               </p>
               {!!cell.dependsOn.length && (
                 <p className="text-xs break-all text-muted-foreground">
-                  Entrées · {cell.dependsOn.join(', ')}
+                  Utilise {cell.dependsOn.join(', ')}
                 </p>
               )}
             </div>

@@ -36,7 +36,9 @@ describe('Analyses locales avec DuckDB', () => {
   it('attache uniquement le fichier choisi et distingue aperçu et entrée complète', async () => {
     const { doc, source, query, session, run, file } = scenario()
     await session.attachParquet(source, file, 0)
-    expect(displayValue(doc, session.snapshot().results, source.name)).toBe('Aperçu Parquet · 1 ligne')
+    expect(displayValue(doc, session.snapshot().results, source.name)).toBe(
+      '1 ligne dans l’aperçu Parquet',
+    )
     await session.run(query.id)
     expect(run).toHaveBeenLastCalledWith(
       'duckdb',

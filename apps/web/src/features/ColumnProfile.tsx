@@ -48,13 +48,13 @@ export function ColumnProfile({ rows, preview }: { rows: Row[]; preview: boolean
         <select value={key} onChange={(e) => setChosen(e.target.value)}>
           {columns.map((c) => (
             <option key={c.name} value={c.name}>
-              {c.name} · {c.kind}
+              {c.name} ({c.kind})
             </option>
           ))}
         </select>
       </label>
       <p className="my-2 text-xs text-muted-foreground">
-        {preview ? 'Aperçu Parquet uniquement' : 'Tableau complet'} · {describeValue(rows)}
+        {describeValue(rows)} {preview ? 'dans l’aperçu Parquet uniquement' : 'dans le tableau complet'}
       </p>
       <dl className="divide-y text-xs tabular-nums">
         {Object.entries({

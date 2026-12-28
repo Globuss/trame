@@ -45,7 +45,7 @@ describe('Préparer un carnet sans exécution', () => {
     )
     expect(valid).not.toContain('<script>')
     expect(valid).toContain('&lt;script&gt;texte&lt;/script&gt;')
-    expect(valid).toContain('Entrées · bilan')
+    expect(valid).toContain('Utilise bilan')
     expect(valid).toContain('len(bilan)')
     expect(valid).toContain('Créer le carnet')
   })

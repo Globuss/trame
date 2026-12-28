@@ -37,7 +37,7 @@ type Props = {
   onClose: () => void
   onCreate: (doc: Notebook) => void
 }
-const destinations = { ollama: 'Ollama · local', openrouter: 'OpenRouter · externe' }
+const destinations = { ollama: 'Ollama en local', openrouter: 'OpenRouter à distance' }
 const field =
   'mt-1.5 block w-full min-w-0 rounded-md border bg-background px-2.5 py-2 text-[13px] leading-5 font-normal outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30'
 const disclosure =
@@ -295,7 +295,7 @@ function Draft({
         <div>
           <p className="font-semibold">{proposal === undefined ? 'Aperçu' : 'Proposition à relire'}</p>
           <p className="break-all text-muted-foreground">
-            {cell ? cell.name + ' · ' + languages[languageOf(cell)] : 'Nouveau carnet'}
+            {cell ? cell.name + ' (' + languages[languageOf(cell)] + ')' : 'Nouveau carnet'}
           </p>
         </div>
         {stale && (
@@ -428,7 +428,7 @@ function Draft({
           <select value={cell.id} className={field} onChange={(event) => select(event.target.value)}>
             {cells.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name} · {languages[languageOf(c)]}
+                {c.name} ({languages[languageOf(c)]})
               </option>
             ))}
           </select>
@@ -522,13 +522,14 @@ function Draft({
         <div className="mt-3 space-y-3 break-words text-muted-foreground">
           <p>Après configuration, redémarrez le serveur de Trame.</p>
           <p>
-            <strong>Ollama local</strong> — Démarrez Ollama avec <code>OLLAMA_NO_CLOUD=1</code>.
-            Définissez <code>OLLAMA_ENABLED=true</code> et <code>OLLAMA_MODEL</code> dans Trame.
+            <strong className="block">Ollama en local</strong>
+            Démarrez Ollama avec <code>OLLAMA_NO_CLOUD=1</code>. Définissez{' '}
+            <code>OLLAMA_ENABLED=true</code> et <code>OLLAMA_MODEL</code> dans Trame.
           </p>
           <p>
-            <strong>OpenRouter externe</strong> — Définissez <code>OPENROUTER_ENABLED=true</code>,{' '}
-            <code>OPENROUTER_MODEL</code> et <code>OPENROUTER_API_KEY</code> côté serveur. Ne collez
-            jamais de clé ici.
+            <strong className="block">OpenRouter à distance</strong>
+            Définissez <code>OPENROUTER_ENABLED=true</code>, <code>OPENROUTER_MODEL</code> et{' '}
+            <code>OPENROUTER_API_KEY</code> côté serveur. Ne collez jamais de clé ici.
           </p>
           <Button
             variant="outline"

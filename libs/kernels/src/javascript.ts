@@ -14,7 +14,7 @@ async function transpile(source: string): Promise<string> {
   if (error) {
     const line = error.file?.getLineAndCharacterOfPosition(error.start ?? 0).line
     throw new Error(
-      `TypeScript, ligne ${(line ?? 0) + 1} — ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`,
+      `Erreur TypeScript à la ligne ${(line ?? 0) + 1}. ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`,
     )
   }
   return result.outputText

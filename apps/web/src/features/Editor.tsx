@@ -46,7 +46,7 @@ const theme = EditorView.theme({
   '.cm-lineNumbers .cm-gutterElement': { minWidth: '18px' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.7' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-selectionBackground': { background: 'var(--color-mint)' },
+  '.cm-selectionBackground': { background: 'var(--color-active)' },
 })
 const syntax = syntaxHighlighting(
   HighlightStyle.define([
@@ -56,7 +56,7 @@ const syntax = syntaxHighlighting(
       color: 'var(--color-keyword)',
       fontWeight: '550',
     },
-    { tag: [t.string, t.special(t.string)], color: 'var(--color-chart)' },
+    { tag: [t.string, t.special(t.string)], color: 'var(--color-primary)' },
     { tag: [t.number, t.bool, t.null], color: 'var(--color-literal)' },
     { tag: [t.comment], color: 'var(--color-muted-foreground)', fontStyle: 'italic' },
     {
@@ -105,7 +105,7 @@ function referencePrefix(ctx: CompletionContext) {
 type Current = () => Props
 
 function revision(output?: Output) {
-  return output?.revision === undefined ? '' : ' · v' + output.revision
+  return output?.revision === undefined ? '' : ' (v' + output.revision + ')'
 }
 
 function referenceOption(current: Current, target: Cell, explicit: boolean): Completion {
@@ -143,7 +143,7 @@ function pythonFunctions(current: Current, query: string, explicit: boolean): Co
         label: prefix + match,
         displayLabel: prefix + alias + '()',
         type: 'function',
-        detail: 'Python · ' + target.name + revision(result),
+        detail: 'Fonction Python de ' + target.name + revision(result),
         info: [fn.signature, fn.documentation].filter(Boolean).join('\n\n'),
         boost: 25,
         apply(view, completion, from, to) {
@@ -230,7 +230,7 @@ function sqlCompletions(
     const prefix = ambiguous && !qualifier ? sqlIdentifier(alias) + '.' : ''
     return {
       label: name,
-      detail: 'Colonne · ' + table.name + revision(outputs?.[table.id]),
+      detail: 'Colonne de ' + table.name + revision(outputs?.[table.id]),
       type: 'property',
       apply: prefix + sqlIdentifier(name),
     }
@@ -423,7 +423,7 @@ export default function Editor(props: Props) {
       autocompletion({
         override: editorCompletions(current),
         tooltipClass: () =>
-          'z-45! rounded-lg! border! border-border! bg-background! text-foreground! shadow-flyout! [&>ul]:min-w-[min(15rem,85vw)]! [&>ul]:max-w-[min(23rem,85vw)]! [&>ul]:max-h-[min(19rem,45vh)]! [&>ul]:overscroll-contain [&>ul]:p-1! [&>ul]:font-mono! [&>ul]:text-xs! [&_li]:flex! [&_li]:min-h-8 [&_li]:items-center [&_li]:gap-3 [&_li]:rounded-md [&_li]:px-2! [&_li:hover]:bg-sage! [&_li[aria-selected]]:bg-mint! [&_li[aria-selected]]:text-accent-foreground! [&_.cm-completionLabel]:truncate [&_.cm-completionMatchedText]:font-semibold [&_.cm-completionMatchedText]:text-primary [&_.cm-completionMatchedText]:no-underline! [&_.cm-completionDetail]:ml-auto! [&_.cm-completionDetail]:truncate [&_.cm-completionDetail]:font-sans [&_.cm-completionDetail]:text-subtle [&_.cm-completionInfo]:max-w-[min(21rem,85vw)] [&_.cm-completionInfo]:max-h-[min(15rem,32vh)] [&_.cm-completionInfo]:overflow-auto [&_.cm-completionInfo]:rounded-lg [&_.cm-completionInfo]:border-border! [&_.cm-completionInfo]:bg-background! [&_.cm-completionInfo]:p-3! [&_.cm-completionInfo]:font-sans [&_.cm-completionInfo]:text-xs [&_.cm-completionInfo]:wrap-anywhere [&_.cm-completionInfo]:whitespace-pre-wrap [&_.cm-completionInfo]:shadow-flyout',
+          'z-45! motion-safe:animate-in motion-safe:fade-in motion-safe:animation-duration-100 rounded-lg! border! border-border! bg-background! text-foreground! shadow-flyout! [&>ul]:min-w-[min(15rem,85vw)]! [&>ul]:max-w-[min(23rem,85vw)]! [&>ul]:max-h-[min(19rem,45vh)]! [&>ul]:overscroll-contain [&>ul]:p-1! [&>ul]:font-mono! [&>ul]:text-xs! [&_li]:flex! [&_li]:min-h-8 [&_li]:items-center [&_li]:gap-3 [&_li]:rounded-md [&_li]:px-2! [&_li:hover]:bg-paper! [&_li[aria-selected]]:bg-active! [&_li[aria-selected]]:text-accent-foreground! [&_.cm-completionLabel]:truncate [&_.cm-completionMatchedText]:font-semibold [&_.cm-completionMatchedText]:text-primary [&_.cm-completionMatchedText]:no-underline! [&_.cm-completionDetail]:ml-auto! [&_.cm-completionDetail]:truncate [&_.cm-completionDetail]:font-sans [&_.cm-completionDetail]:text-subtle [&_.cm-completionInfo]:max-w-[min(21rem,85vw)] [&_.cm-completionInfo]:max-h-[min(15rem,32vh)] [&_.cm-completionInfo]:overflow-auto [&_.cm-completionInfo]:rounded-lg [&_.cm-completionInfo]:border-border! [&_.cm-completionInfo]:bg-background! [&_.cm-completionInfo]:p-3! [&_.cm-completionInfo]:font-sans [&_.cm-completionInfo]:text-xs [&_.cm-completionInfo]:wrap-anywhere [&_.cm-completionInfo]:whitespace-pre-wrap [&_.cm-completionInfo]:shadow-flyout',
         activateOnTypingDelay: 30,
         interactionDelay: 0,
         icons: false,
@@ -459,7 +459,7 @@ export default function Editor(props: Props) {
       {tools.preview}
       {suggestion && kind && kind !== dismissed && (
         <div
-          className="flex flex-wrap items-center gap-1.5 border-t bg-background px-3 py-2 text-xs text-subtle [&_svg]:size-4 [&_svg]:text-primary [&_button]:inline-flex [&_button]:min-h-7 [&_button]:items-center [&_button]:rounded-md [&_button]:bg-sage [&_button]:px-2.5 [&_button]:font-medium [&_button]:text-primary [&_button:hover]:bg-mint"
+          className="flex flex-wrap items-center gap-1.5 border-t bg-background px-3 py-2 text-xs text-subtle animate-in fade-in duration-150 [&_svg]:size-4 [&_svg]:text-primary [&_button]:inline-flex [&_button]:min-h-7 [&_button]:items-center [&_button]:rounded-md [&_button]:bg-paper [&_button]:px-2.5 [&_button]:font-medium [&_button]:text-primary [&_button:hover]:bg-active"
           role="group"
           aria-label="Suggestion de conversion"
         >

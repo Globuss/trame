@@ -4,7 +4,7 @@ import { ChevronDown, Copy, Cpu, History, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Notebook } from '@trame/domain'
 import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
+import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import type { Drafts } from '@/lib/drafts'
 import {
   compareVersions,
@@ -37,22 +37,22 @@ function Environments() {
         </p>
         <dl className="space-y-2 [&_dt]:font-medium [&_dt]:text-foreground">
           <div>
-            <dt>Python 3.14.2 · Pyodide 314.0.8</dt>
+            <dt>Python 3.14.2 avec Pyodide 314.0.8</dt>
             <dd>Bibliothèque standard, NumPy et pandas locaux à la demande.</dd>
           </div>
           <div>
-            <dt>SQLite 3.54.1 · sql.js 1.17.0</dt>
+            <dt>SQLite 3.54.1 avec sql.js 1.17.0</dt>
             <dd>Tables en mémoire. La dernière sélection fournit le résultat.</dd>
           </div>
           <div>
-            <dt>DuckDB 1.5.4 · WebAssembly</dt>
+            <dt>DuckDB 1.5.4 en WebAssembly</dt>
             <dd>
               Chaque requête repart de zéro. Après restauration, reliez les fichiers Parquet pour
               relancer les calculs.
             </dd>
           </div>
           <div>
-            <dt>JavaScript · QuickJS Emscripten 0.32.0</dt>
+            <dt>JavaScript avec QuickJS Emscripten 0.32.0</dt>
             <dd>Scripts synchrones, sans accès au navigateur ni à Node.js. Tas limité à 64 Mio.</dd>
           </div>
           <div>
@@ -87,7 +87,7 @@ function Comparison({ saved, current }: { saved: Notebook; current: Notebook }) 
             {changes.map(({ cell, change, before, after }, i) => (
               <li key={i} className="space-y-1">
                 <p className="font-medium">
-                  {cell} · {change}
+                  {cell} <span className="ml-2">{change}</span>
                 </p>
                 {before !== undefined && (
                   <pre className="whitespace-pre-wrap text-destructive">
@@ -237,8 +237,9 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
               {version.label && <p className="text-muted-foreground">{version.title}</p>}
               <p className="text-xs leading-5 text-muted-foreground">
                 <time dateTime={version.savedAt}>{date.format(new Date(version.savedAt))}</time>
-                {' · '}
-                {version.count} cellule{version.count === 1 ? '' : 's'}
+                <span className="ml-2">
+                  {version.count} cellule{version.count > 1 ? 's' : ''}
+                </span>
               </p>
             </div>
             <Button
@@ -277,6 +278,7 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
             action.doc.title +
             ' » sera conservé en clair sur ce site, dans ce profil de navigateur.'
           }
+          dismissible={!busy}
           close={() => !busy && setAction(undefined)}
         >
           <label className={ui.formField}>
@@ -300,9 +302,11 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
             supprimer. Exportez un fichier pour garder une sauvegarde indépendante.
           </p>
           <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setAction(undefined)}>
-              Annuler
-            </Button>
+            <DialogClose asChild>
+              <Button variant="outline" disabled={busy}>
+                Annuler
+              </Button>
+            </DialogClose>
             <Button disabled={busy} onClick={confirm}>
               Enregistrer ici
             </Button>
@@ -319,12 +323,15 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
             date.format(new Date(action.version.savedAt)) +
             '. Le carnet actif reste inchangé.'
           }
+          dismissible={!busy}
           close={() => !busy && setAction(undefined)}
         >
           <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setAction(undefined)}>
-              Annuler
-            </Button>
+            <DialogClose asChild>
+              <Button variant="outline" disabled={busy}>
+                Annuler
+              </Button>
+            </DialogClose>
             <Button variant="destructive" disabled={busy} onClick={confirm}>
               Supprimer
             </Button>

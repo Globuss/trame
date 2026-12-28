@@ -188,7 +188,7 @@ export function restoredCopy(saved: Notebook): Notebook {
   return {
     ...parseNotebook(serializeNotebook(saved)),
     id: crypto.randomUUID(),
-    title: ('Copie · ' + saved.title).slice(0, 256),
+    title: ('Copie de ' + (saved.title || 'Sans titre')).slice(0, 256),
     updatedAt: new Date().toISOString(),
   }
 }

@@ -11,7 +11,7 @@ import {
 import { toast } from 'sonner'
 import type { Notebook } from '@trame/domain'
 import { Button } from '@/components/ui/button'
-import { DialogFooter } from '@/components/ui/dialog'
+import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { Drafts } from '@/lib/drafts'
 import type { Session } from '@/lib/session'
 import { listDrafts, readDraft, restoredCopy, type DraftInfo } from '@/lib/versions'
@@ -85,7 +85,7 @@ export function DraftStatus({
       variant="ghost"
       size="xs"
       className={state?.phase === 'error' ? 'text-destructive' : 'text-muted-foreground'}
-      aria-label={label + ' · Versions locales'}
+      aria-label={label + '. Ouvrir les versions locales'}
       title="Brouillons et versions locales"
       onClick={onClick}
     >
@@ -193,7 +193,8 @@ export function DraftPanel({ drafts, doc, onRecover }: Props & { onRecover: (doc
             ? 'Désactivé pour ce carnet. Vous pouvez garder une copie à jour dans ce navigateur.'
             : state.phase === 'saved' && state.saved
               ? 'Enregistré sur cet appareil le ' + date.format(new Date(state.saved.savedAt)) + '.'
-              : labels[state.phase] + ' · Gardez cet onglet ouvert.'}
+              : (state.phase === 'pending' ? 'En attente. ' : 'Enregistrement en cours. ') +
+                'Gardez cet onglet ouvert.'}
         </p>
       )}
       {error ? (
@@ -220,7 +221,7 @@ export function DraftPanel({ drafts, doc, onRecover }: Props & { onRecover: (doc
                   <p className="font-medium">{info.title || 'Sans titre'}</p>
                   <p className="text-xs text-muted-foreground">
                     <time dateTime={info.savedAt}>{date.format(new Date(info.savedAt))}</time>
-                    {state?.id === info.id && ' · Ce carnet'}
+                    {state?.id === info.id && <span className="ml-2">Ce carnet</span>}
                   </p>
                   <div className="flex items-center justify-between">
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => recover(info)}>
@@ -256,6 +257,7 @@ export function DraftPanel({ drafts, doc, onRecover }: Props & { onRecover: (doc
                 date.format(new Date(action.info.savedAt)) +
                 ' sera supprimée et sa sauvegarde automatique arrêtée. Les carnets ouverts et les versions manuelles resteront intacts.'
           }
+          dismissible={!busy}
           close={() => !busy && setAction(undefined)}
         >
           {action.type === 'enable' && (
@@ -272,9 +274,11 @@ export function DraftPanel({ drafts, doc, onRecover }: Props & { onRecover: (doc
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setAction(undefined)}>
-              Annuler
-            </Button>
+            <DialogClose asChild>
+              <Button variant="outline" disabled={busy}>
+                Annuler
+              </Button>
+            </DialogClose>
             <Button
               variant={action.type === 'delete' ? 'destructive' : 'default'}
               disabled={busy}

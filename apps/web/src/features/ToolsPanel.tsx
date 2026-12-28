@@ -118,15 +118,19 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
               body={
                 'Les occurrences exactes dans ' +
                 changed.length +
-                ' cellules de texte ou de code seront remplacées, sans exécution. Les tableaux, réglages et noms sont exclus.'
+                (changed.length === 1 ? ' cellule' : ' cellules') +
+                ' de texte ou de code seront remplacées, sans exécution. Les tableaux, réglages et noms sont exclus.'
               }
             >
               <div className="max-h-40 overflow-auto">
-                {changed.map((c) => (
-                  <p key={c.id} className="text-sm break-all">
-                    {c.name} · {c.source.split(query).length - 1}
-                  </p>
-                ))}
+                {changed.map((c) => {
+                  const count = c.source.split(query).length - 1
+                  return (
+                    <p key={c.id} className="text-sm break-all">
+                      {count} occurrence{count > 1 ? 's' : ''} dans {c.name}
+                    </p>
+                  )
+                })}
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => ask(false)}>
@@ -195,7 +199,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
           {baseline &&
             Object.keys(baseline.results)
               .filter((id) => !doc.cells.some((c) => c.id === id))
-              .map((id) => <p key={id}>{baseline.names[id]} · retirée</p>)}
+              .map((id) => <p key={id}>La cellule « {baseline.names[id]} » a été retirée.</p>)}
         </>
       )}
       {type === 'engine' && (
@@ -289,7 +293,7 @@ function Preview({ group, kind, column }: { group: ChangeGroup; kind: ChangeKind
           )}
           {row.fields.map(({ name, before, after }) => (
             <div key={name}>
-              <span className="text-muted-foreground">{name} · </span>
+              <span className="mr-2 text-muted-foreground">{name}</span>{' '}
               {kind !== 'added' && <span>{previewValue(before)}</span>}
               {kind === 'modified' && <span aria-label="devient"> → </span>}
               {kind !== 'removed' && <span>{previewValue(after)}</span>}
@@ -333,13 +337,13 @@ function TableComparison({
           >
             {key && !options.some((opt) => opt.name === key) && (
               <option value={key} disabled>
-                {key} · absente
+                Colonne « {key} » absente
               </option>
             )}
             {options.map((opt) => (
               <option key={opt.name} value={opt.name}>
                 {opt.name}
-                {opt.issue && ' · ' + opt.issue}
+                {opt.issue && ' (' + opt.issue + ')'}
               </option>
             ))}
           </select>
@@ -354,8 +358,8 @@ function TableComparison({
       {changes && (
         <>
           <p role="status" className="text-muted-foreground tabular-nums">
-            {changes.added.count} ajout{changes.added.count > 1 ? 's' : ''} · {changes.removed.count}{' '}
-            suppression{changes.removed.count > 1 ? 's' : ''} · {changes.modified.count} modification
+            {changes.added.count} ajout{changes.added.count > 1 ? 's' : ''}, {changes.removed.count}{' '}
+            suppression{changes.removed.count > 1 ? 's' : ''} et {changes.modified.count} modification
             {changes.modified.count > 1 ? 's' : ''}
           </p>
           <Preview group={changes.added} kind="added" column={key} />
@@ -401,7 +405,12 @@ function Comparison({
             {JSON.stringify(a) === JSON.stringify(b) && before.stdout === after.stdout
               ? 'Identique'
               : 'Modifié'}
-            {delta !== 0 ? ' · ' + (delta > 0 ? '+' : '') + delta : ''}
+            {delta !== 0 && (
+              <span className="ml-2">
+                {delta > 0 ? '+' : ''}
+                {delta}
+              </span>
+            )}
           </small>
         )}
         {table && before?.stdout !== after?.stdout && <small>Texte affiché modifié</small>}
@@ -446,7 +455,7 @@ function Graph({
                     {inputs.map((i) => (
                       <button
                         key={i}
-                        className="inline-flex max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs wrap-anywhere text-primary hover:bg-sage"
+                        className="inline-flex max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs wrap-anywhere text-primary hover:bg-paper"
                         onClick={() => jump(i)}
                       >
                         {lookup.get(i)?.name}
@@ -456,16 +465,17 @@ function Graph({
                     <Tile c={c} click={() => jump(id)}>
                       <small>
                         {types[c.type]}
-                        {c.type !== 'markdown'
-                          ? ' · ' +
-                            (r?.stale
+                        {c.type !== 'markdown' && (
+                          <span className="ml-2">
+                            {r?.stale
                               ? 'À relancer'
                               : r?.error
                                 ? 'Erreur'
                                 : r
                                   ? r.ms + ' ms'
-                                  : 'Non calculé')
-                          : ''}
+                                  : 'Non calculé'}
+                          </span>
+                        )}
                       </small>
                     </Tile>
                   </div>

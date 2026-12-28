@@ -187,7 +187,12 @@ _prepare(json.loads(globals().pop("_trame_payload")))
         return value
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error)
-        throw new Error('Python · ' + alias + ' — ' + text.trim().split('\n').at(-1)?.slice(-1024))
+        throw new Error(
+          'Erreur dans la fonction Python « ' +
+            alias +
+            ' ». ' +
+            text.trim().split('\n').at(-1)?.slice(-1024),
+        )
       }
     },
     dispose() {

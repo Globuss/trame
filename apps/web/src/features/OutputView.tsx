@@ -13,7 +13,7 @@ import { Plot } from './Plot'
 
 export function Note({ source, doc, results }: { source: string; doc?: Notebook; results?: Outputs }) {
   return (
-    <div className="overflow-auto print:overflow-visible [&>*+*]:mt-[0.65em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-serif [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:leading-tight [&_:is(h1,h2,h3,h4,h5,h6)]:tracking-tight [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground [&_h1]:text-[1.9em] [&_h2]:text-[1.55em] [&_:is(h3,h4,h5,h6)]:text-[1.3em] [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-6 [&_a]:rounded [&_a]:font-medium [&_a]:text-primary [&_a:hover]:bg-mint [&_a:focus-visible]:bg-mint [&_a_svg]:inline-block [&_a_svg]:size-[0.94em] [&_a_svg]:align-middle [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.9em] [&_code]:text-accent-foreground [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_blockquote]:border-l-3 [&_blockquote]:border-ring/60 [&_blockquote]:pl-4 [&_:is(th,td)]:border [&_:is(th,td)]:px-2.5 [&_:is(th,td)]:py-1.5">
+    <div className="overflow-auto print:overflow-visible [&>*+*]:mt-[0.65em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-serif [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:leading-tight [&_:is(h1,h2,h3,h4,h5,h6)]:tracking-tight [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground [&_h1]:text-[1.9em] [&_h2]:text-[1.55em] [&_:is(h3,h4,h5,h6)]:text-[1.3em] [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-6 [&_a]:rounded [&_a]:font-medium [&_a]:text-primary [&_a:hover]:bg-active [&_a:focus-visible]:bg-active [&_a_svg]:inline-block [&_a_svg]:size-[0.94em] [&_a_svg]:align-middle [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.9em] [&_code]:text-accent-foreground [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_blockquote]:border-l-3 [&_blockquote]:border-ring/60 [&_blockquote]:pl-4 [&_:is(th,td)]:border [&_:is(th,td)]:px-2.5 [&_:is(th,td)]:py-1.5">
       <Markdown
         remarkPlugins={doc && results ? [remarkGfm, interpolate(doc, results)] : [remarkGfm]}
         components={{
@@ -56,7 +56,7 @@ function Tree({
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        {label} · {describeValue(value)}
+        {label} <span className="ml-2">{describeValue(value)}</span>
       </summary>
       {entries.slice(0, 100).map(([k, v]) => (
         <Tree key={k} label={k} value={v} depth={depth + 1} />
@@ -68,7 +68,7 @@ function Tree({
 type Rows = Record<string, unknown>[]
 function Coordinates({ rows, lat, lon }: { rows: Rows; lat: string; lon: string }) {
   return (
-    <div className="mx-4 mt-2 mb-4 text-xs text-muted-foreground [&_svg]:mb-2 [&_svg]:max-h-96 [&_svg]:w-full [&_svg]:bg-sage [&_line]:stroke-border [&_circle]:fill-primary/80 [&_circle]:stroke-background">
+    <div className="mx-4 mt-2 mb-4 text-xs text-muted-foreground [&_svg]:mb-2 [&_svg]:max-h-96 [&_svg]:w-full [&_svg]:bg-paper [&_line]:stroke-border [&_circle]:fill-primary/80 [&_circle]:stroke-background">
       <svg viewBox="0 0 720 360" role="img" aria-label="Coordonnées en latitude et longitude">
         {Array.from({ length: 13 }, (_, i) => (
           <line key={i} x1={60 * i} x2={60 * i} y1="0" y2="360" />
@@ -82,7 +82,7 @@ function Coordinates({ rows, lat, lon }: { rows: Rows; lat: string; lon: string 
           </circle>
         ))}
       </svg>
-      <p>Longitude de −180° à 180° · Latitude de 90° à −90°</p>
+      <p>Longitude de −180° à 180° et latitude de 90° à −90°</p>
     </div>
   )
 }
@@ -161,7 +161,7 @@ export function OutputView({
       {output.stdout && <pre>{output.stdout}</pre>}
       {view && (
         <div
-          className="flex flex-wrap items-center gap-0.5 px-2.5 py-2 text-xs font-medium text-muted-foreground [&_button]:rounded-md [&_button]:px-2 [&_button]:py-1 [&_button:hover]:bg-sage [&_button:hover]:text-primary [&_[aria-pressed=true]]:bg-mint [&_[aria-pressed=true]]:text-primary group-data-[application]/doc:hidden"
+          className="flex flex-wrap items-center gap-0.5 px-2.5 py-2 text-xs font-medium text-muted-foreground [&_button]:rounded-md [&_button]:px-2 [&_button]:py-1 [&_button:hover]:bg-paper [&_button:hover]:text-primary [&_[aria-pressed=true]]:bg-active [&_[aria-pressed=true]]:text-primary group-data-[application]/doc:hidden"
           role="group"
           aria-label={'Affichage de ' + cell.name}
         >

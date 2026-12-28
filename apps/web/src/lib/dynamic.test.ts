@@ -78,9 +78,9 @@ describe('Références Markdown', () => {
     expect(displayValue(doc, outputs, 'synthese')).toMatch(/introuvable/)
     expect(displayValue(doc, outputs, 'inconnue')).toMatch(/introuvable/)
     outputs.a = { ...result('ancienne valeur'), stale: true }
-    expect(displayValue(doc, outputs, 'total_ht')).toBe('⟨total_ht à calculer⟩')
+    expect(displayValue(doc, outputs, 'total_ht')).toBe('Résultat à calculer (total_ht)')
     outputs.a = { ...result(null), error: 'message privé' }
-    expect(displayValue(doc, outputs, 'total_ht')).toBe('⟨total_ht en erreur⟩')
+    expect(displayValue(doc, outputs, 'total_ht')).toBe('Calcul en erreur (total_ht)')
   })
 
   it('rend le texte injecté littéralement sans créer de HTML, lien, formatage ou nouvelle interpolation', () => {
@@ -120,7 +120,7 @@ describe('Références Markdown', () => {
     expect(describeValue({ a: 1, b: 2 })).toBe('2 champs')
     expect(describeValue(true)).toBe('Oui')
     expect(describeValue(false)).toBe('Non')
-    expect(describeValue(null)).toBe('—')
+    expect(describeValue(null)).toBe('Sans valeur')
     expect(describeValue('a'.repeat(401))).toMatch(/^a{1,399}…$/)
   })
 })

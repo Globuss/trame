@@ -23,7 +23,7 @@ export function SqlEngineField({
   const id = useId()
   return (
     <fieldset
-      className="min-w-0 text-ui [&_legend]:font-medium [&>div]:my-1.5 [&>div]:grid [&>div]:grid-cols-2 [&>div]:gap-1 [&>div]:rounded-lg [&>div]:border [&>div]:border-input [&>div]:p-1 [&_label]:flex [&_label]:min-h-8 [&_label]:cursor-pointer [&_label]:items-center [&_label]:justify-center [&_label]:gap-2 [&_label]:rounded-md [&_label]:font-medium [&_label]:text-subtle [&_label:hover]:bg-sage [&_label:has(:checked)]:bg-mint [&_label:has(:checked)]:text-accent-foreground [&_label:has(:disabled)]:cursor-not-allowed [&_label:has(:disabled)]:text-muted-foreground [&_p]:text-xs"
+      className="min-w-0 text-ui [&_legend]:font-medium [&>div]:my-1.5 [&>div]:grid [&>div]:grid-cols-2 [&>div]:gap-1 [&>div]:rounded-lg [&>div]:border [&>div]:border-input [&>div]:p-1 [&_label]:flex [&_label]:min-h-8 [&_label]:cursor-pointer [&_label]:items-center [&_label]:justify-center [&_label]:gap-2 [&_label]:rounded-md [&_label]:font-medium [&_label]:text-subtle [&_label:hover]:bg-paper [&_label:has(:checked)]:bg-active [&_label:has(:checked)]:text-accent-foreground [&_label:has(:disabled)]:cursor-not-allowed [&_label:has(:disabled)]:text-muted-foreground [&_p]:text-xs"
       aria-describedby={id}
     >
       <legend>Moteur SQL</legend>
@@ -99,8 +99,8 @@ export function QueryDialog({
       <div className="grid min-w-0 grid-cols-1 gap-3 [&_label]:flex-[1_1_132px]">
         <details className={ui.queryFields}>
           <summary>
-            {requireDuckDB && 'Aperçu · '}
-            {rows.length.toLocaleString('fr-FR')} ligne{rows.length > 1 ? 's' : ''} · {columns.length}{' '}
+            {requireDuckDB && 'Aperçu de '}
+            {rows.length.toLocaleString('fr-FR')} ligne{rows.length > 1 ? 's' : ''} et {columns.length}{' '}
             colonne{columns.length > 1 ? 's' : ''}
           </summary>
           <dl>

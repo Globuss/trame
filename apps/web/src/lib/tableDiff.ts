@@ -150,7 +150,11 @@ export function compareTables(before: unknown, after: unknown, selected?: string
 
   const suggestion =
     selected === undefined && options[0].issue
-      ? '« ' + options[0].name + ' » · ' + options[0].issue + '. Vérifiez la clé proposée.'
+      ? 'La colonne « ' +
+        options[0].name +
+        ' » ne convient pas. ' +
+        options[0].issue +
+        '. Vérifiez la clé proposée.'
       : undefined
   if (previous === current) return { options, key, changes, suggestion }
 

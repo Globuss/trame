@@ -3,44 +3,47 @@
 @custom-variant dark (&:where(.dark,.dark *));
 
 @theme {
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
   --font-serif: 'Source Serif 4 Variable', Georgia, serif;
   --font-mono: 'JetBrains Mono Variable', monospace;
   --color-background: #fff;
-  --color-foreground: #202c29;
-  --color-primary: #166452;
+  --color-foreground: #24231f;
+  --color-heading: #191914;
+  --color-primary: #b8340d;
   --color-primary-foreground: #fff;
-  --color-secondary: #f3f5f2;
-  --color-secondary-foreground: #31433d;
-  --color-muted: #f4f6f3;
-  --color-muted-foreground: #62706a;
-  --color-accent: #e9efea;
-  --color-accent-foreground: #124e40;
+  --color-secondary: #f5f3ed;
+  --color-secondary-foreground: #403f39;
+  --color-muted: #f6f5f1;
+  --color-muted-foreground: #65625b;
+  --color-accent: #eae8df;
+  --color-accent-foreground: #282520;
   --color-popover: #fff;
-  --color-popover-foreground: #202c29;
-  --color-destructive: #b13c2d;
-  --color-border: #e1e6e1;
-  --color-input: #d9dedb;
-  --color-ring: #2a8871;
-  --color-sage: #f5f7f4;
-  --color-mint: #e1efe8;
-  --radius-md: 0.375rem;
-  --text-ui: 0.8125rem;
-  --text-ui--line-height: 1.5;
-  --text-caption: 0.71875rem;
+  --color-popover-foreground: #24231f;
+  --color-destructive: #ab143c;
+  --color-border: #e3e1d9;
+  --color-input: #cbc9bf;
+  --color-ring: #cb4317;
+  --color-paper: #f5f3ed;
+  --color-active: #fce8dd;
+  --color-subtle: #494741;
+  --color-editor: #faf9f6;
+  --color-selection: #ffd2b8;
+  --color-warning: #855100;
+  --color-chart: #d83a14;
+  --color-comparison: #384d70;
+  --color-keyword: #7e3f85;
+  --color-literal: #ae431c;
+  --color-identifier: #285687;
+  --color-highlight: #ffe599;
+  --radius-md: 0.3125rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --text-ui: 0.84375rem;
+  --text-ui--line-height: 1.45;
+  --text-caption: 0.75rem;
   --text-caption--line-height: 1.5;
-  --color-subtle: #42514b;
-  --color-heading: #1c342d;
-  --color-editor: #f8faf8;
-  --color-selection: #cae8dc;
-  --color-warning: #945015;
-  --color-chart: #137861;
-  --color-comparison: #ce8250;
-  --color-keyword: #8051aa;
-  --color-literal: #bb542e;
-  --color-identifier: #245d9b;
-  --color-highlight: #fbe2ae;
-  --shadow-flyout: 0 6px 25px #152b2214, 0 1px 5px #152b2208;
+  --ease-paper: cubic-bezier(0.2, 0, 0, 1);
+  --shadow-flyout: 0 8px 26px #28241912, 0 2px 6px #2824190d;
 }
 
 @layer base {
@@ -59,7 +62,7 @@
   button,
   a,
   summary {
-    @apply touch-manipulation no-underline;
+    @apply touch-manipulation no-underline transition-colors duration-150 ease-paper;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;

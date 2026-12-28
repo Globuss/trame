@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Toolbar } from 'radix-ui'
 import {
   AtSign,
@@ -25,7 +26,8 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu'
 import {
-  Dialog,
+  ConditionalDialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -78,12 +80,7 @@ function LinkDialog({
     }
   }
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close()
-      }}
-    >
+    <ConditionalDialog onClose={close}>
       <DialogContent
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -132,14 +129,16 @@ function LinkDialog({
                 Retirer le lien
               </Button>
             )}
-            <Button type="button" variant="outline" onClick={close}>
-              Annuler
-            </Button>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Annuler
+              </Button>
+            </DialogClose>
             <Button type="submit">{initial.address ? 'Appliquer' : 'Insérer'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+    </ConditionalDialog>
   )
 }
 
@@ -255,7 +254,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
               </TooltipTrigger>
               <TooltipContent>
                 {label}
-                {key && ' · Ctrl/⌘ + ' + key}
+                {key && <kbd className="ml-2">Ctrl/⌘ + {key}</kbd>}
               </TooltipContent>
             </Tooltip>
           ))}
@@ -316,14 +315,14 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
       </>
     ),
     preview: markdown && (
-      <section
-        id={previewId}
-        aria-label="Aperçu de la note"
-        hidden={!preview}
-        className="max-h-80 overflow-auto border-t border-border bg-background px-4 py-3 text-foreground [overflow-wrap:anywhere]"
-      >
-        {preview && <Note source={cell.source} doc={doc} results={outputs} />}
-      </section>
+      <Disclosure id={previewId} open={preview}>
+        <section
+          aria-label="Aperçu de la note"
+          className="max-h-80 overflow-auto border-t bg-background px-4 py-3 text-foreground wrap-anywhere"
+        >
+          <Note source={cell.source} doc={doc} results={outputs} />
+        </section>
+      </Disclosure>
     ),
   }
 }

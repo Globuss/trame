@@ -214,7 +214,7 @@ export async function readTables(
       // Une page de garde ou de notes ne doit pas bloquer les autres feuilles.
       // Les limites globales du classeur ont déjà été appliquées.
       if (!reportSkipped || !(error instanceof Error)) throw error
-      issues.push('« ' + sheet + ' » — ' + error.message)
+      issues.push('Feuille « ' + sheet + ' » ignorée. ' + error.message)
     }
   }
   if (!tables.length) throw new Error(issues[0] ?? 'Le classeur ne contient aucune feuille de données.')

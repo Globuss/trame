@@ -28,7 +28,7 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
     const param = parseParameter(cell.source)
     return (
       <p className="text-sm text-subtle">
-        {param.label} · <strong>{displayText(param.value)}</strong>
+        {param.label} <strong className="ml-2">{displayText(param.value)}</strong>
       </p>
     )
   }
@@ -55,12 +55,12 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
         <>
           {(rows.length > 50 || keys.length > columns.length) && (
             <p className="text-xs text-muted-foreground">
-              Extrait · {Math.min(50, rows.length)} lignes sur {rows.length} · {columns.length} colonnes
-              sur {keys.length}
+              Cet extrait montre {Math.min(50, rows.length)} ligne{rows.length > 1 ? 's' : ''} sur{' '}
+              {rows.length} et {columns.length} colonne{columns.length > 1 ? 's' : ''} sur {keys.length}.
             </p>
           )}
           <table className="w-full table-fixed text-left text-xs tabular-nums [&_tr]:break-inside-avoid [&_:is(td,th)]:border-b [&_:is(td,th)]:p-2 [&_:is(td,th)]:align-top">
-            <thead className="bg-sage">
+            <thead className="bg-paper">
               <tr>
                 {columns.map((k) => (
                   <th key={k}>{k}</th>
@@ -92,7 +92,7 @@ export function Report({ doc, results, close }: { doc: Notebook; results: Output
       (!results[c.id] || results[c.id].error || results[c.id].stale),
   )
   return (
-    <div className="h-dvh overflow-auto bg-sage print:h-auto print:overflow-visible print:bg-background">
+    <div className="h-dvh overflow-auto bg-paper animate-in fade-in duration-200 print:animate-none print:h-auto print:overflow-visible print:bg-background">
       <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-background px-5 py-3 print:hidden">
         <Button autoFocus variant="ghost" onClick={close}>
           <ArrowLeft /> Retour

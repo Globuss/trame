@@ -98,11 +98,11 @@ export function Sharing({
         body="Votre collègue importe le fichier dans Trame, renseigne les champs et lance le calcul. Le code reste consultable en mode Édition."
       >
         <div className="space-y-3 text-ui">
-          <div className="rounded-lg bg-sage p-3">
+          <div className="rounded-lg bg-paper p-3">
             <b className="font-semibold">{doc.title || 'Sans titre'}</b>
             <p className="mt-1 text-muted-foreground">
               {parameters.length
-                ? parameters.length + (parameters.length === 1 ? ' champ' : ' champs') + ' à remplir · '
+                ? parameters.length + (parameters.length === 1 ? ' champ' : ' champs') + ' à remplir. '
                 : ''}
               {required === 0
                 ? 'Aucun fichier à fournir'
@@ -186,7 +186,7 @@ export function Sharing({
       </div>
       <div className="grid gap-2">
         <h3 className="text-xs font-medium text-muted-foreground">
-          Fichiers de travail · sans les résultats ni le journal
+          Fichiers de travail sans les résultats ni le journal
         </h3>
         {(Object.keys(formats) as (keyof typeof formats)[]).map((key) => {
           const { title, description, icon: Icon } = formats[key]

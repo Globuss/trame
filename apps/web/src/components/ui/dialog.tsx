@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { cn } from '@/lib/utils'
+import { cn, activeTrigger } from '@/lib/utils'
 import { XIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
@@ -9,6 +9,57 @@ import { Button } from '@/components/ui/button'
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
+}
+
+const AfterDismiss = React.createContext<((event: Event) => void) | null>(null)
+
+/** Une fenêtre montée à la demande garde son parent jusqu’à la sortie native de Radix. */
+function ConditionalDialog({
+  children,
+  onClose,
+  dismissible = true,
+}: {
+  children: React.ReactNode
+  onClose: () => void
+  dismissible?: boolean
+}) {
+  const [open, setOpen] = React.useState(true)
+  const dismissing = React.useRef(false)
+  // Capturer le déclencheur avant que le champ autoFocus reçoive le focus.
+  const [opener] = React.useState(activeTrigger)
+  React.useLayoutEffect(
+    () => () => {
+      dismissing.current = false
+    },
+    [],
+  )
+  function finish(event: Event) {
+    if (!dismissing.current) return
+    dismissing.current = false
+    if (!dismissible) {
+      setOpen(true)
+      return
+    }
+    if (!event.defaultPrevented && document.activeElement === document.body && opener?.isConnected) {
+      event.preventDefault()
+      opener.focus({ preventScroll: true })
+    }
+    onClose()
+  }
+  return (
+    <AfterDismiss.Provider value={finish}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && !dismissible) return
+          dismissing.current = !next
+          setOpen(next)
+        }}
+      >
+        {children}
+      </Dialog>
+    </AfterDismiss.Provider>
+  )
 }
 
 function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
@@ -28,7 +79,8 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        'fixed inset-0 z-50 bg-foreground/30 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out',
+        'fade-in-0 fade-out-0 data-[state=open]:animation-duration-180 data-[state=open]:ease-paper data-[state=closed]:animation-duration-120 data-[state=closed]:ease-in',
         className,
       )}
       {...props}
@@ -39,30 +91,42 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
 function DialogContent({
   className,
   children,
+  onCloseAutoFocus,
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  const afterDismiss = React.useContext(AfterDismiss)
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg',
+          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-popover p-6 text-popover-foreground shadow-flyout outline-none sm:max-w-lg',
+          'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out fade-in-0 fade-out-0 slide-in-from-bottom-1.5 slide-out-to-bottom-1',
+          'data-[state=open]:animation-duration-180 data-[state=open]:ease-paper data-[state=closed]:animation-duration-130 data-[state=closed]:ease-in data-[state=closed]:pointer-events-none!',
           className,
         )}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          afterDismiss?.(event)
+        }}
         {...props}
       >
         {children}
         {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-          >
-            <XIcon />
-            <span className="sr-only">Fermer</span>
+          <DialogPrimitive.Close asChild>
+            <Button
+              data-slot="dialog-close"
+              variant="ghost"
+              size="icon-sm"
+              className="absolute top-3 right-3 text-muted-foreground"
+            >
+              <XIcon />
+              <span className="sr-only">Fermer</span>
+            </Button>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
@@ -108,7 +172,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-lg leading-none font-semibold', className)}
+      className={cn('pr-7 font-serif text-xl leading-tight font-semibold text-heading', className)}
       {...props}
     />
   )
@@ -128,6 +192,7 @@ function DialogDescription({
 }
 
 export {
+  ConditionalDialog,
   Dialog,
   DialogClose,
   DialogContent,

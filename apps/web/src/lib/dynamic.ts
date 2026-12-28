@@ -9,7 +9,7 @@ const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 })
 export function describeValue(value: unknown) {
   if (Array.isArray(value))
     return number.format(value.length) + (value.length > 1 ? ' lignes' : ' ligne')
-  if (value === null || value === undefined) return '—'
+  if (value === null || value === undefined) return 'Sans valeur'
   if (typeof value === 'number') return number.format(value)
   if (typeof value === 'boolean') return value ? 'Oui' : 'Non'
   if (typeof value === 'object') {
@@ -21,12 +21,12 @@ export function describeValue(value: unknown) {
 }
 export function displayValue(doc: Notebook, results: Outputs, name: string) {
   const cell = doc.cells.find((c) => c.name === name && c.type !== 'markdown')
-  if (!cell) return '⟨' + name + ' introuvable⟩'
+  if (!cell) return 'Cellule « ' + name + ' » introuvable'
   if (cell.type === 'parameter') return describeValue(parseParameter(cell.source).value)
   const out = results[cell.id]
-  if (!out || out.stale) return '⟨' + name + ' à calculer⟩'
-  if (out.error) return '⟨' + name + ' en erreur⟩'
-  if (cell.parquet) return 'Aperçu Parquet · ' + describeValue(out.value)
+  if (!out || out.stale) return 'Résultat à calculer (' + name + ')'
+  if (out.error) return 'Calcul en erreur (' + name + ')'
+  if (cell.parquet) return describeValue(out.value) + ' dans l’aperçu Parquet'
   return describeValue(out.value)
 }
 // Interpolate only parsed text nodes. Results cannot introduce links, HTML or new Markdown.

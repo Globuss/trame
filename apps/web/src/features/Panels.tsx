@@ -3,7 +3,8 @@ import { useState, type ReactNode } from 'react'
 import { Clock3, GitFork, X, FolderOpen, ArrowDown, History, ChevronRight } from 'lucide-react'
 import { parameterKinds, parseParameter, planExecution, type Notebook } from '@trame/domain'
 import {
-  Dialog,
+  ConditionalDialog,
+  DialogClose,
   DialogTitle,
   DialogContent,
   DialogDescription,
@@ -116,26 +117,23 @@ export function Modal({
   title,
   body,
   close,
+  dismissible = true,
   children,
 }: {
   title: string
   body: string
   close: () => void
+  dismissible?: boolean
   children?: ReactNode
 }) {
   return (
-    <Dialog
-      open
-      onOpenChange={(v) => {
-        if (!v) close()
-      }}
-    >
-      <DialogContent className={ui.modal}>
+    <ConditionalDialog onClose={close} dismissible={dismissible}>
+      <DialogContent className={ui.modal} showCloseButton={dismissible}>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{body}</DialogDescription>
         {children}
       </DialogContent>
-    </Dialog>
+    </ConditionalDialog>
   )
 }
 export function NameDialog({
@@ -177,9 +175,11 @@ export function NameDialog({
           />
         </label>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={close}>
-            Annuler
-          </Button>
+          <DialogClose asChild>
+            <Button type="button" variant="outline">
+              Annuler
+            </Button>
+          </DialogClose>
           <Button>{initial ? 'Enregistrer' : 'Créer le carnet'}</Button>
         </DialogFooter>
       </form>
@@ -224,14 +224,16 @@ export function Inspector({
           <ChevronRight className="ml-auto size-4 text-muted-foreground" />
         </span>
         <small>
-          {c.parquet ? 'Parquet' : types[c.type]} ·{' '}
-          {r?.stale
-            ? 'À relancer'
-            : r?.error
-              ? 'En erreur'
-              : r?.revision
-                ? 'Version ' + r.revision
-                : 'À exécuter'}
+          {c.parquet ? 'Parquet' : types[c.type]}{' '}
+          <span className="ml-2">
+            {r?.stale
+              ? 'À relancer'
+              : r?.error
+                ? 'En erreur'
+                : r?.revision
+                  ? 'Version ' + r.revision
+                  : 'À exécuter'}
+          </span>
         </small>
         {recorded && recorded !== r?.revision && (
           <small>Dernier calcul avec la version {recorded}</small>
@@ -267,7 +269,7 @@ export function Inspector({
             </details>
           )}
           <ArrowDown className="mx-auto my-2 size-4 text-muted-foreground" />
-          <div className="rounded-lg border border-ring/30 bg-mint p-3">
+          <div className="rounded-lg border border-ring/30 bg-active p-3">
             <div className="mb-1 text-xs text-accent-foreground">Cellule sélectionnée</div>
             <b className="flex items-center gap-2 font-mono text-heading">
               <Glyph type={cell.type} />
@@ -283,7 +285,7 @@ export function Inspector({
             {version && (
               <Button variant="outline" className="mt-3" size="sm" onClick={() => explore(cell.id)}>
                 <History />
-                Résultat et versions · v{version.revision}
+                Résultat et versions <span>v{version.revision}</span>
               </Button>
             )}
           </div>
@@ -316,7 +318,7 @@ export function Inspector({
                   {e.type}
                   <small>
                     {e.id && get(e.id)?.name}
-                    {e.ms !== undefined ? ' · ' + e.ms + ' ms' : ''}
+                    {e.ms !== undefined && <span className="ml-2">{e.ms} ms</span>}
                   </small>
                 </div>
               </div>
@@ -474,7 +476,9 @@ export function Help({ close, privacy }: { close: () => void; privacy: boolean }
         {privacy ? <PrivacyGuide /> : <QuickGuide />}
       </div>
       <DialogFooter>
-        <Button onClick={close}>Compris</Button>
+        <DialogClose asChild>
+          <Button type="button">Compris</Button>
+        </DialogClose>
       </DialogFooter>
     </Modal>
   )
@@ -501,8 +505,8 @@ export function exportMarkdown(doc: Notebook) {
         const display = typeof value === 'boolean' ? (value ? 'Oui' : 'Non') : String(value)
         return [
           '## ' + c.name,
-          'Paramètre · ' + parameterKinds[kind] + ' · ' + literal(label),
-          'Valeur · ' + (display ? literal(display) : 'Texte vide'),
+          'Paramètre « ' + literal(label) + ' » de type ' + parameterKinds[kind],
+          display ? 'Valeur « ' + literal(display) + ' »' : 'Texte vide',
         ].join('\n\n')
       }
       let size = 3
@@ -511,7 +515,7 @@ export function exportMarkdown(doc: Notebook) {
       const inputs = c.dependsOn.map((id) => doc.cells.find((d) => d.id === id)?.name)
       return [
         '## ' + c.name,
-        inputs.length ? 'Entrées · ' + inputs.join(', ') : '',
+        inputs.length ? 'Utilise ' + inputs.join(', ') : '',
         codeFence + (['data', 'chart'].includes(c.type) ? 'json' : c.type),
         c.source,
         codeFence,

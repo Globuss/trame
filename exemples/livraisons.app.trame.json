@@ -22,7 +22,7 @@
       "id": "6da7a4bd-8c5f-48cb-af59-94e6bd3a5374",
       "type": "markdown",
       "name": "bilan",
-      "source": "**Relances à préparer** · {{a_relancer}}",
+      "source": "**Relances à préparer**\n\n{{a_relancer}}",
       "dependsOn": []
     },
     {
