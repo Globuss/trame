@@ -70,11 +70,11 @@ La version actuelle de Pyodide 314.0.8 fournit Python 3.14.2. Le fichier `pyodid
 - Un `DataFrame` produit une liste de lignes. Utiliser des noms de colonnes textuels distincts. Pour conserver l’index, appeler `reset_index()` avant de renvoyer le tableau.
 - Une `Series` ou un tableau NumPy produit une liste. Les scalaires NumPy booléens, entiers et flottants sont convertis en valeurs Python usuelles. Les horodatages pandas sont convertis en texte ISO.
 - Les données manquantes d’un `DataFrame` ou d’une `Series` deviennent `null`. Les autres nombres non finis, dont les `NaN` d’un tableau NumPy, doivent être nettoyés avant le retour. Les limites de taille et de durée incluent la conversion et le chargement des paquets.
-- Les fonctions Python utilisant NumPy ou pandas peuvent alimenter une autre cellule via leur résultat JSON. Le sous-ensemble des fonctions directement appelables depuis JavaScript et TypeScript demeure limité aux définitions autonomes décrites ci-dessous.
+- Les fonctions Python utilisant NumPy ou pandas peuvent alimenter une autre cellule via leur résultat JSON. Pour les appeler directement depuis JavaScript ou TypeScript, activer le mode interactif.
 
 ## Appeler une fonction Python depuis TypeScript ou JavaScript
 
-Une cellule Python peut définir une fonction autonome avec `def`. Lorsqu’elle réussit, le champ facultatif `functions` du résultat décrit les fonctions éligibles avec leur nom, leur signature et leur documentation. La cellule conserve sa sortie JSON habituelle. Si elle contient uniquement une définition, `value` vaut `null`.
+Une cellule Python peut définir une fonction avec `def`. Lorsqu’elle réussit, le champ facultatif `functions` du résultat décrit les fonctions éligibles avec leur nom, leur signature et leur documentation. La cellule conserve sa sortie JSON habituelle. Si elle contient uniquement une définition, `value` vaut `null`.
 
 ```ts
 const session = new KernelSession()
@@ -85,7 +85,7 @@ const producteur = await session.run('python', source, {})
 const fonction = producteur.functions?.find((f) => f.name === 'total')
 if (!fonction) throw new Error('Fonction indisponible')
 const resultat = await session.run('typescript', 'const prix: number = 150; total(prix, 4)', {}, false, [
-  { cellId: 'tarifs', source, name: fonction.name, alias: 'total' },
+  { language: 'python', revision: 1, cellId: 'tarifs', source, name: fonction.name, alias: 'total' },
 ])
 // resultat.value vaut 600. total(150) donnerait 150.
 session.dispose()
@@ -93,11 +93,11 @@ session.dispose()
 
 Le cinquième argument de `run` sélectionne les fonctions issues des dépendances directes. L’appelant doit utiliser la source de l’exécution réussie et écarter les résultats périmés. Un alias ne peut pas porter le nom d’une entrée JSON ou d’une autre fonction liée.
 
-Dans le navigateur, le worker JavaScript ou TypeScript charge Pyodide à la première liaison et analyse à nouveau l’arbre syntaxique Python. Il compile chaque définition admise dans un espace distinct. Les autres instructions de la cellule, par exemple un `print` ou un calcul, ne sont jamais rejouées. Dans QuickJS, chaque rappel est limité à une fonction et échange des chaînes JSON. Les fonctions sont révoquées après la cellule, même si le script en a conservé une copie en mode interactif.
+En mode reproductible, le worker JavaScript ou TypeScript du navigateur charge Pyodide à la première liaison et analyse à nouveau l’arbre syntaxique Python. Il compile chaque définition admise dans un espace distinct. Les autres instructions de la cellule, par exemple un `print` ou un calcul, ne sont jamais rejouées. Dans QuickJS, chaque rappel est limité à une fonction et échange des chaînes JSON. Les fonctions sont révoquées après la cellule, même si le script en a conservé une copie en mode interactif.
 
 Avec [Podman](../../runners/README.md#fonctions-python), Node communique avec CPython dans le conteneur de la cellule appelante. Les deux modes utilisent le même [analyseur des fonctions autonomes](./src/standalone.py).
 
-### Sous-ensemble pris en charge
+### Fonctions autonomes en mode reproductible
 
 - Utiliser des définitions synchrones en tête de module, des arguments positionnels et des valeurs par défaut scalaires littérales. Les annotations simples comme `int`, `float`, `str`, `list[dict]` ou `int | None` sont facultatives. Elles décrivent la signature sans imposer de validation de types.
 - Les noms commencent par une minuscule ASCII et contiennent ensuite des lettres ASCII, des chiffres ou des traits de soulignement. Longueur maximale de 64 caractères pour le nom et de 160 pour l’alias. Les mots réservés et certains noms globaux JavaScript sont exclus.
@@ -107,7 +107,24 @@ Avec [Podman](../../runners/README.md#fonctions-python), Node communique avec CP
 
 ## Mode interactif
 
-Avec `true` en quatrième argument, la session conserve un worker par langage. JavaScript et TypeScript utilisent deux contextes QuickJS indépendants. Exécuter les appels l’un après l’autre. Pour échanger des données entre langages, continuer à déclarer les dépendances.
+Avec `true` en quatrième argument, Python, JavaScript et TypeScript partagent un worker. Les deux contextes QuickJS restent indépendants et appellent la même instance Pyodide. SQLite conserve un worker séparé. Exécuter les appels l’un après l’autre.
+
+Les fonctions Python synchrones définies au premier niveau, sans décorateur ni paramètre obligatoire réservé aux arguments nommés, peuvent utiliser des imports et des variables de session. Les générateurs et les fonctions privées sont exclus. [LiveFunctions](./src/live.py) lit la signature sans évaluer les annotations ni afficher les valeurs par défaut. Une publication identifie la définition active par son nom et un identifiant éphémère. Le moteur vérifie l’identité de la fonction et de son code avant chaque appel.
+
+```ts
+const session = new KernelSession()
+await session.run('python', 'import math\ncoefficient = 3', {}, true)
+const definition = await session.run('python', 'def calcul(x): return coefficient * math.sqrt(x)', {}, true)
+if (!definition.publication) throw new Error('Fonction indisponible')
+const appel = await session.run('typescript', 'calcul(16)', {}, true, [{
+  language: 'python', cellId: 'mesures', revision: 1, source: '',
+  name: 'calcul', alias: 'calcul', publication: definition.publication,
+}])
+// appel.value vaut 12
+session.dispose()
+```
+
+La liaison ne transmet aucune source Python. Les mêmes limites de 2 Mio par sens et de 64 liaisons s’appliquent. Les valeurs de retour NumPy et pandas suivent les conversions des cellules Python. Une fonction peut modifier les données du kernel. Le registre conserve la version de sa définition et les types échangés sans capturer son état implicite.
 
 ```ts
 const session = new KernelSession()
@@ -123,7 +140,7 @@ Les entrées déclarées restent disponibles pendant la cellule. À la fin du ca
 - JavaScript et TypeScript conservent leurs variables globales. Utiliser `var` ou une affectation pour une cellule réexécutable. Redéclarer un `let` ou un `const` global provoque une erreur. Donner aux entrées des noms distincts de ces variables.
 - SQLite crée une table temporaire par entrée compatible. Une table permanente portant le même nom reste accessible via `main`. Réserver les noms des entrées aux tables temporaires du moteur. Pour conserver des données, utiliser par exemple `CREATE TABLE archive AS SELECT * FROM ventes`. Terminer chaque transaction explicite par `COMMIT` ou `ROLLBACK` dans la même cellule.
 
-Une erreur d’exécution ou un dépassement du délai détruit le worker du langage concerné. Relancer les cellules qui ont créé son état. Le premier appel en mode isolé et `session.dispose()` effacent tous les workers interactifs. DuckDB fait exception. Chaque requête crée une base neuve et laisse intacts les autres moteurs interactifs.
+Une erreur de script réinitialise le contexte du langage concerné. Un arrêt forcé du worker partagé réinitialise les trois langages. Relancer les cellules qui ont créé son état. Le premier appel en mode isolé et `session.dispose()` effacent tous les workers interactifs. DuckDB fait exception. Chaque requête crée une base neuve et laisse intacts les autres moteurs interactifs.
 
 ## Comportement des langages
 
@@ -141,7 +158,7 @@ Conserver les identifiants longs ou comportant des zéros initiaux sous forme de
 
 - Le délai de 30 secondes inclut le chargement du moteur. Limites en UTF-8 de 2 Mio pour le code, 8 Mio pour les entrées JSON réunies, 2 Mio pour le résultat et 64 Kio pour l’affichage.
 - QuickJS limite son tas à 64 Mio. Les autres moteurs et les opérations intermédiaires peuvent consommer davantage de mémoire avant le contrôle des sorties.
-- Le worker reçoit le mode, le langage, le code, les entrées déclarées et la source des cellules Python liées par fonction. Les moteurs n’ont besoin d’aucune clé de modèle, d’aucun CDN ni d’aucune télémétrie.
+- Le worker reçoit le mode, le langage, le code, les entrées déclarées et, en mode reproductible, la source des cellules Python liées par fonction. Les moteurs n’ont besoin d’aucune clé de modèle, d’aucun CDN ni d’aucune télémétrie.
 - Exécuter uniquement du code de confiance, y compris pour les cellules issues d’un fichier importé ou proposées par une IA. Le worker sépare le calcul de l’interface et permet de l’arrêter. Les restrictions sur le pont JavaScript de Pyodide réduisent les accès accidentels. Elles ne constituent pas une isolation de sécurité pour du code hostile. Un service exécutant du code tiers nécessiterait une isolation supplémentaire et des quotas indépendants.
 
 ## Tests

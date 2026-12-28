@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "exemple-numpy-typescript",
+  "title": "Simuler une hausse de prix",
+  "updatedAt": "2026-12-28T22:22:00.000Z",
+  "cells": [
+    {
+      "id": "guide",
+      "type": "markdown",
+      "name": "guide",
+      "source": "Dans **Outils du carnet**, ouvrez **Mode de calcul** puis choisissez **Interactif**. Cliquez sur **Tout exécuter**. Python calcule le prix moyen et simule une hausse de 20 %. TypeScript vérifie la simulation.",
+      "dependsOn": []
+    },
+    {
+      "id": "hypothese",
+      "type": "python",
+      "name": "hypothese",
+      "source": "import numpy as np\ncoefficient = 1.2",
+      "dependsOn": []
+    },
+    {
+      "id": "prix",
+      "type": "python",
+      "name": "prix",
+      "source": "def analyser(valeurs: list[float]) -> dict:\n    \"\"\"Renvoie la moyenne avant et après application du coefficient.\"\"\"\n    moyenne = np.mean(valeurs)\n    return {\"initial\": moyenne, \"ajuste\": round(moyenne * coefficient, 2)}",
+      "dependsOn": ["hypothese"]
+    },
+    {
+      "id": "simulation",
+      "type": "typescript",
+      "name": "simulation",
+      "source": "var prixSimules = analyser([10, 20, 30])\nif (prixSimules.initial !== 20) throw new Error(\"Moyenne incorrecte\")\nprixSimules.ajuste",
+      "dependsOn": ["prix"],
+      "bindings": [{ "cellId": "prix", "name": "analyser", "alias": "analyser" }]
+    },
+    {
+      "id": "suite",
+      "type": "markdown",
+      "name": "suite",
+      "source": "Le prix moyen passe de **20 €** à **{{simulation}} €**. Remplacez `1.2` par `1.5` dans **hypothese** puis relancez le carnet. Le prix simulé doit passer à **30 €**.",
+      "dependsOn": []
+    }
+  ]
+}

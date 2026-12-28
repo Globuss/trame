@@ -52,6 +52,7 @@ service-account*.json
 !exemples/suivi.csv
 !exemples/livraisons-modele.trame.json
 !exemples/livraisons.app.trame.json
+!exemples/numpy-typescript.trame.json
 !exemples/jour-2/commandes.csv
 !exemples/jour-2/suivi.csv
 
