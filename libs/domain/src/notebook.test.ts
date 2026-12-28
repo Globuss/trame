@@ -263,3 +263,44 @@ describe('Transmettre le carnet', () => {
     ).toThrow(/Date/)
   })
 })
+
+describe('Saisir une requête dans un carnet chargé', () => {
+  function edit(doc: Notebook, source: string) {
+    return applyCommand(doc, { type: 'update', id: 'id-retards', patch: { source } }).notebook
+  }
+
+  it('partage uniquement les cellules validées, y compris les liens de fonction', () => {
+    const doc = example()
+    doc.cells[1].bindings = [{ cellId: 'id-colis', name: 'tarif', alias: 'prix' }]
+    const initial = edit(doc, 'SELECT')
+    const after = edit(initial, 'SELECT *')
+    const caller = after.cells[1]
+    expect(initial.cells[2]).not.toBe(after.cells[2])
+    expect(initial.cells[2].source).toBe('SELECT')
+    expect(caller).toBe(initial.cells[1])
+    expect(caller).not.toBe(doc.cells[1])
+    expect(Object.isFrozen(caller)).toBe(true)
+    expect(Object.isFrozen(caller.dependsOn)).toBe(true)
+    expect(Object.isFrozen(caller.bindings)).toBe(true)
+    expect(Object.isFrozen(caller.bindings![0])).toBe(true)
+    expect(() =>
+      applyCommand(after, {
+        type: 'update',
+        id: 'id-retards',
+        patch: { dependsOn: ['id-rapport'] },
+      }),
+    ).toThrow(/Cycle/)
+  })
+
+  it('compte les virgules, les échappements et les octets UTF-8 jusqu’à la limite exacte', () => {
+    const doc = example()
+    const size = 8 * 1024 * 1024
+    for (const index of [0, 3, 4, 5]) doc.cells[index].source = 'é'.repeat(1_000_000)
+    const prefix = 'SELECT "é"\n'
+    doc.cells[2].source = prefix
+    const padding = size - new TextEncoder().encode(serializeNotebook(doc)).byteLength
+    const full = edit(doc, prefix + 'x'.repeat(padding))
+    expect(new TextEncoder().encode(serializeNotebook(full)).byteLength).toBe(size)
+    expect(() => edit(full, full.cells[2].source + 'x')).toThrow(/8 Mio/)
+  })
+})

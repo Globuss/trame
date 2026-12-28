@@ -133,7 +133,7 @@ function readCell(input: unknown): Cell {
  * Copy only document fields. Execution results and service credentials belong
  * outside this aggregate. Authored source (including inline data) is preserved.
  */
-export function readDocument(input: unknown): { notebook: Notebook; json: string } {
+function validate(input: unknown, decode: (raw: unknown) => Cell): Notebook {
   const { schemaVersion, id, title, updatedAt, cells } = record(input)
   if (schemaVersion !== 1) throw new Error('Version de carnet non prise en charge.')
   if (typeof title !== 'string' || title.length > 256)
@@ -153,7 +153,7 @@ export function readDocument(input: unknown): { notebook: Notebook; json: string
   const doc: Notebook = { schemaVersion, id: identifier(id), title, updatedAt, cells: [] }
   let total = 0
   for (const raw of cells) {
-    const cell = readCell(raw)
+    const cell = decode(raw)
     if (names.has(cell.name)) throw new Error('Ce nom de cellule est déjà utilisé.')
     total += cell.source.length
     if (total > MAX_FILE) throw new Error('Le carnet dépasse 8 Mio.')
@@ -161,27 +161,62 @@ export function readDocument(input: unknown): { notebook: Notebook; json: string
     doc.cells.push(cell)
   }
   planExecution(doc)
+  return doc
+}
+
+// Seules les cellules intégralement validées et figées par le domaine peuvent
+// être partagées entre deux révisions. Le cache ne retient pas les anciennes.
+const bytes = new WeakMap<Cell, number>()
+
+function immutableCell(input: unknown): Cell {
+  if (bytes.has(input as Cell)) return input as Cell
+  const cell = readCell(input)
+  Object.freeze(cell.dependsOn)
+  if (cell.bindings) {
+    cell.bindings.forEach(Object.freeze)
+    Object.freeze(cell.bindings)
+  }
+  Object.freeze(cell)
+  bytes.set(cell, utf8.encode(JSON.stringify(cell)).byteLength)
+  return cell
+}
+
+/** Revalider le graphe sans sérialiser les tables inchangées à chaque frappe. */
+export function readRevision(input: unknown): Notebook {
+  const doc = validate(input, immutableCell)
+  // Le cadre JSON inclut déjà les crochets. Ajouter les cellules et les virgules.
+  let total = utf8.encode(JSON.stringify({ ...doc, cells: [] })).byteLength
+  total += Math.max(0, doc.cells.length - 1)
+  for (const cell of doc.cells) total += bytes.get(cell)!
+  if (total > MAX_FILE) throw new Error('Le carnet dépasse 8 Mio.')
+  return doc
+}
+
+export function readDocument(input: unknown): { notebook: Notebook; json: string } {
+  const doc = validate(input, readCell)
   const json = JSON.stringify(doc)
   assertSize(json, MAX_FILE, 'Le carnet dépasse 8 Mio.')
   return { notebook: doc, json }
 }
 
-/** La vue initiale est une préférence de présentation du fichier, jamais une autorisation. */
-export function openNotebook(json: string) {
+function decodeFile(json: string): unknown {
   if (typeof json !== 'string') throw new Error('Un fichier JSON est attendu.')
   assertSize(json, MAX_FILE, 'Le fichier dépasse 8 Mio.')
-  let input: unknown
   try {
-    input = JSON.parse(json)
+    return JSON.parse(json)
   } catch {
     throw new Error('Le fichier ne contient pas de JSON valide.')
   }
-  const { notebook } = readDocument(input)
-  return { notebook, application: record(input).openIn === 'application' }
+}
+
+/** La vue initiale est une préférence de présentation du fichier, jamais une autorisation. */
+export function openNotebook(json: string) {
+  const input = decodeFile(json)
+  return { notebook: readRevision(input), application: record(input).openIn === 'application' }
 }
 
 export function parseNotebook(json: string): Notebook {
-  return openNotebook(json).notebook
+  return readDocument(decodeFile(json)).notebook
 }
 
 export function serializeApplication(doc: Notebook, includeData = false): string {

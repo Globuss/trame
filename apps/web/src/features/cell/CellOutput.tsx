@@ -1,8 +1,25 @@
+import { memo } from 'react'
 import * as ui from '@/components/ui/notebook'
 import { FunctionSquare, Settings2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { OutputView } from '../OutputView'
 import type { CellViewState } from './useCellView'
+
+// Une frappe change la source du calcul, pas les lignes de sa dernière sortie.
+// Conserver aussi le tri et la page pendant que la requête est modifiée.
+const RenderedOutput = memo(
+  OutputView,
+  (before, after) =>
+    before.output.stale === true &&
+    before.output === after.output &&
+    before.reading === after.reading &&
+    before.cell.name === after.cell.name &&
+    before.cell.type === after.cell.type &&
+    before.cell.parquet === after.cell.parquet &&
+    before.onEdit === after.onEdit &&
+    before.onSql === after.onSql &&
+    before.onChart === after.onChart,
+)
 
 const placeholder =
   'grid min-h-27 place-items-center text-ui text-muted-foreground [&_button]:h-auto [&_button]:max-w-full [&_button]:wrap-anywhere [&_button]:whitespace-normal'
@@ -42,7 +59,7 @@ export function CellOutput({ view }: { view: CellViewState }) {
               : 'Le fichier reste lié à cet onglet.'}
           </p>
         )}
-        <OutputView
+        <RenderedOutput
           output={out}
           reading={reading}
           cell={cell}

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { Cell, Notebook } from '@trame/domain'
+import { useState, useSyncExternalStore } from 'react'
+import type { Cell } from '@trame/domain'
 import * as ui from '@/components/ui/notebook'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,7 +10,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
-import { asError, type Output } from '@/lib/session'
+import { asError, type Session } from '@/lib/session'
 import { Glyph } from '../Common'
 import { SqlEngineField, type SqlEngine } from '../QueryDialog'
 import { ChartFields } from './ChartFields'
@@ -19,17 +19,17 @@ import { eligibleSources, readConfig } from './settings'
 
 export function CellSettings({
   cell,
-  doc,
-  results,
+  session,
   save,
   onClose,
 }: {
   cell: Cell
-  doc: Notebook
-  results: Record<string, Output>
+  session: Session
   save: (patch: SettingsPatch) => void
   onClose: () => void
 }) {
+  // Les sources complètes ne servent que dans le dialogue ouvert.
+  const { doc, results } = useSyncExternalStore(session.subscribe, session.snapshot)
   const [name, setName] = useState(cell.name)
   const [deps, setDeps] = useState(cell.dependsOn)
   const [preferred, setEngine] = useState<SqlEngine>(cell.engine ?? 'sqlite')

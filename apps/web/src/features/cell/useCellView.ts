@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import type { Cell, CellType } from '@trame/domain'
-import type { Session } from '@/lib/session'
+import type { Cell, CellType, Notebook } from '@trame/domain'
+import type { Output, Session } from '@/lib/session'
 import { cellCommands } from './commands'
 
-type DocState = ReturnType<Session['snapshot']>
-// Un seul parcours du graphe par révision du document pour toutes les cellules.
+// Un seul parcours du graphe pour toutes les cellules.
 export function indexCells(cells: readonly Cell[]) {
   const names = new Map(cells.map((cell) => [cell.id, cell.name]))
   const consumers = new Map<string, Cell[]>()
@@ -18,17 +17,23 @@ export function indexCells(cells: readonly Cell[]) {
   return { names, consumers }
 }
 
-export type CellViewProps = {
+export type CellViewInput = {
   links: ReturnType<typeof indexCells>
   cell: Cell
   index: number
-  state: DocState
+  doc: Notebook
+  results: Record<string, Output>
+  execution: 'idle' | 'running' | 'waiting'
+  isolated: boolean
   session: Session
+  reading: boolean
+  autoFocus: boolean
+}
+
+export type CellViewProps = CellViewInput & {
   convert: (type: CellType, source: string) => void
   onNext: () => void
   upload: (csv?: string) => void
-  reading: boolean
-  autoFocus: boolean
   run: () => void
   trace: () => void
   assist: () => void
@@ -44,20 +49,22 @@ export type CellViewProps = {
 export function useCellView({
   cell,
   index,
-  state,
+  doc,
+  results,
+  execution,
+  isolated,
   session,
   reading,
   autoFocus,
   links,
   ...callbacks
 }: CellViewProps) {
-  const { doc, results, running } = state
   const out = results[cell.id]
   const [settings, showSettings] = useState(cell.type === 'parameter' && autoFocus && !reading)
   const [collapsed, collapse] = useState(false)
   const [editing, edit] = useState(cell.type === 'markdown' && !cell.source)
   const hasData = !!cell.source.trim() || session.hasFile(cell.id)
-  const executing = running === cell.id
+  const executing = execution === 'running'
   const consumers = links.consumers.get(cell.id) ?? []
   const inputs = cell.dependsOn
     .map((id) => links.names.get(id))
@@ -66,11 +73,12 @@ export function useCellView({
 
   return {
     cell,
+    session,
     index,
     doc,
     results,
     out,
-    running,
+    running: execution !== 'idle',
     reading,
     autoFocus,
     editing,
@@ -80,7 +88,7 @@ export function useCellView({
     executing,
     inputs,
     consumers,
-    isolated: !!state.environment,
+    isolated,
     ready: out && !out.error && !out.stale,
     actions: {
       ...callbacks,

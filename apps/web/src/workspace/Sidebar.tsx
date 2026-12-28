@@ -1,3 +1,5 @@
+import { memo } from 'react'
+import type { Cell } from '@trame/domain'
 import { readable } from '@/features/labels'
 import { CircleHelp, Clock3, FileUp, LoaderCircle, PanelLeft, Plus, ShieldCheck } from 'lucide-react'
 import * as ui from '@/components/ui/notebook'
@@ -71,33 +73,17 @@ export function Sidebar({ navigation, workspace, files }: Props) {
                 Sommaire <span>{doc.cells.length}</span>
               </h2>
               {doc.cells.map((c, i) => (
-                <button
+                <OutlineItem
                   key={c.id}
-                  className={ui.navAction}
-                  aria-current={active === c.id ? 'location' : undefined}
-                  onClick={() => jump(c.id)}
-                >
-                  <span
-                    className="font-mono text-[0.6875rem] tabular-nums text-sidebar-label"
-                    aria-hidden="true"
-                  >
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
-                  <Glyph type={c.type} inSidebar />
-                  <span className="truncate" title={c.name}>
-                    {readable(c.name)}
-                  </span>
-                  {state.results[c.id]?.stale ? (
-                    <span
-                      className="ml-auto size-2 shrink-0 rotate-45 rounded-xs bg-sidebar-warning"
-                      role="img"
-                      aria-label="À relancer"
-                      title="À relancer"
-                    />
-                  ) : state.running === c.id ? (
-                    <LoaderCircle className="animate-spin ml-auto" />
-                  ) : null}
-                </button>
+                  name={c.name}
+                  id={c.id}
+                  index={i}
+                  type={c.type}
+                  active={active === c.id}
+                  stale={state.results[c.id]?.stale}
+                  running={state.running === c.id}
+                  jump={jump}
+                />
               ))}
               {!doc.cells.length && <p className="pl-2 text-sidebar-label">Aucune cellule</p>}
             </nav>
@@ -131,3 +117,48 @@ export function Sidebar({ navigation, workspace, files }: Props) {
     </>
   )
 }
+
+type OutlineProps = Pick<Cell, 'id' | 'name' | 'type'> & {
+  index: number
+  active: boolean
+  stale?: boolean
+  running: boolean
+  jump: Navigation['jump']
+}
+
+const OutlineItem = memo(function OutlineItem({
+  id,
+  name,
+  type,
+  index,
+  active,
+  stale,
+  running,
+  jump,
+}: OutlineProps) {
+  return (
+    <button
+      className={ui.navAction}
+      aria-current={active ? 'location' : undefined}
+      onClick={() => jump(id)}
+    >
+      <span className="font-mono text-[0.6875rem] tabular-nums text-sidebar-label" aria-hidden="true">
+        {String(index + 1).padStart(2, '0')}
+      </span>
+      <Glyph type={type} inSidebar />
+      <span className="truncate" title={name}>
+        {readable(name)}
+      </span>
+      {stale ? (
+        <span
+          className="ml-auto size-2 shrink-0 rotate-45 rounded-xs bg-sidebar-warning"
+          role="img"
+          aria-label="À relancer"
+          title="À relancer"
+        />
+      ) : running ? (
+        <LoaderCircle className="animate-spin ml-auto" />
+      ) : null}
+    </button>
+  )
+})

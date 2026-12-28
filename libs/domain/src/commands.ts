@@ -1,4 +1,4 @@
-import { readDocument } from './document'
+import { readRevision } from './document'
 import { affectedCells } from './graph'
 import type { Cell, Command, DomainEvent, Notebook } from './types'
 
@@ -121,6 +121,6 @@ export function applyCommand(
     default:
       throw new Error('Commande inconnue.')
   }
-  const { notebook } = readDocument(next)
+  const notebook = readRevision(next)
   return { notebook, event }
 }

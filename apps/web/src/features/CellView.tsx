@@ -23,8 +23,7 @@ export function CellView(props: CellViewProps) {
     ) : (
       <CellSettings
         cell={cell}
-        doc={view.doc}
-        results={view.results}
+        session={props.session}
         save={actions.saveSettings}
         onClose={actions.closeSettings}
       />
