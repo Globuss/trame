@@ -1,3 +1,4 @@
+import * as ui from '@/components/ui/notebook'
 import { useEffect, useRef, useState, useId } from 'react'
 import type { chartConfig } from '@/lib/session'
 const number = (n: number, compact = false) =>
@@ -51,8 +52,18 @@ function linePath(points: number[][]) {
 }
 
 type Props = { config: ReturnType<typeof chartConfig>; rows: Record<string, unknown>[] }
+
+const indicatorLabels = { sum: 'Somme', average: 'Moyenne', last: 'Dernière valeur', none: '' }
+
+function summarize(values: number[], indicator: keyof typeof indicatorLabels) {
+  if (!values.length || indicator === 'none') return null
+  if (indicator === 'last') return values[values.length - 1]
+  const total = values.reduce((sum, value) => sum + value, 0)
+  return indicator === 'average' ? total / values.length : total
+}
+
 export function Plot({ config, rows }: Props) {
-  const { title, x, y, compare, unit, kind } = config
+  const { title, x, y, compare, unit, kind, indicator = 'sum' } = config
   const id = useId().replaceAll(':', '')
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
@@ -64,10 +75,14 @@ export function Plot({ config, rows }: Props) {
   }, [])
   const first = rows.map((r) => Number(r[y]))
   const second = compare ? rows.map((r) => Number(r[compare])) : []
-  const sum = (arr: number[]) => arr.reduce((s, n) => s + n, 0)
-  const a = sum(first),
-    b = sum(second)
-  const diff = b ? ((a - b) * 100) / Math.abs(b) : null
+  const heading = title || human(y)
+  const label = indicatorLabels[indicator]
+  const main = summarize(first, indicator)
+  const baseline = summarize(second, indicator)
+  const diff =
+    main !== null && baseline !== null && baseline !== 0
+      ? ((main - baseline) / Math.abs(baseline)) * 100
+      : null
   const series = [first, ...(compare ? [second] : [])]
   const max = Math.max(...first, ...second, 0),
     min = Math.min(...first, ...second, 0)
@@ -89,45 +104,69 @@ export function Plot({ config, rows }: Props) {
     (_, i) => low + i * stride,
   )
   const every = Math.max(1, Math.ceil(49 / span))
-  const primary = '#137861',
-    secondary = '#ce8250'
+  const primary = 'var(--color-chart)',
+    secondary = 'var(--color-comparison)'
   const value = (n: number) => number(n) + (unit ? ' ' + unit : '')
   const active = hover !== undefined && hover < n ? hover : undefined
   return (
-    <div className="plot">
+    <div className="px-6 pt-4.5 pb-4 tabular-nums @max-[720px]:p-4">
       <div className="flex items-end justify-between flex-wrap gap-2">
         <div>
-          <p className="chart-caption">{title || human(y)}</p>
-          <div className="flex gap-3 items-center flex-wrap">
-            <strong className="plot-total" title="Somme de la série principale">
-              {value(a)}
-            </strong>
-            {diff !== null && (
-              <span
-                className={'gain ' + (diff < 0 ? 'negative' : '')}
-                title="Écart entre les deux totaux"
-              >
-                {diff >= 0 ? '+' : ''}
-                {number(diff)} % <span>par rapport à {human(compare)}</span>
-              </span>
+          <p className="text-ui font-medium tracking-tight wrap-anywhere text-subtle">
+            {heading}
+            {main !== null && (
+              <span className="text-xs font-normal text-muted-foreground"> · {label}</span>
             )}
-          </div>
+          </p>
+          {main !== null && (
+            <div className="flex gap-3 items-center flex-wrap">
+              <strong className={ui.plotTotal} title={label + ' de la série principale'}>
+                {value(main)}
+              </strong>
+              {baseline !== null &&
+                (diff === null ? (
+                  <span className="text-xs text-muted-foreground">
+                    {human(compare)} · {value(baseline)}
+                  </span>
+                ) : (
+                  <span
+                    className={
+                      'text-ui font-semibold wrap-anywhere [&_span]:text-xs [&_span]:font-normal [&_span]:text-muted-foreground ' +
+                      (diff < 0 ? 'text-destructive' : 'text-primary')
+                    }
+                    title={label + ' de ' + human(compare) + ' · ' + value(baseline)}
+                  >
+                    {diff >= 0 ? '+' : ''}
+                    {number(diff)} % <span>par rapport à {human(compare)}</span>
+                  </span>
+                ))}
+            </div>
+          )}
         </div>
-        <div className="legend">
+        <div className="flex max-w-full flex-wrap items-center gap-4 px-1 pb-2 text-xs wrap-anywhere text-subtle [&_span]:flex [&_span]:items-center [&_span]:gap-2 @max-[545px]:text-caption">
           {[y, compare].filter(Boolean).map((name, i) => (
             <span key={i}>
-              <i className={i ? 'comp' : ''} />
+              <i
+                className={
+                  'block w-4 shrink-0 border-t-2 ' +
+                  (i ? 'border-dashed border-comparison' : 'border-chart')
+                }
+              />
               {human(name)}
             </span>
           ))}
         </div>
       </div>
-      <div className="plot-body" ref={box} onPointerLeave={() => setHover(undefined)}>
+      <div
+        className="relative mt-3 -ml-2 [&_svg]:block [&_text]:fill-muted-foreground [&_text]:text-caption @max-[545px]:mt-1 @max-[545px]:[&_text]:text-[0.625rem]"
+        ref={box}
+        onPointerLeave={() => setHover(undefined)}
+      >
         <svg
           width="100%"
           height={h}
           role="img"
-          aria-label={title + ' · total ' + value(a)}
+          aria-label={main === null ? heading : heading + ' · ' + label + ' ' + value(main)}
           onPointerMove={(e) => {
             const offset = e.clientX - e.currentTarget.getBoundingClientRect().left
             setHover(
@@ -150,7 +189,7 @@ export function Plot({ config, rows }: Props) {
                 x2={right}
                 y1={Y(v)}
                 y2={Y(v)}
-                stroke="#e4e9e6"
+                stroke="var(--color-border)"
                 strokeDasharray={v === 0 ? '0' : '3 4'}
               />
               <text x={left - 11} y={Y(v) + 4} textAnchor="end">
@@ -225,14 +264,14 @@ export function Plot({ config, rows }: Props) {
               x2={X(active)}
               y1={top}
               y2={bottom}
-              stroke="#758980"
+              stroke="var(--color-muted-foreground)"
               strokeDasharray="2 4"
             />
           )}
         </svg>
         {active !== undefined && (
           <div
-            className="plot-tip"
+            className="pointer-events-none absolute top-2.5 w-[min(10rem,100%)] rounded-lg border bg-background/95 px-3 py-2 text-xs leading-relaxed wrap-anywhere text-subtle shadow-sm [&>div]:flex [&>div]:items-center [&>div]:gap-1.5 [&_strong]:ml-auto [&_strong]:text-foreground print:hidden"
             style={{
               left: Math.max(
                 0,
@@ -243,7 +282,12 @@ export function Plot({ config, rows }: Props) {
             <b>{String(rows[active][x])}</b>
             {[y, compare].filter(Boolean).map((key, i) => (
               <div key={i}>
-                <i className={i ? 'comp' : ''} />
+                <i
+                  className={
+                    'block w-4 shrink-0 border-t-2 ' +
+                    (i ? 'border-dashed border-comparison' : 'border-chart')
+                  }
+                />
                 <span>{human(key)}</span>
                 <strong>{value(Number(rows[active][key]))}</strong>
               </div>

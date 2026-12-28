@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import * as ui from '@/components/ui/notebook'
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { X, Search, Network, SlidersHorizontal, Columns2, ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { planExecution, type Cell } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import { asError, type Session } from '@/lib/session'
+import { asError, type Output, type Session } from '@/lib/session'
+import { compareTables, type TableDiff, type ChangeGroup } from '@/lib/tableDiff'
 import { buildReplacements, describeValue, references } from '@/lib/dynamic'
 import { Glyph, IconButton } from './Common'
 import { Modal } from './Panels'
@@ -20,7 +22,7 @@ const headings = {
 } as const
 function Tile({ c, children, click }: { c: Cell; children?: ReactNode; click: () => void }) {
   return (
-    <button className="trace-card" onClick={click}>
+    <button className={ui.traceCard} onClick={click}>
       <span className="flex items-center gap-2">
         <Glyph type={c.type} />
         {c.name}
@@ -33,7 +35,10 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
   const [query, search] = useState('')
   const [replace, setReplace] = useState('')
   const [confirm, ask] = useState(false)
-  const { doc, results, baseline, interactive } = session.snapshot()
+  const { doc, results, baseline, interactive } = useSyncExternalStore(
+    session.subscribe,
+    session.snapshot,
+  )
   const [heading, Icon] = headings[type]
   const found = doc.cells.filter((c) => c.name.includes(query) || c.source.includes(query))
   const changed = found.filter(
@@ -47,7 +52,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
     }
   }
   return (
-    <div className="inspector">
+    <div className={ui.inspector}>
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2">
           <Icon size={16} />
@@ -60,7 +65,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
       {type === 'find' && (
         <>
           <p>Rechercher dans les noms et le contenu du carnet en respectant les majuscules.</p>
-          <label className="form-field">
+          <label className={ui.formField}>
             Rechercher
             <input
               autoFocus
@@ -70,7 +75,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
               onChange={(e) => search(e.target.value)}
             />
           </label>
-          <label className="form-field my-3">
+          <label className={ui.formField + ' ' + 'my-3'}>
             Remplacer par
             <input
               autoComplete="off"
@@ -153,7 +158,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
             retrouver.
           </p>
           {interactive && <p>Les variables partagées du mode interactif restent hors de ce graphe.</p>}
-          <Graph session={session} jump={jump} />
+          <Graph doc={doc} results={results} jump={jump} />
         </>
       )}
       {type === 'compare' && (
@@ -178,49 +183,15 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
           {baseline &&
             doc.cells
               .filter((c) => c.type !== 'markdown')
-              .map((c) => {
-                const before = baseline.results[c.id],
-                  after = results[c.id]
-                const ok = after && !after.stale && !after.error
-                const a = before?.value,
-                  b = after?.value
-                const delta =
-                  typeof a === 'number' && typeof b === 'number'
-                    ? b - a
-                    : Array.isArray(a) && Array.isArray(b)
-                      ? b.length - a.length
-                      : null
-                const same =
-                  ok &&
-                  before &&
-                  JSON.stringify(a) === JSON.stringify(b) &&
-                  before.stdout === after.stdout
-                return (
-                  <Tile key={c.id} c={c} click={() => jump(c.id)}>
-                    <small>
-                      {before ? describeValue(a) : 'Nouveau'} →{' '}
-                      {ok ? describeValue(b) : after?.error ? 'Erreur' : 'À relancer'}
-                    </small>
-                    {ok && before && (
-                      <small>
-                        {same ? 'Identique' : 'Modifié'}
-                        {delta !== null && delta !== 0 ? ' · ' + (delta > 0 ? '+' : '') + delta : ''}
-                      </small>
-                    )}
-                    {ok && before && !same && Array.isArray(a) && Array.isArray(b) && (
-                      <small>
-                        {
-                          Array.from(
-                            { length: Math.max(a.length, b.length) },
-                            (_, i) => JSON.stringify(a[i]) !== JSON.stringify(b[i]),
-                          ).filter(Boolean).length
-                        }{' '}
-                        positions différentes
-                      </small>
-                    )}
-                  </Tile>
-                )
-              })}
+              .map((c) => (
+                <Comparison
+                  key={c.id}
+                  c={c}
+                  before={baseline.results[c.id]}
+                  after={results[c.id]}
+                  jump={jump}
+                />
+              ))}
           {baseline &&
             Object.keys(baseline.results)
               .filter((id) => !doc.cells.some((c) => c.id === id))
@@ -234,7 +205,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
             résultats et les variables.
           </p>
           <button
-            className="trace-card"
+            className={ui.traceCard}
             aria-pressed={!interactive}
             onClick={() => {
               if (interactive) session.setInteractive(false)
@@ -244,7 +215,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
             <small>Chaque calcul repart de zéro et reçoit uniquement ses entrées liées.</small>
           </button>
           <button
-            className="trace-card"
+            className={ui.traceCard}
             aria-pressed={interactive}
             onClick={() => {
               if (!interactive) session.setInteractive(true)
@@ -271,6 +242,12 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
               </Button>
             </>
           )}
+          <h3>Python</h3>
+          <p>
+            NumPy et pandas se chargent localement avec <code>import numpy as np</code> ou{' '}
+            <code>import pandas as pd</code>. Pour réutiliser un DataFrame, laissez-le en dernière
+            expression. Ajoutez <code>.reset_index()</code> pour conserver son index.
+          </p>
           <h3>Moteurs SQL</h3>
           <p>
             Choisissez le moteur à la création de la requête ou dans les réglages de la cellule. SQLite
@@ -285,8 +262,161 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
     </div>
   )
 }
-function Graph({ session, jump }: { session: Session; jump: (id: string) => void }) {
-  const { doc, results } = session.snapshot()
+function previewValue(value: unknown) {
+  if (value === undefined) return 'absent'
+  const text = JSON.stringify(value)
+  return text.length > 72 ? text.slice(0, 44) + '…' + text.slice(-27) : text
+}
+
+type ChangeKind = 'added' | 'removed' | 'modified'
+const labels = {
+  added: ['Ajouts', 'text-primary'],
+  removed: ['Suppressions', 'text-destructive'],
+  modified: ['Modifications', 'text-foreground'],
+} as const
+
+function Preview({ group, kind, column }: { group: ChangeGroup; kind: ChangeKind; column?: string }) {
+  if (!group.count) return null
+  return (
+    <div className="space-y-1">
+      <strong className={labels[kind][1]}>{labels[kind][0]}</strong>
+      {group.rows.map((row, i) => (
+        <div key={i} className="rounded-md bg-muted px-2.5 py-2 leading-5">
+          {column && (
+            <div className="font-medium">
+              {column} = {previewValue(row.key)}
+            </div>
+          )}
+          {row.fields.map(({ name, before, after }) => (
+            <div key={name}>
+              <span className="text-muted-foreground">{name} · </span>
+              {kind !== 'added' && <span>{previewValue(before)}</span>}
+              {kind === 'modified' && <span aria-label="devient"> → </span>}
+              {kind !== 'removed' && <span>{previewValue(after)}</span>}
+            </div>
+          ))}
+          {row.omitted > 0 && (
+            <span className="text-muted-foreground">
+              + {row.omitted} autre{row.omitted > 1 ? 's' : ''} champ{row.omitted > 1 ? 's' : ''}
+            </span>
+          )}
+        </div>
+      ))}
+      {group.count > group.rows.length && (
+        <p className="text-muted-foreground">
+          {group.rows.length} lignes affichées sur {group.count}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function TableComparison({
+  diff,
+  name,
+  choose,
+}: {
+  diff: TableDiff
+  name: string
+  choose: (key: string) => void
+}) {
+  const { options, key, issue, changes, suggestion } = diff
+  return (
+    <div className="mb-4 space-y-2 border-l border-input pl-3 text-xs leading-5">
+      {!!options.length && (
+        <label className={ui.formField}>
+          Clé de comparaison
+          <select
+            aria-label={'Clé de comparaison de ' + name}
+            value={key}
+            onChange={(e) => choose(e.target.value)}
+          >
+            {key && !options.some((opt) => opt.name === key) && (
+              <option value={key} disabled>
+                {key} · absente
+              </option>
+            )}
+            {options.map((opt) => (
+              <option key={opt.name} value={opt.name}>
+                {opt.name}
+                {opt.issue && ' · ' + opt.issue}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {issue && (
+        <p role="status" className="text-destructive">
+          {issue}
+        </p>
+      )}
+      {suggestion && <p className="text-muted-foreground">{suggestion}</p>}
+      {changes && (
+        <>
+          <p role="status" className="text-muted-foreground tabular-nums">
+            {changes.added.count} ajout{changes.added.count > 1 ? 's' : ''} · {changes.removed.count}{' '}
+            suppression{changes.removed.count > 1 ? 's' : ''} · {changes.modified.count} modification
+            {changes.modified.count > 1 ? 's' : ''}
+          </p>
+          <Preview group={changes.added} kind="added" column={key} />
+          <Preview group={changes.removed} kind="removed" column={key} />
+          <Preview group={changes.modified} kind="modified" column={key} />
+        </>
+      )}
+    </div>
+  )
+}
+
+function Comparison({
+  c,
+  before,
+  after,
+  jump,
+}: {
+  c: Cell
+  before?: Output
+  after?: Output
+  jump: Props['jump']
+}) {
+  const [selected, choose] = useState<string>()
+  const ready = !!after && !after.stale && !after.error
+  const a = before?.value,
+    b = after?.value
+  const table = useMemo(() => (ready ? compareTables(a, b, selected) : null), [a, b, ready, selected])
+  const delta =
+    typeof a === 'number' && typeof b === 'number'
+      ? b - a
+      : Array.isArray(a) && Array.isArray(b)
+        ? b.length - a.length
+        : 0
+  return (
+    <>
+      <Tile c={c} click={() => jump(c.id)}>
+        <small>
+          {before ? describeValue(a) : 'Nouveau'} →{' '}
+          {ready ? describeValue(b) : after?.error ? 'Erreur' : 'À relancer'}
+        </small>
+        {ready && before && !table && (
+          <small>
+            {JSON.stringify(a) === JSON.stringify(b) && before.stdout === after.stdout
+              ? 'Identique'
+              : 'Modifié'}
+            {delta !== 0 ? ' · ' + (delta > 0 ? '+' : '') + delta : ''}
+          </small>
+        )}
+        {table && before?.stdout !== after?.stdout && <small>Texte affiché modifié</small>}
+        {c.parquet && <small>Aperçu Parquet limité aux 50 premières lignes.</small>}
+      </Tile>
+      {table && <TableComparison diff={table} name={c.name} choose={choose} />}
+    </>
+  )
+}
+
+function Graph({
+  doc,
+  results,
+  jump,
+}: Pick<ReturnType<Session['snapshot']>, 'doc' | 'results'> & Pick<Props, 'jump'>) {
   const lookup = new Map(doc.cells.map((c) => [c.id, c]))
   const order = [
     ...planExecution(doc),
@@ -303,7 +433,7 @@ function Graph({ session, jump }: { session: Session; jump: (id: string) => void
       {Array.from(new Set(levels.values()))
         .sort((a, b) => a - b)
         .map((level) => (
-          <section key={level} className="graph-level">
+          <section key={level}>
             <h3>{level ? 'Étape ' + level : 'Sources et calculs indépendants'}</h3>
             {order
               .filter((id) => levels.get(id) === level)
@@ -312,9 +442,13 @@ function Graph({ session, jump }: { session: Session; jump: (id: string) => void
                 const inputs = c.type === 'markdown' ? references(doc, c.source) : c.dependsOn
                 const r = results[id]
                 return (
-                  <div key={id} className="graph-node">
+                  <div key={id} className="relative mb-4 border-l border-input pl-3">
                     {inputs.map((i) => (
-                      <button key={i} className="graph-input" onClick={() => jump(i)}>
+                      <button
+                        key={i}
+                        className="inline-flex max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs wrap-anywhere text-primary hover:bg-sage"
+                        onClick={() => jump(i)}
+                      >
                         {lookup.get(i)?.name}
                         <ArrowRight size={12} />
                       </button>

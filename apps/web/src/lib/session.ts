@@ -33,16 +33,18 @@ export function chartConfig(cell: Cell) {
   if (
     !obj ||
     ['title', 'x', 'y', 'unit', 'compare', 'kind'].some((k) => typeof obj[k] !== 'string') ||
-    !['line', 'bar'].includes(obj.kind)
+    !['line', 'bar'].includes(obj.kind) ||
+    (obj.indicator !== undefined && !['sum', 'average', 'last', 'none'].includes(obj.indicator))
   )
     throw new Error('Configuration du graphique invalide.')
-  return obj as {
+  return { indicator: 'sum', ...obj } as {
     title: string
     x: string
     y: string
     unit: string
     compare: string
     kind: 'line' | 'bar'
+    indicator?: 'sum' | 'average' | 'last' | 'none'
   }
 }
 function nativeResult(cell: Cell, input: unknown): KernelResult {
