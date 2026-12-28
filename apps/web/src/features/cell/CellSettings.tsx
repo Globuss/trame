@@ -1,19 +1,11 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { Cell } from '@trame/domain'
 import * as ui from '@/components/ui/notebook'
-import { Button } from '@/components/ui/button'
-import {
-  ConditionalDialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog'
-import { asError, type Session } from '@/lib/session'
+import type { Session } from '@/lib/session'
 import { Glyph } from '../Common'
 import { SqlEngineField, type SqlEngine } from '../QueryDialog'
 import { ChartFields } from './ChartFields'
+import { SettingsForm } from './SettingsForm'
 import type { SettingsPatch } from './commands'
 import { eligibleSources, readConfig } from './settings'
 
@@ -28,90 +20,70 @@ export function CellSettings({
   save: (patch: SettingsPatch) => void
   onClose: () => void
 }) {
-  // Les sources complètes ne servent que dans le dialogue ouvert.
-  const { doc, results } = useSyncExternalStore(session.subscribe, session.snapshot)
+  // Ne charger les sources complètes que pendant la configuration.
+  const { doc, results } = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
   const [name, setName] = useState(cell.name)
-  const [deps, setDeps] = useState(cell.dependsOn)
-  const [preferred, setEngine] = useState<SqlEngine>(cell.engine ?? 'sqlite')
+  // Les références ajoutées dans l’éditeur restent visibles tant que la liste n’est pas modifiée.
+  const [selection, setDeps] = useState<string[]>()
+  const deps = selection ?? cell.dependsOn
+  const [preferred, setEngine] = useState<SqlEngine>()
   const requiresDuckDB = doc.cells.some((c) => c.parquet && deps.includes(c.id))
-  const engine = requiresDuckDB ? 'duckdb' : preferred
+  const engine = requiresDuckDB ? 'duckdb' : (preferred ?? cell.engine ?? 'sqlite')
   const [config, setConfig] = useState(() => readConfig(cell))
-  const [error, setError] = useState('')
-  const options = eligibleSources(doc, cell)
+  const options = useMemo(() => eligibleSources(doc, cell), [doc, cell])
   const chart = cell.type === 'chart'
+  const sql = cell.type === 'sql'
+  const note = cell.type === 'markdown'
   return (
-    <ConditionalDialog onClose={onClose}>
-      <DialogContent className={ui.modal}>
-        <DialogTitle>Configurer la cellule</DialogTitle>
-        <DialogDescription>
-          Le nom permet de retrouver le résultat dans les cellules liées.
-        </DialogDescription>
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (chart && (!deps.length || !config.x || !config.y)) {
-              setError('Choisissez une source, un axe et une série numérique.')
-              return
-            }
-            try {
-              save({
-                name: name.trim(),
-                dependsOn: deps,
-                ...(cell.type === 'sql' ? { engine } : {}),
-                ...(chart ? { source: JSON.stringify(config) } : {}),
-              })
-              onClose()
-            } catch (err) {
-              setError(asError(err))
-            }
-          }}
-        >
-          <label className={ui.formField}>
-            Nom de sortie
-            <input
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="off"
-              maxLength={64}
-              spellCheck={false}
-            />
-          </label>
-          {cell.type === 'sql' && (
-            <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requiresDuckDB} />
-          )}
-          {chart ? (
-            <ChartFields
-              config={config}
-              setConfig={setConfig}
-              options={options}
-              source={doc.cells.find((c) => c.id === deps[0])}
-              result={results[deps[0]]?.value}
-              setSource={(id) => setDeps(id ? [id] : [])}
-            />
-          ) : (
-            cell.type !== 'data' &&
-            cell.type !== 'markdown' && (
-              <InputChoices cell={cell} options={options} deps={deps} setDeps={setDeps} />
-            )
-          )}
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline">
-                Annuler
-              </Button>
-            </DialogClose>
-            <Button>Appliquer</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </ConditionalDialog>
+    <SettingsForm
+      title={note ? 'Renommer la note' : chart ? 'Configurer le graphique' : 'Configurer la cellule'}
+      description={
+        note
+          ? 'Le nom identifie la note sans modifier son texte.'
+          : 'Le nom de sortie permet de retrouver ce résultat dans les cellules liées.'
+      }
+      close={onClose}
+      apply={() => {
+        if (chart && (!deps.length || !config.x || !config.y))
+          throw new Error('Choisissez une source, un axe et une série numérique.')
+        save({
+          name: name.trim(),
+          dependsOn: deps,
+          ...(sql ? { engine } : {}),
+          ...(chart ? { source: JSON.stringify(config) } : {}),
+        })
+      }}
+    >
+      <div className={sql || chart ? 'grid grid-cols-1 gap-3 @min-[545px]:grid-cols-2' : undefined}>
+        <label className={ui.formField}>
+          {note ? 'Nom de la note' : 'Nom de sortie'}
+          <input
+            autoFocus
+            className="scroll-mt-32"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="off"
+            maxLength={64}
+            spellCheck={false}
+          />
+        </label>
+        {sql && <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requiresDuckDB} />}
+        {chart && (
+          <ChartFields
+            config={config}
+            setConfig={setConfig}
+            options={options}
+            source={doc.cells.find((c) => c.id === deps[0])}
+            result={results[deps[0]]?.value}
+            setSource={(id) => setDeps(id ? [id] : [])}
+          />
+        )}
+      </div>
+      {!chart && cell.type !== 'data' && !note && (
+        <InputChoices cell={cell} options={options} deps={deps} setDeps={setDeps} />
+      )}
+    </SettingsForm>
   )
 }
 
@@ -127,24 +99,25 @@ function InputChoices({
   setDeps: (deps: string[]) => void
 }) {
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className="font-medium text-sm">Entrées liées</legend>
-      <p className={ui.muted + ' ' + 'my-2'}>
+      <p className="my-1.5 text-cell text-subtle">
         {cell.type === 'sql'
           ? 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
           : cell.type === 'rust'
             ? 'Tapez @ dans l’éditeur pour insérer une entrée sous la forme inputs["nom"].'
             : 'Utilisez le nom de chaque entrée comme variable dans votre code.'}
       </p>
-      <div className="max-h-48 overflow-auto">
+      <div className="grid max-h-40 grid-cols-1 gap-1 overflow-auto overscroll-contain @min-[545px]:grid-cols-2">
         {options.length ? (
           options.map((c) => (
             <label
               key={c.id}
-              className="flex cursor-pointer items-center gap-2 py-1.5 font-mono text-ui wrap-anywhere"
+              className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 font-mono text-cell wrap-anywhere transition-colors hover:bg-background has-checked:bg-active has-checked:text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-inset"
             >
               <input
                 type="checkbox"
+                className="size-4 shrink-0"
                 checked={deps.includes(c.id)}
                 onChange={(e) =>
                   setDeps(e.target.checked ? [...deps, c.id] : deps.filter((d) => d !== c.id))

@@ -18,6 +18,24 @@ export function tableSize(rows: number, columns: number) {
 
 type Row = Record<string, unknown>
 export type Order = { field: string; dir: 1 | -1 }
+export type Entry = { row: number; column: string; initial: string | number }
+
+export function parseEntry(initial: Entry['initial'], text: string) {
+  if (typeof initial === 'string') return text
+  const decimal = text.trim().replace(',', '.')
+  if (
+    !/^[+-]?(?:(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(decimal)
+  )
+    return undefined
+  const value = Number(decimal.replace(/\s/g, ''))
+  return Number.isFinite(value) ? value : undefined
+}
+
+export function updateEntry(rows: Row[], { row, column }: Entry, value: Entry['initial']) {
+  const next = rows.slice()
+  next[row] = { ...rows[row], [column]: value }
+  return JSON.stringify(next)
+}
 
 export function sortRows(rows: Row[], order?: Order) {
   if (!order) return rows

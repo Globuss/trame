@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Cell, CellType, Notebook } from '@trame/domain'
 import type { Output, Session } from '@/lib/session'
 import { cellCommands } from './commands'
+import { useCellSettings } from './useCellSettings'
 
 // Un seul parcours du graphe pour toutes les cellules.
 export function indexCells(cells: readonly Cell[]) {
@@ -60,7 +61,7 @@ export function useCellView({
   ...callbacks
 }: CellViewProps) {
   const out = results[cell.id]
-  const [settings, showSettings] = useState(cell.type === 'parameter' && autoFocus && !reading)
+  const settings = useCellSettings(cell.type === 'parameter' && autoFocus, reading)
   const [collapsed, collapse] = useState(false)
   const [editing, edit] = useState(cell.type === 'markdown' && !cell.source)
   const hasData = !!cell.source.trim() || session.hasFile(cell.id)
@@ -93,8 +94,6 @@ export function useCellView({
     actions: {
       ...callbacks,
       ...cellCommands(cell, index, session),
-      configure: () => showSettings(true),
-      closeSettings: () => showSettings(false),
       toggleCollapse: () => collapse(!collapsed),
       startEditing: () => edit(true),
       finishEditing: () => edit(false),

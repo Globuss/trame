@@ -1,11 +1,12 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { Cell } from '@trame/domain'
+import { defaultParameter, type Cell } from '@trame/domain'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Session, type Output } from '@/lib/session'
 import { blank, makeCell } from '@/lib/templates'
 import { CellView } from '../CellView'
+import { CellSettings } from './CellSettings'
 import { indexCells } from './useCellView'
 
 it('indexe les références dans les deux sens en conservant l’ordre du carnet', () => {
@@ -18,7 +19,7 @@ it('indexe les références dans les deux sens en conservant l’ordre du carnet
   expect(links.consumers.has(a.id)).toBe(false)
 })
 
-function render(cell: Cell, reading: boolean, output?: Output) {
+function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false) {
   const session = new Session(blank('Carnet', [cell]), false, { run: vi.fn(), dispose: vi.fn() })
   const state = session.snapshot()
   const noop = () => {}
@@ -36,7 +37,7 @@ function render(cell: Cell, reading: boolean, output?: Output) {
         isolated: false,
         session,
         reading,
-        autoFocus: false,
+        autoFocus,
         convert: noop,
         onNext: noop,
         upload: noop,
@@ -54,6 +55,41 @@ function render(cell: Cell, reading: boolean, output?: Output) {
     ),
   )
 }
+
+describe('Réglages dans la cellule', () => {
+  it('ouvre le formulaire sous la barre du nouveau paramètre sans doubler la saisie', () => {
+    const config = defaultParameter('number', 'Budget')
+    const cell = makeCell('parameter', 'budget', JSON.stringify(config))
+    const html = render(cell, false, undefined, true)
+    const trigger = html.match(/<button[^>]+aria-label="Configurer budget"[^>]*>/)?.[0]
+    const id = trigger?.match(/aria-controls="([^"]+)"/)?.[1]
+    expect(trigger).toContain('aria-expanded="true"')
+    expect(html).toContain('id="' + id + '"')
+    expect(html).toMatch(
+      /Options de budget.*<form data-inline-settings=.*autoFocus.*Annuler.*Appliquer/i,
+    )
+    expect(html.match(/aria-label="Budget"/g)).toHaveLength(1)
+    expect(html).not.toContain('role="dialog"')
+    expect(render(cell, false)).not.toContain('data-inline-settings')
+    expect(render(cell, true, undefined, true)).not.toContain('data-inline-settings')
+  })
+
+  it('conserve les entrées liées et le moteur SQL dans un formulaire autonome', () => {
+    const source = makeCell('data', 'ventes', '[]')
+    const cell = makeCell('sql', 'total', 'SELECT * FROM ventes', [source.id])
+    const session = new Session(blank('Carnet', [source, cell]), false, {
+      run: vi.fn(),
+      dispose: vi.fn(),
+    })
+    const html = renderToStaticMarkup(
+      createElement(CellSettings, { cell, session, save: vi.fn(), onClose: vi.fn() }),
+    )
+    expect(html).toMatch(/<form data-inline-settings=.*Nom de sortie.*SQLite.*DuckDB.*Entrées liées/)
+    expect(html).toMatch(/type="checkbox"[^>]*checked="".*ventes/)
+    expect(html).toContain('type="submit"')
+    expect(html).not.toContain('role="dialog"')
+  })
+})
 
 describe('Afficher une cellule sans exposer de code en lecture', () => {
   it('remplace une sortie obsolète par un avis sans afficher la source ni les résultats', () => {

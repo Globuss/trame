@@ -27,10 +27,9 @@ export function VisualToolbar({ view, modes, dimensions }: Props) {
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <button
           type="button"
-          className="-ml-1 inline-flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1 text-left text-[1.0625rem] @max-[400px]:text-[0.96875rem] font-semibold tracking-tight text-heading hover:bg-muted"
-          aria-haspopup="dialog"
+          className="-ml-1 inline-flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1 text-left text-[1.0625rem] @max-[400px]:text-[0.96875rem] font-semibold tracking-tight text-heading hover:bg-muted aria-expanded:bg-active aria-expanded:text-primary"
+          {...view.settings.button}
           aria-label={'Configurer ' + cell.name}
-          onClick={actions.configure}
           title={metric ? metric + ' de ' + chart.y : cell.name}
         >
           {!chart && <Table2 aria-hidden="true" size={18} className="text-subtle" />}

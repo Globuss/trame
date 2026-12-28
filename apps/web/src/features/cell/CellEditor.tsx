@@ -34,7 +34,7 @@ export function CellEditor({ view }: { view: CellViewState }) {
           onNext={next}
           onChange={update}
           onRun={isMd ? finishEditing : run}
-          autoFocus={autoFocus || editing}
+          autoFocus={autoFocus || (editing && !!cell.source)}
         />
       </Suspense>
     </div>
@@ -57,9 +57,10 @@ export function NotePreview({
       className="group/note relative py-1 text-[0.96875rem] leading-relaxed wrap-anywhere text-subtle @max-[545px]:text-sm [&:has(>div:last-child>button)]:pr-16 pointer-coarse:pr-0 pointer-coarse:has-[button]:pb-7"
       aria-label={'Note ' + cell.name}
       onDoubleClick={(e) => {
-        if (!reading && !(e.target as Element).closest('a,button')) actions.startEditing()
+        if (!reading && !(e.target as Element).closest('a,button,form')) actions.startEditing()
       }}
     >
+      {children}
       <Note source={cell.source} doc={doc} results={results} />
       {!reading && (
         <div className="absolute right-0 top-0 flex rounded-md bg-canvas opacity-0 transition-opacity group-hover/note:opacity-100 group-focus-within/note:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:top-auto pointer-coarse:-bottom-1 pointer-coarse:opacity-100">
@@ -69,7 +70,6 @@ export function NotePreview({
           {menu}
         </div>
       )}
-      {children}
     </article>
   )
 }

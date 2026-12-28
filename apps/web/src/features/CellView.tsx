@@ -23,18 +23,20 @@ export function CellView(props: CellViewProps) {
     !executing &&
     (isChart || (cell.type === 'data' && !cell.parquet && view.hasData))
   const menu = <CellMenu view={view} />
-  const settings =
-    view.settings &&
-    (isParam ? (
-      <ParameterSettings cell={cell} session={props.session} close={actions.closeSettings} />
-    ) : (
-      <CellSettings
-        cell={cell}
-        session={props.session}
-        save={actions.saveSettings}
-        onClose={actions.closeSettings}
-      />
-    ))
+  const settings = !reading && (
+    <Disclosure id={view.settings.id} open={view.settings.open}>
+      {isParam ? (
+        <ParameterSettings cell={cell} save={actions.saveSettings} close={view.settings.close} />
+      ) : (
+        <CellSettings
+          cell={cell}
+          session={props.session}
+          save={actions.saveSettings}
+          onClose={view.settings.close}
+        />
+      )}
+    </Disclosure>
+  )
   if (cell.type === 'markdown' && (!editing || reading)) {
     return (
       <NotePreview view={view} menu={menu}>
@@ -50,25 +52,27 @@ export function CellView(props: CellViewProps) {
       aria-label={types[cell.type] + ' ' + cell.name}
     >
       {!reading && !visual && <CellToolbar view={view}>{menu}</CellToolbar>}
+      {!visual && settings}
       {reading && !isParam && !isChart && (
         <div className="animate-in fade-in duration-150 px-6 pt-5 pb-2 text-[1.0625rem] font-semibold tracking-tight text-heading wrap-anywhere @max-[720px]:px-4">
           {readable(cell.name)}
         </div>
       )}
-      <Disclosure open={reading || !collapsed}>
+      <Disclosure open={reading || (!collapsed && !(isParam && view.settings.open))}>
         {isParam ? (
           <ParameterField cell={cell} session={props.session} disabled={reading} />
         ) : (
           <>
             {!reading && <LinkedFunctions view={view} />}
             {!reading && !isChart && (cell.type !== 'data' || editing) && <CellEditor view={view} />}
-            <CellOutput view={view} visual={visual} />
+            <CellOutput view={view} visual={visual}>
+              {visual && settings}
+            </CellOutput>
             <PublishedFunctions view={view} />
             {!reading && <DependencySummary view={view} />}
           </>
         )}
       </Disclosure>
-      {settings}
     </article>
   )
 }

@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import * as ui from '@/components/ui/notebook'
 import { FunctionSquare, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -26,9 +26,17 @@ const RenderedOutput = memo(
 const placeholder =
   'grid min-h-27 place-items-center text-ui text-muted-foreground [&_button]:h-auto [&_button]:max-w-full [&_button]:wrap-anywhere [&_button]:whitespace-normal'
 
-export function CellOutput({ view, visual }: { view: CellViewState; visual?: boolean }) {
+export function CellOutput({
+  view,
+  visual,
+  children,
+}: {
+  view: CellViewState
+  visual?: boolean
+  children?: ReactNode
+}) {
   const { cell, reading, hasData, editing, out, ready, running, actions } = view
-  const { replace, updateTable, onSql, onChart, configure } = actions
+  const { replace, updateTable, onSql, onChart } = actions
   const isData = cell.type === 'data'
   const isChart = cell.type === 'chart'
   if (out?.stale && reading) {
@@ -71,7 +79,10 @@ export function CellOutput({ view, visual }: { view: CellViewState; visual?: boo
           renderHeader={
             visual
               ? (modes, dimensions) => (
-                  <VisualToolbar view={view} modes={modes} dimensions={dimensions} />
+                  <>
+                    <VisualToolbar view={view} modes={modes} dimensions={dimensions} />
+                    {children}
+                  </>
                 )
               : undefined
           }
@@ -83,11 +94,16 @@ export function CellOutput({ view, visual }: { view: CellViewState; visual?: boo
       </>
     )
   }
-  if (!reading && !isChart && (!isData || editing)) return null
+  if (!reading && (isChart ? view.settings.open : !isData || editing)) return null
   return (
     <div className={placeholder}>
       {isChart && !reading ? (
-        <Button variant="outline" size="sm" onClick={configure}>
+        <Button
+          variant="outline"
+          size="sm"
+          {...view.settings.state}
+          onClick={(event) => view.settings.toggle(event.currentTarget)}
+        >
           <Settings2 />
           Configurer le graphique
         </Button>

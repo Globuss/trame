@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { Cell } from '@trame/domain'
 import * as ui from '@/components/ui/notebook'
 import { Select } from '@/components/ui/select'
@@ -13,7 +14,7 @@ type Props = {
 }
 
 export function ChartFields({ source, result, options, config, setConfig, setSource }: Props) {
-  const rows = chartRows(source, result)
+  const rows = useMemo(() => chartRows(source, result), [source, result])
   const keys = Object.keys(rows?.[0] ?? {})
   const field = (k: 'x' | 'y' | 'compare', label: string) => (
     <Select
@@ -46,22 +47,6 @@ export function ChartFields({ source, result, options, config, setConfig, setSou
           ...options.map((c) => ({ value: c.id, label: c.name })),
         ]}
       />
-      {source && !rows?.length && (
-        <p className={ui.muted}>Exécutez la source pour charger ses colonnes.</p>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        {field('x', 'Axe horizontal')}
-        {field('y', 'Série principale')}
-        {field('compare', 'Comparaison')}
-        <label className={ui.formField}>
-          Unité
-          <input
-            value={config.unit}
-            maxLength={12}
-            onChange={(e) => setConfig({ ...config, unit: e.target.value })}
-          />
-        </label>
-      </div>
       <Select
         label="Indicateur principal"
         value={config.indicator ?? 'sum'}
@@ -74,8 +59,26 @@ export function ChartFields({ source, result, options, config, setConfig, setSou
         ]}
       />
       {config.indicator === 'last' && (
-        <p className={ui.muted}>La dernière valeur correspond à la dernière ligne du tableau.</p>
+        <p className="col-span-full text-cell text-subtle">
+          La dernière valeur correspond à la dernière ligne du tableau.
+        </p>
       )}
+      {source && !rows?.length && (
+        <p className="col-span-full text-cell text-subtle">
+          Exécutez la source pour charger ses colonnes.
+        </p>
+      )}
+      {field('x', 'Axe horizontal')}
+      {field('y', 'Série principale')}
+      {field('compare', 'Comparaison')}
+      <label className={ui.formField}>
+        Unité
+        <input
+          value={config.unit}
+          maxLength={12}
+          onChange={(e) => setConfig({ ...config, unit: e.target.value })}
+        />
+      </label>
     </>
   )
 }

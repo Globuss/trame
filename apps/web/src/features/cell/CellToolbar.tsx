@@ -26,7 +26,6 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
   const {
     run,
     stop,
-    configure,
     explore,
     trace,
     replace,
@@ -53,13 +52,12 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         </IconButton>
       )}
       <button
-        className="group/settings flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-cell font-semibold whitespace-nowrap text-heading transition-colors hover:bg-paper focus-visible:bg-paper @max-[545px]:gap-1 @max-[545px]:px-1 @max-[545px]:text-xs @max-[375px]:[&>svg:first-child]:hidden"
-        onClick={configure}
+        className="group/settings flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-cell font-semibold whitespace-nowrap text-heading transition-colors hover:bg-paper focus-visible:bg-paper aria-expanded:bg-active aria-expanded:text-primary @max-[545px]:gap-1 @max-[545px]:px-1 @max-[545px]:text-xs @max-[375px]:[&>svg:first-child]:hidden"
+        {...view.settings.button}
         aria-label={'Configurer ' + cell.name}
         aria-description={
           cell.type === 'sql' ? 'Moteur SQL ' + sqlEngines[cell.engine ?? 'sqlite'] : undefined
         }
-        aria-haspopup="dialog"
       >
         <Glyph type={cell.type} />
         {isMd && autoFocus ? 'Texte' : cell.parquet ? 'Parquet' : types[cell.type]}
@@ -72,7 +70,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
           {cell.name}
         </span>
         <Settings2
-          className="text-primary opacity-0 transition-opacity group-hover/settings:opacity-100 group-focus-visible/settings:opacity-100 @max-[545px]:hidden"
+          className="text-muted-foreground transition-colors group-hover/settings:text-primary group-aria-expanded/settings:text-primary @max-[545px]:hidden"
           size={14}
         />
       </button>
@@ -152,7 +150,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
           </IconButton>
         )}
         {isMd ? (
-          <Button variant="outline" size="sm" onClick={finishEditing}>
+          <Button variant="outline" size="sm" className="mr-2" onClick={finishEditing}>
             <Check />
             Terminer
           </Button>

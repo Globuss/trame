@@ -62,9 +62,21 @@ export function cellCommands(cell: Cell, index: number, session: CellSession) {
   }
 
   function saveSettings(patch: SettingsPatch) {
-    // La boîte de dialogue affiche les erreurs de validation sans perdre le brouillon.
+    // Une simple consultation des réglages ne doit pas invalider les résultats.
+    const { name, source, dependsOn, engine } = patch
+    if (
+      (name === undefined || name === cell.name) &&
+      (source === undefined || source === cell.source) &&
+      (engine === undefined || engine === (cell.engine ?? 'sqlite')) &&
+      (!dependsOn ||
+        (dependsOn.length === cell.dependsOn.length &&
+          dependsOn.every((id, i) => cell.dependsOn[i] === id)))
+    )
+      return
+    // Le formulaire affiche les erreurs de validation sans perdre le brouillon.
     session.dispatch({ type: 'update', id: cell.id, patch })
     if (cell.type === 'chart') void preview()
+    if (cell.type === 'parameter') void session.run(cell.id).catch(reportError)
   }
 
   function chooseChartKind(kind: ChartConfig['kind']) {

@@ -1,4 +1,5 @@
 import * as ui from '@/components/ui/notebook'
+import { useRef } from 'react'
 import type { CellType } from '@trame/domain'
 import {
   ArrowDown,
@@ -33,11 +34,14 @@ import type { CellViewState } from './useCellView'
 
 export function CellMenu({ view, compact = false }: { view: CellViewState; compact?: boolean }) {
   const { cell, doc, index, actions } = view
-  const { configure, convert, assist, duplicate, move, remove, replace, trace } = actions
+  const { convert, assist, duplicate, move, remove, replace, trace } = actions
+  const trigger = useRef<HTMLButtonElement>(null)
+  const toggleSettings = useRef(false)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={trigger}
           size="icon-sm"
           variant="ghost"
           aria-label={'Options de ' + cell.name}
@@ -46,10 +50,25 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuItem onSelect={configure}>
+      <DropdownMenuContent
+        align="end"
+        className="w-60"
+        onCloseAutoFocus={(event) => {
+          // Attendre que le menu libère le clavier avant de cibler le formulaire.
+          if (!toggleSettings.current) return
+          toggleSettings.current = false
+          event.preventDefault()
+          view.settings.toggle(trigger.current)
+        }}
+      >
+        <DropdownMenuItem
+          {...view.settings.state}
+          onSelect={() => {
+            toggleSettings.current = true
+          }}
+        >
           <Settings2 />
-          Configurer
+          {view.settings.open ? 'Fermer les réglages' : 'Configurer'}
         </DropdownMenuItem>
         {compact && (
           <>
@@ -122,7 +141,7 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
           Descendre
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-destructive" onSelect={remove}>
+        <DropdownMenuItem variant="destructive" onSelect={remove}>
           <Trash2 />
           Supprimer
         </DropdownMenuItem>

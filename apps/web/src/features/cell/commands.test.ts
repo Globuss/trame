@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Cell } from '@trame/domain'
+import { defaultParameter, type Cell } from '@trame/domain'
 import { Session } from '@/lib/session'
 import { blank, makeCell } from '@/lib/templates'
 import { cellCommands } from './commands'
@@ -53,6 +53,31 @@ describe('Relier les entrées du carnet', () => {
 })
 
 describe('Modifier les données et le graphique', () => {
+  it('préserve le résultat et l’historique quand les réglages sont inchangés', () => {
+    const data = makeCell('data', 'ventes', '[]')
+    const { commands, session } = setup(
+      makeCell('sql', 'total', 'SELECT * FROM ventes', [data.id]),
+      data,
+    )
+    const previous = session.snapshot()
+    commands().saveSettings({ name: 'total', engine: 'sqlite', dependsOn: [data.id] })
+    expect(session.snapshot()).toBe(previous)
+    commands().saveSettings({ engine: 'duckdb' })
+    expect(session.snapshot().doc.cells[0].engine).toBe('duckdb')
+  })
+
+  it('ne recalcule le paramètre qu’après un changement validé', () => {
+    const source = JSON.stringify(defaultParameter())
+    const { commands, session } = setup(makeCell('parameter', 'budget', source))
+    const run = vi.spyOn(session, 'run').mockResolvedValue(undefined)
+    commands().saveSettings({ name: 'budget', source })
+    expect(run).not.toHaveBeenCalled()
+    expect(() => commands().saveSettings({ source: '{}' })).toThrow()
+    expect(run).not.toHaveBeenCalled()
+    commands().saveSettings({ source: JSON.stringify(defaultParameter('range')) })
+    expect(run).toHaveBeenCalledExactlyOnceWith(session.snapshot().doc.cells[0].id)
+  })
+
   it('change le tracé sans exécuter la source et conserve la moyenne', () => {
     const source = makeCell('python', 'ventes', 'variable_privee()')
     const config = {

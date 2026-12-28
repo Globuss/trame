@@ -117,6 +117,10 @@ describe('Présentation des tableaux', () => {
     expect(viewport).toContain('aria-label="Colonnes de ventes"')
     expect(viewport).toMatch(/role="region"[^>]*tabindex="0"[^>]*overflow-x-auto/i)
     expect(viewport).toContain('title="mesure_80"')
+    expect(viewport).toMatch(
+      /aria-label="Modifier mesure_80, valeur 79" aria-haspopup="dialog" aria-expanded="false"/,
+    )
+    expect(viewport).not.toContain('<textarea')
     expect(footer).toContain('Interroger en SQL')
     expect(footer).toContain('Créer un graphique')
     expect(footer).toContain('1 à 6 sur 14')

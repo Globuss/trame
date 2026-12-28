@@ -14,10 +14,18 @@ import * as ui from '@/components/ui/notebook'
 import { Button } from '@/components/ui/button'
 import { columnLabels } from '../labels'
 import { IconButton, download } from '../Common'
-import { EntryDialog, type Edit } from './EntryDialog'
+import { EntryPopover } from './EntryPopover'
 import { toCsv } from '@/lib/tabular'
 import { columnsOf, type Column } from '@/lib/sql-query'
-import { sortRows, tableNumber, tableSize, tableValue, type Order } from './presentation'
+import {
+  sortRows,
+  tableNumber,
+  tableSize,
+  tableValue,
+  updateEntry,
+  type Entry,
+  type Order,
+} from './presentation'
 import { cn } from '@/lib/utils'
 
 export function DataTable({
@@ -39,7 +47,7 @@ export function DataTable({
   onChart?: () => void
   onEdit?: (source: string) => void
 }) {
-  const [edit, setEdit] = useState<Edit>()
+  const [edit, setEdit] = useState<Entry & { trigger: HTMLButtonElement; rows: typeof rows }>()
   const [offset, setOffset] = useState(0)
   const [order, sort] = useState<Order>()
   const fields = useMemo(() => columns ?? columnsOf(rows), [columns, rows])
@@ -49,6 +57,7 @@ export function DataTable({
   const page = Math.min(offset, Math.max(0, Math.ceil(rows.length / count) - 1))
   const start = page * count
   const show = sorted.slice(start, start + count)
+  if (edit && (edit.rows !== rows || !onEdit)) setEdit(undefined)
   if (order && !fields.some((field) => field.name === order.field)) {
     sort(undefined)
     setOffset(0)
@@ -123,11 +132,22 @@ export function DataTable({
                         <button
                           type="button"
                           className={cn(
-                            'flex min-h-6 min-w-10 max-w-full items-center gap-1.5 rounded py-0.5 hover:bg-active hover:ring-4 hover:ring-active focus-visible:bg-active [&_svg]:text-primary [&_svg]:opacity-0 [&_svg]:transition-opacity [&:is(:hover,:focus-visible)_svg]:opacity-100',
+                            'flex min-h-6 min-w-10 max-w-full items-center gap-1.5 rounded py-0.5 hover:bg-active hover:ring-4 hover:ring-active focus-visible:bg-active aria-expanded:bg-active aria-expanded:ring-4 aria-expanded:ring-active [&_svg]:text-primary [&_svg]:opacity-0 [&_svg]:transition-opacity [&:is(:hover,:focus-visible,[aria-expanded=true])_svg]:opacity-100',
                             numeric && 'ml-auto flex-row-reverse',
                           )}
                           aria-label={'Modifier ' + k + ', valeur ' + (v === '' ? 'vide' : value)}
-                          onClick={() => setEdit({ row: rows.indexOf(r), column: k, initial: v })}
+                          aria-haspopup="dialog"
+                          aria-expanded={edit?.column === k && rows[edit.row] === r}
+                          onClick={({ currentTarget: trigger }) => {
+                            if (trigger !== edit?.trigger)
+                              setEdit({
+                                trigger,
+                                rows,
+                                row: order ? rows.indexOf(r) : start + i,
+                                column: k,
+                                initial: v,
+                              })
+                          }}
                         >
                           <span className="truncate">{value}</span>
                           <Pencil size={12} />
@@ -144,12 +164,11 @@ export function DataTable({
         </table>
       </div>
       {onEdit && edit && (
-        <EntryDialog
+        <EntryPopover
+          key={edit.row + ':' + edit.column}
           edit={edit}
-          close={() => setEdit(undefined)}
-          apply={(v) =>
-            onEdit(JSON.stringify(rows.map((r, i) => (i === edit.row ? { ...r, [edit.column]: v } : r))))
-          }
+          close={() => setEdit((active) => (active === edit ? undefined : active))}
+          apply={(value) => onEdit(updateEntry(rows, edit, value))}
         />
       )}
       <div className="flex flex-wrap items-center gap-x-2 px-2 py-1 text-xs text-subtle @max-[385px]:px-1.5">

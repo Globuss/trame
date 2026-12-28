@@ -9,10 +9,9 @@ import {
 } from '@trame/domain'
 import { toast } from 'sonner'
 import { asError, type Session } from '@/lib/session'
-import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
-import { DialogClose, DialogFooter } from '@/components/ui/dialog'
-import { Modal } from './Panels'
+import { SettingsForm } from './cell/SettingsForm'
+import type { SettingsPatch } from './cell/commands'
 
 function Control({
   config,
@@ -127,17 +126,16 @@ export function ParameterField({
 }
 export function ParameterSettings({
   cell,
-  session,
+  save,
   close,
 }: {
   cell: Cell
-  session: Session
+  save: (patch: SettingsPatch) => void
   close: () => void
 }) {
   const [config, update] = useState(() => parseParameter(cell.source))
   const [name, rename] = useState(cell.name)
   const [choices, write] = useState(config.options?.join('\n') ?? 'A\nB')
-  const [error, setError] = useState('')
   const options = choices
     .split('\n')
     .map((s) => s.trim())
@@ -151,92 +149,77 @@ export function ParameterSettings({
         }
       : config
   return (
-    <Modal
+    <SettingsForm
       title="Configurer le paramètre"
-      body="Utilisez son nom dans une cellule liée ou dans une note avec @."
+      description="Le libellé est visible dans l’application. Utilisez le nom de sortie dans une cellule liée ou une note avec @."
       close={close}
+      apply={() => {
+        const source = JSON.stringify(draft)
+        parseParameter(source)
+        save({ source, name: name.trim() })
+      }}
     >
-      <form
-        className="grid gap-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          try {
-            const source = JSON.stringify(draft)
-            parseParameter(source)
-            session.dispatch({ type: 'update', id: cell.id, patch: { source, name: name.trim() } })
-            void session.run(cell.id).catch((e) => toast.error(asError(e)))
-            close()
-          } catch (e) {
-            setError(asError(e))
-          }
-        }}
-      >
+      <div className="grid grid-cols-1 gap-3 @min-[545px]:grid-cols-2 @min-[800px]:grid-cols-3">
         <label className={ui.formField}>
           Libellé
           <input
+            autoFocus
+            className="scroll-mt-32"
             required
             maxLength={120}
             value={config.label}
             onChange={(e) => update({ ...config, label: e.target.value })}
           />
         </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label className={ui.formField}>
-            Nom de sortie
-            <input required value={name} onChange={(e) => rename(e.target.value)} />
-          </label>
-          <Select
-            label="Type"
-            value={config.kind}
-            onValueChange={(kind) => update(defaultParameter(kind as Parameter['kind'], config.label))}
-            options={Object.entries(parameterKinds).map(([value, label]) => ({ value, label }))}
+        <label className={ui.formField}>
+          Nom de sortie
+          <input
+            required
+            maxLength={64}
+            autoComplete="off"
+            spellCheck={false}
+            value={name}
+            onChange={(e) => rename(e.target.value)}
           />
+        </label>
+        <Select
+          label="Type"
+          value={config.kind}
+          onValueChange={(kind) => update(defaultParameter(kind as Parameter['kind'], config.label))}
+          options={Object.entries(parameterKinds).map(([value, label]) => ({ value, label }))}
+        />
+      </div>
+      {config.kind === 'range' && (
+        <div className="grid grid-cols-3 gap-3">
+          {(['min', 'max', 'step'] as const).map((field, i) => (
+            <label key={field} className={ui.formField}>
+              {['Minimum', 'Maximum', 'Pas'][i]}
+              <input
+                required
+                type="number"
+                step="any"
+                defaultValue={config[field]}
+                onChange={(e) => update({ ...config, [field]: e.target.valueAsNumber })}
+              />
+            </label>
+          ))}
         </div>
-        {config.kind === 'range' && (
-          <div className="grid grid-cols-3 gap-3">
-            {(['min', 'max', 'step'] as const).map((field, i) => (
-              <label key={field} className={ui.formField}>
-                {['Minimum', 'Maximum', 'Pas'][i]}
-                <input
-                  required
-                  type="number"
-                  step="any"
-                  defaultValue={config[field]}
-                  onChange={(e) => update({ ...config, [field]: e.target.valueAsNumber })}
-                />
-              </label>
-            ))}
-          </div>
-        )}
-        {config.kind === 'select' && (
-          <label className={ui.formField}>
-            Choix, un par ligne
-            <textarea
-              className="w-full border rounded-md p-2 mt-2"
-              value={choices}
-              onChange={(e) => write(e.target.value)}
-              rows={4}
-            />
-          </label>
-        )}
-        <div className={ui.paramRow + ' p-0!'}>
-          Valeur
-          <Control key={draft.kind} config={draft} change={(value) => update({ ...draft, value })} />
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button" variant="outline">
-              Annuler
-            </Button>
-          </DialogClose>
-          <Button>Appliquer</Button>
-        </DialogFooter>
-      </form>
-    </Modal>
+      )}
+      {config.kind === 'select' && (
+        <label className={ui.formField}>
+          Choix, un par ligne
+          <textarea
+            className="mt-1.5 block w-full rounded-md border border-input bg-background px-2.5 py-2 font-normal text-secondary-foreground"
+            value={choices}
+            onChange={(e) => write(e.target.value)}
+            rows={4}
+          />
+        </label>
+      )}
+      <div className={ui.paramRow + ' p-0!'}>
+        Valeur
+        <Control key={draft.kind} config={draft} change={(value) => update({ ...draft, value })} />
+      </div>
+    </SettingsForm>
   )
 }
