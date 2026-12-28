@@ -4,6 +4,7 @@ Cette bibliothèque Nx regroupe les noms de langages, les moteurs disponibles da
 
 - Le carnet accepte les langages de `cellLanguages`. DuckDB est un choix de moteur pour une cellule SQL.
 - Le navigateur consulte `supportsBrowser` avant de préparer les entrées. L’exécution de Rust nécessite un profil Podman compatible.
+- Le catalogue décrit les capacités actives par moteur. Les commandes de session et les références Parquet sont propres au transport et ne font pas partie des documents.
 - L’API vérifie le moteur avec `isKernelLanguage`, puis cherche son image dans le profil demandé. Une cellule ne peut pas choisir l’image directement.
 
 Lancer `npx nx test execution-contract` pour tester le contrat. La cible `npx nx build api` utilise les références de projets TypeScript pour livrer le module dans `dist/apps/api/node_modules/@trame/execution-contract`. L’image de production peut ainsi exécuter l’API sans alias TypeScript ni accès au code source.

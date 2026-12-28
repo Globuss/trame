@@ -4,6 +4,24 @@ export const kernelLanguages = [...cellLanguages, 'duckdb'] as const
 export type CellLanguage = (typeof cellLanguages)[number]
 export type KernelLanguage = (typeof kernelLanguages)[number]
 
+export type KernelCapabilities = {
+  interactive: boolean
+  completion: boolean
+  inspection: boolean
+  parquet?: true
+}
+
+// Concerne uniquement la session vivante. Ces champs ne font pas partie du carnet.
+export type KernelSessionRequest = {
+  id: string
+  action: 'open' | 'run' | 'close' | 'complete' | 'inspect'
+  cursor?: number
+}
+
+export const KERNEL_IDLE_MS = 10 * 60_000
+export const KERNEL_LIFETIME_MS = 30 * 60_000
+export type ParquetRequest = { id: string; action: 'store' | 'read' | 'close' }
+
 export function isKernelLanguage(value: unknown): value is KernelLanguage {
   return kernelLanguages.some((language) => language === value)
 }

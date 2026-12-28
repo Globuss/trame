@@ -317,3 +317,92 @@ test('échec fermé et anonyme sur erreur du client, du flux ou de la suppressio
   await assert.rejects(new Podman(host).execute(job, signal), error)
   assert.deepEqual(host.steps.slice(-2), ['rm', 'rm'])
 })
+
+async function interactive() {
+  const host = new Simulator()
+  host.commands.start = () => {}
+  const channel = await new Podman(host).open({ ...job, files: [] }, signal)
+  return { host, channel, client: host.clients[2] }
+}
+
+test('session sans montage, deux cellules NDJSON sur le même conteneur et arrêt unique', async () => {
+  const { host, channel, client } = await interactive()
+  assert.deepEqual(host.steps, ['info', 'create', 'start'])
+  const args = host.clients[1].args
+  for (const flag of ['--network=none', '--read-only', '--log-driver=none', '--timeout=1800'])
+    assert.ok(args.includes(flag))
+  assert.ok(!args.some((arg) => arg.startsWith('--volume=')))
+  assert.equal(client.input.length, 0)
+  const firstSignal = new AbortController()
+  const first = channel.request(stdin, firstSignal.signal)
+  await assert.rejects(channel.request(stdin, signal), error)
+  const bytes = Buffer.from('{"value":"café"}')
+  client.stdout.write(bytes.subarray(0, -3))
+  client.stdout.write(bytes.subarray(-3))
+  client.stdout.write('\n')
+  assert.deepEqual(await first, bytes)
+  firstSignal.abort()
+  const second = channel.request(Buffer.from('{}'), signal)
+  client.stdout.write('{"value":12}\n')
+  assert.equal((await second).toString(), '{"value":12}')
+  assert.equal(Buffer.concat(client.input).toString(), stdin.toString() + '\n{}\n')
+  assert.equal(client.stdin.writable, true)
+  assert.ok(!host.clients.some((c) => c.args.join(' ').includes('confidentielles')))
+  await Promise.all([channel.close(), channel.close()])
+  await assert.rejects(channel.request(stdin, signal), error)
+  assert.equal(client.killed, true)
+  assert.deepEqual(host.steps, ['info', 'create', 'start', 'rm'])
+  assert.equal(host.clients[3].args.at(-1), container)
+})
+
+test('session interrompue en cours de réponse, sortie tardive jamais réutilisée', async () => {
+  const { host, channel, client } = await interactive()
+  const controller = new AbortController()
+  const result = channel.request(stdin, controller.signal)
+  client.stdout.write('{"value":')
+  controller.abort()
+  await assert.rejects(result, error)
+  assert.equal(client.killed, true)
+  await assert.rejects(channel.request(stdin, signal), error)
+  await channel.close()
+  assert.deepEqual(host.steps, ['info', 'create', 'start', 'rm'])
+})
+
+test('session arrêtée sur réponse vide, doublon, dépassement ou perte du client', async () => {
+  for (const fail of [
+    (c: Client) => c.stdout.write('\n'),
+    (c: Client) => c.stdout.write('{}\n{}\n'),
+    (c: Client) => {
+      c.stdout.write('{}\n')
+      c.stdout.write('{}\n')
+    },
+    (c: Client) => {
+      c.stdout.write(Buffer.alloc(Math.floor(2.2 * 1024 * 1024)))
+      c.stdout.write('x')
+    },
+    (c: Client) => c.stdout.end('incomplet'),
+    (c: Client) => c.emit('close', 125),
+    (c: Client) => c.stdin.emit('error', new Error('détail confidentiel')),
+  ]) {
+    const { host, channel, client } = await interactive()
+    const pending = channel.request(stdin, signal)
+    fail(client)
+    await assert.rejects(pending, error)
+    await channel.close()
+    assert.equal(client.killed, true)
+    assert.deepEqual(host.steps.slice(3), ['rm'])
+  }
+})
+
+test('refus des fichiers et des entrées multilignes, fermeture sur sortie spontanée', async () => {
+  const host = new Simulator()
+  await assert.rejects(new Podman(host).open(job, signal), error)
+  assert.deepEqual(host.steps, [])
+  const { channel, client } = await interactive()
+  await assert.rejects(channel.request(Buffer.from('{}\n{}'), signal), error)
+  assert.equal(client.input.length, 0)
+  client.stdout.write('{}\n')
+  await assert.rejects(channel.request(stdin, signal), error)
+  assert.equal(client.killed, true)
+  await channel.close()
+})

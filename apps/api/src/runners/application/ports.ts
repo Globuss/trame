@@ -7,7 +7,13 @@ export interface RunnerJob {
   files: { path: string; name: string }[]
 }
 
+export interface KernelChannel {
+  request(input: Buffer, signal: AbortSignal): Promise<Buffer>
+  close(): Promise<void>
+}
+
 export interface RunnerPort {
+  open?(job: RunnerJob, signal: AbortSignal): Promise<KernelChannel>
   ready(signal: AbortSignal): Promise<boolean>
   execute(job: RunnerJob, signal: AbortSignal): Promise<Buffer>
 }

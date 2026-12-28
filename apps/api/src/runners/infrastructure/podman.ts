@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto'
+import { KERNEL_LIFETIME_MS } from '@trame/execution-contract'
 import { basename, dirname, normalize } from 'node:path/posix'
-import type { RunnerJob, RunnerPort } from '../application/ports'
+import type { KernelChannel, RunnerJob, RunnerPort } from '../application/ports'
 import { MiB } from '../domain/profiles'
 import { maxFiles, maxMetadata } from '../domain/protocol'
-import { failure, localHost, podmanCommand, type PodmanHost } from './podman-cli'
+import { PodmanChannel } from './podman-channel'
+import { failure, launchClient, localHost, podmanCommand, type PodmanHost } from './podman-cli'
 
 const stdoutLimit = Math.floor(2.2 * MiB)
 
-function checkedJob(job: RunnerJob): RunnerJob {
+function checkedJob(job: RunnerJob, interactive = false): RunnerJob {
   if (
     typeof job.image !== 'string' ||
     !/^sha256:[a-f0-9]{64}$/.test(job.image) ||
-    !Buffer.isBuffer(job.stdin) ||
-    !job.stdin.length ||
-    job.stdin.length > maxMetadata ||
+    (!interactive &&
+      (!Buffer.isBuffer(job.stdin) || !job.stdin.length || job.stdin.length > maxMetadata)) ||
     !Number.isInteger(job.memoryMiB) ||
     job.memoryMiB < 32 ||
     job.memoryMiB > 16384 ||
@@ -24,7 +25,7 @@ function checkedJob(job: RunnerJob): RunnerJob {
     job.timeoutMs < 1 ||
     job.timeoutMs > 300_000 ||
     !Array.isArray(job.files) ||
-    job.files.length > maxFiles
+    job.files.length > (interactive ? 0 : maxFiles)
   )
     throw failure()
   // Ne plus relire les arguments CLI de l'appelant après le premier await.
@@ -109,7 +110,7 @@ async function runtime(host: PodmanHost, signal: AbortSignal) {
   return connection
 }
 
-function createArgs(job: RunnerJob, name: string, volumes: string[]) {
+function createArgs(job: RunnerJob, name: string, volumes: string[], interactive: boolean) {
   return [
     'create',
     '--name=' + name,
@@ -147,7 +148,7 @@ function createArgs(job: RunnerJob, name: string, volumes: string[]) {
     // Le signal du serveur fixe la limite précise. Le garde-fou de conmon
     // compte en secondes entières et reste actif si le serveur disparaît.
     // Décaler ce second arrêt évite de confondre un délai avec un échec CLI.
-    '--timeout=' + (Math.ceil(job.timeoutMs / 1000) + 1),
+    '--timeout=' + (interactive ? KERNEL_LIFETIME_MS / 1000 : Math.ceil(job.timeoutMs / 1000) + 1),
     '--stop-timeout=0',
     ...volumes,
     job.image,
@@ -167,41 +168,68 @@ export class Podman implements RunnerPort {
     }
   }
 
+  private async create(job: RunnerJob, deadline: AbortSignal, interactive: boolean) {
+    // Vérifier de nouveau la cible à chaque création, indépendamment de ready().
+    const connection = await runtime(this.host, deadline)
+    const volumes = await volumeArgs(this.host, job.files)
+    if (deadline.aborted) throw failure()
+    const name = 'trame-run-' + randomUUID()
+    const args = createArgs(job, name, volumes, interactive)
+    let target = name
+    // Le signal du calcul est souvent déjà annulé. --ignore tolère la
+    // suppression automatique de --rm et le nom couvre la création interrompue.
+    const attempt = () =>
+      podmanCommand(
+        this.host,
+        [...connection, 'rm', '--force', '--ignore', '--time=0', target],
+        AbortSignal.timeout(3_000),
+        4096,
+      )
+    const remove = async () => {
+      await attempt().catch(attempt)
+    }
+    try {
+      const created = await podmanCommand(this.host, [...connection, ...args], deadline, 256)
+      const id = created.toString().trim()
+      if (!/^[a-f0-9]{64}$/.test(id)) throw failure()
+      target = id
+      return {
+        args: [...connection, 'start', '--attach', '--interactive', '--detach-keys=', id],
+        remove,
+      }
+    } catch {
+      await remove()
+      throw failure()
+    }
+  }
+
+  async open(request: RunnerJob, signal: AbortSignal): Promise<KernelChannel> {
+    try {
+      const job = checkedJob(request, true)
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(job.timeoutMs)])
+      const { args, remove } = await this.create(job, deadline, true)
+      try {
+        deadline.throwIfAborted()
+        return new PodmanChannel(launchClient(this.host, args), remove, stdoutLimit)
+      } catch {
+        await remove()
+        throw failure()
+      }
+    } catch {
+      throw failure()
+    }
+  }
+
   async execute(request: RunnerJob, signal: AbortSignal): Promise<Buffer> {
     try {
       const job = checkedJob(request)
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(job.timeoutMs)])
-      // Vérifier de nouveau la cible à chaque exécution, indépendamment de ready().
-      const connection = await runtime(this.host, deadline)
-      const volumes = await volumeArgs(this.host, job.files)
-      if (deadline.aborted) throw failure()
-      const name = 'trame-run-' + randomUUID()
-      const args = createArgs(job, name, volumes)
-      let target = name
+      const { args, remove } = await this.create(job, deadline, false)
       let result: Buffer
       try {
-        const created = await podmanCommand(this.host, [...connection, ...args], deadline, 256)
-        const id = created.toString().trim()
-        if (!/^[a-f0-9]{64}$/.test(id)) throw failure()
-        target = id
-        result = await podmanCommand(
-          this.host,
-          [...connection, 'start', '--attach', '--interactive', '--detach-keys=', id],
-          deadline,
-          stdoutLimit,
-          job.stdin,
-        )
+        result = await podmanCommand(this.host, args, deadline, stdoutLimit, job.stdin)
       } finally {
-        // Le signal du calcul est souvent déjà annulé. --ignore tolère la
-        // suppression automatique de --rm et le nom couvre la création interrompue.
-        const remove = () =>
-          podmanCommand(
-            this.host,
-            [...connection, 'rm', '--force', '--ignore', '--time=0', target],
-            AbortSignal.timeout(3_000),
-            4096,
-          )
-        await remove().catch(remove)
+        await remove()
       }
       if (deadline.aborted || !result.length) throw failure()
       return result

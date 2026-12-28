@@ -52,6 +52,10 @@ function clientEnvironment() {
   return env
 }
 
+export function launchClient(host: PodmanHost, args: string[]) {
+  return host.launch(args, clientEnvironment())
+}
+
 export function failure() {
   // Les erreurs du client et le contenu du conteneur peuvent contenir du code ou des données.
   return new Error('Échec de l’exécution locale isolée.')
@@ -66,7 +70,7 @@ export async function podmanCommand(
 ): Promise<Buffer> {
   if (signal.aborted) throw failure()
   const output = Buffer.alloc(maxBytes)
-  const child = host.launch(args, clientEnvironment())
+  const child = launchClient(host, args)
   return new Promise<Buffer>((resolve, reject) => {
     let count = 0
     let stopped = false
