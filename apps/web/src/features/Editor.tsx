@@ -37,6 +37,7 @@ import { functionCompletions, revision } from './functionCompletion'
 import { kernelCompletion } from './kernelCompletion'
 import { types } from '../lib/templates'
 import { useNoteTools } from './NoteToolbar'
+import type { AttachImage } from './useNoteImages'
 import { rLanguage } from './rLanguage'
 
 const theme = EditorView.theme({
@@ -90,6 +91,7 @@ type Props = {
   outputs?: Record<string, Output>
   queryKernel?: Session['queryKernel']
   onChange: (source: string) => void
+  onImage?: AttachImage
   onRun: () => void
   onNext: () => void
   onConvert: (type: CellType, source: string) => void
@@ -386,7 +388,7 @@ export default function Editor(props: Props) {
   const latest = useRef(props)
   latest.current = props
   const markdown = cell.type === 'markdown'
-  const tools = useNoteTools(cell, props.doc, props.outputs)
+  const tools = useNoteTools(cell, props.doc, props.outputs, props.onImage)
   const noteExtension = tools.extension
   const [dismissed, dismiss] = useState('')
   const suggestion = useMemo(
@@ -394,10 +396,15 @@ export default function Editor(props: Props) {
     [autoDetect, markdown, cell.source],
   )
   const kind = suggestion?.kind === 'code' ? suggestion.languages.join('-') : suggestion?.kind
-  const changed = useCallback((source: string) => {
-    if (!source) dismiss('')
-    latest.current.onChange(source)
-  }, [])
+  const changed = useCallback(
+    (source: string) => {
+      if (!source) dismiss('')
+      const restored = tools.history.restore(source, latest.current.cell.images)
+      if (restored && latest.current.onImage) return latest.current.onImage(source, restored)
+      latest.current.onChange(source)
+    },
+    [tools.history],
+  )
   const setup = useMemo(
     () => ({
       lineNumbers: !markdown,

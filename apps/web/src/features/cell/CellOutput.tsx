@@ -54,9 +54,7 @@ export function CellOutput({
           {cell.name}
         </FileButton>
         <p className="text-xs text-muted-foreground">
-          {cell.parquet
-            ? 'Aperçu de 50 lignes maximum'
-            : 'CSV ou Excel (.xlsx) avec une ligne de titres'}
+          {cell.parquet ? 'Aperçu de 50 lignes maximum' : 'CSV, TSV, Excel (.xlsx), JSON ou JSON Lines'}
         </p>
       </div>
     )

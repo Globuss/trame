@@ -10,6 +10,7 @@ export interface Cell {
   type: CellType
   name: string
   source: string
+  images?: Record<string, string>
   dependsOn: string[]
   engine?: 'sqlite' | 'duckdb'
   /** Placeholder only. File handles belong to a live session. */
@@ -30,6 +31,7 @@ export type Command =
   | { type: 'rename'; title: string }
   | { type: 'cover'; cover: CoverColor }
   | { type: 'insert'; cell: Cell; index: number }
+  | { type: 'importCells'; cells: Cell[]; index: number; replaceNote?: Pick<Cell, 'id' | 'source'> }
   | {
       type: 'convert'
       id: string
@@ -44,7 +46,7 @@ export type Command =
   | {
       type: 'update'
       id: string
-      patch: Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'bindings' | 'engine'>>
+      patch: Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'bindings' | 'engine' | 'images'>>
     }
   | { type: 'remove'; id: string }
   | { type: 'move'; id: string; index: number }

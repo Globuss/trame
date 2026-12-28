@@ -26,6 +26,16 @@ export function cellCommands(cell: Cell, index: number, session: CellSession) {
     if (source !== cell.source) send({ type: 'update', id: cell.id, patch: { source } })
   }
 
+  function attachImage(source: string, images: NonNullable<Cell['images']>) {
+    const current = session.snapshot().doc.cells.find((c) => c.id === cell.id)
+    if (current?.type !== 'markdown') throw new Error('Cette note n’est plus disponible.')
+    session.dispatch({
+      type: 'update',
+      id: cell.id,
+      patch: { source, images: { ...current.images, ...images } },
+    })
+  }
+
   function updateTable(source: string) {
     try {
       session.dispatch({ type: 'update', id: cell.id, patch: { source } })
@@ -89,6 +99,7 @@ export function cellCommands(cell: Cell, index: number, session: CellSession) {
     move: (n: number) => send({ type: 'move', id: cell.id, index: index + n }),
     stop: () => session.stop(),
     update,
+    attachImage,
     updateTable,
     reference,
     unlink,

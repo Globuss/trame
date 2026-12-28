@@ -27,7 +27,8 @@ function displayText(v: unknown) {
 }
 
 function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: Outputs }) {
-  if (cell.type === 'markdown') return <Note source={cell.source} doc={doc} results={results} />
+  if (cell.type === 'markdown')
+    return <Note source={cell.source} images={cell.images} doc={doc} results={results} />
   if (cell.type === 'parameter') {
     const param = parseParameter(cell.source)
     return (

@@ -1,5 +1,6 @@
 import { cellLanguages, isRustName, MAX_SOURCE, MiB } from '../../execution-contract/src'
 import { planExecution } from './graph'
+import { imageFieldBytes, readImages } from './images'
 import { parseParameter } from './parameter'
 import { coverColors, type Cell, type CellType, type Notebook } from './types'
 
@@ -101,7 +102,7 @@ function readBindings(value: unknown, type: string, inputs: string[]) {
 }
 
 function readCell(input: unknown): Cell {
-  const { id, type, name, source, dependsOn, bindings, engine, parquet } = record(input)
+  const { id, type, name, source, dependsOn, bindings, engine, parquet, images } = record(input)
   if (engine !== undefined && (type !== 'sql' || (engine !== 'sqlite' && engine !== 'duckdb')))
     throw new Error('Moteur SQL invalide.')
   if (parquet !== undefined && (type !== 'data' || parquet !== true || source !== ''))
@@ -125,6 +126,7 @@ function readCell(input: unknown): Cell {
     throw new Error('Liste de dépendances invalide ou en double.')
   }
   const functions = readBindings(bindings, type, dependsOn)
+  const attached = readImages(images, type, source)
   return {
     id: identifier(id),
     type: type as CellType,
@@ -133,6 +135,7 @@ function readCell(input: unknown): Cell {
     dependsOn: dependsOn.map(identifier),
     ...(engine === 'duckdb' || engine === 'sqlite' ? { engine } : {}),
     ...(parquet ? { parquet: true } : {}),
+    ...(attached && { images: attached }),
     ...(functions.length ? { bindings: functions } : {}),
   }
 }
@@ -191,7 +194,11 @@ function immutableCell(input: unknown): Cell {
     Object.freeze(cell.bindings)
   }
   Object.freeze(cell)
-  bytes.set(cell, utf8.encode(JSON.stringify(cell)).byteLength)
+  const base = cell.images ? { ...cell, images: undefined } : cell
+  bytes.set(
+    cell,
+    utf8.encode(JSON.stringify(base)).byteLength + (cell.images ? imageFieldBytes(cell.images) : 0),
+  )
   return cell
 }
 

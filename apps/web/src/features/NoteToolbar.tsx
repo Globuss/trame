@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Note } from './OutputView'
+import { useNoteImages, type AttachImage } from './useNoteImages'
 import { activeFormats, editLink, formatNote, readLink, type NoteFormat } from './noteFormatting'
 
 const controls = [
@@ -127,9 +128,15 @@ function applyFormat(view: EditorView, format: NoteFormat) {
   return true
 }
 
-export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
+export function useNoteTools(
+  cell: Cell,
+  doc: Notebook,
+  outputs: Outputs = {},
+  attachImage?: AttachImage,
+) {
   const markdown = cell.type === 'markdown'
   const editor = useRef<EditorView | null>(null)
+  const { paste, button, history } = useNoteImages(editor, cell, attachImage)
   const [active, setActive] = useState<NoteFormat[]>([])
   const [link, setLink] = useState<ReturnType<typeof readLink>>()
   const [preview, show] = useState(false)
@@ -139,6 +146,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
       !markdown
         ? []
         : [
+            paste,
             Prec.highest(
               keymap.of([
                 { key: bindings.bold, run: (view) => applyFormat(view, 'bold') },
@@ -157,7 +165,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
               if (update.selectionSet || update.docChanged) setActive(activeFormats(update.state))
             }),
           ],
-    [markdown],
+    [markdown, paste],
   )
   function attach(view: EditorView) {
     if (!markdown) return
@@ -173,6 +181,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
 
   return {
     extension,
+    history,
     attach,
     toolbar: markdown && (
       <>
@@ -207,6 +216,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
               </TooltipContent>
             </Tooltip>
           ))}
+          {button}
           <NoteValues doc={doc} outputs={outputs} editor={editor} />
           <Toolbar.Button asChild>
             <Button
@@ -236,7 +246,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
           aria-label="Aperçu de la note"
           className="max-h-80 overflow-auto border-t bg-background px-4 py-3 text-foreground wrap-anywhere"
         >
-          <Note source={cell.source} doc={doc} results={outputs} />
+          <Note source={cell.source} images={cell.images} doc={doc} results={outputs} />
         </section>
       </Disclosure>
     ),

@@ -55,6 +55,7 @@ const captions: Record<DomainEvent['type'], string> = {
   replace: 'Remplacement groupé',
   update: 'Cellule modifiée',
   insert: 'Cellule ajoutée',
+  importCells: 'Fichier importé',
   remove: 'Cellule supprimée',
   move: 'Cellule déplacée',
 }

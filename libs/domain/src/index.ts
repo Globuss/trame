@@ -1,6 +1,7 @@
 export type { Cell, CellType, Command, DomainEvent, Language, Notebook } from './types'
 export { coverColors, type CoverColor } from './types'
 export { applyCommand } from './commands'
+export { checkImage, imageMime, imageReferences, validateImage, MAX_IMAGE_BYTES } from './images'
 export { affectedCells, planExecution } from './graph'
 export { parseParameter, defaultParameter, parameterKinds, type Parameter } from './parameter'
 export {

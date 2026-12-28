@@ -7,6 +7,7 @@ import {
   type Notebook,
 } from '@trame/domain'
 import { blank, freshName } from './templates'
+import { exportAttachments, importAttachments } from './noteImages'
 
 const languages = new Set<CellType>(['python', 'sql', 'javascript', 'typescript', 'r'])
 const maxBytes = 16 * 1024 * 1024
@@ -82,7 +83,10 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
     const saved = object(cellMeta.trame)
     if (Array.isArray(item.outputs) && item.outputs.length)
       warnings.add('Les sorties Jupyter ont été écartées.')
-    if (Object.keys(object(item.attachments)).length)
+    const attachments = object(item.attachments)
+    const images =
+      item.cell_type === 'markdown' ? importAttachments(source, attachments, warnings) : undefined
+    if (item.cell_type !== 'markdown' && Object.keys(attachments).length)
       warnings.add('Les pièces jointes restent dans le fichier original.')
     if (fromTrame && saved.id !== undefined) {
       doc.cells.push({
@@ -92,6 +96,7 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
         bindings: saved.bindings as Cell['bindings'],
         engine: saved.engine as Cell['engine'],
         parquet: saved.parquet as Cell['parquet'],
+        images,
         type: saved.type as CellType,
         source,
       })
@@ -138,7 +143,7 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
         : crypto.randomUUID()
     ids.add(id)
     const proposedName = typeof cellMeta.name === 'string' ? cellMeta.name.slice(0, 128) : type
-    doc.cells.push({ id, type, name: freshName(doc, proposedName), source, dependsOn: [] })
+    doc.cells.push({ id, type, name: freshName(doc, proposedName), source, images, dependsOn: [] })
   }
   return { doc: parseNotebook(serializeNotebook(doc)), warnings: [...warnings] }
 }
@@ -166,7 +171,7 @@ export function exportJupyter(doc: Notebook): string {
       kernelspec,
       language_info: primary ? { name: kernelspec?.language ?? primary } : undefined,
     },
-    cells: cells.map(({ source, ...cell }) => {
+    cells: cells.map(({ source, images, ...cell }) => {
       let id = cell.id
       while (id.length > 64 || (id !== cell.id && taken.has(id))) id = crypto.randomUUID()
       taken.add(id)
@@ -176,6 +181,7 @@ export function exportJupyter(doc: Notebook): string {
         id,
         cell_type: cell.type === 'markdown' ? 'markdown' : runnable ? 'code' : 'raw',
         metadata: { name: cell.name, trame: cell },
+        ...(images && { attachments: exportAttachments(images) }),
         source,
         ...(runnable && { execution_count: null, outputs: [] }),
       }

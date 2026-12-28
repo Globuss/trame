@@ -34,6 +34,7 @@ export function CellEditor({ view }: { view: CellViewState }) {
           onReference={reference}
           onNext={next}
           onChange={update}
+          onImage={actions.attachImage}
           onRun={isMd ? finishEditing : run}
           autoFocus={autoFocus || (editing && !!cell.source)}
         />
@@ -62,7 +63,7 @@ export function NotePreview({
       }}
     >
       {children}
-      <Note source={cell.source} doc={doc} results={results} />
+      <Note source={cell.source} images={cell.images} doc={doc} results={results} />
       {!reading && (
         <div className="absolute right-0 top-0 flex rounded-md bg-canvas opacity-0 transition-opacity group-hover/note:opacity-100 group-focus-within/note:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:top-auto pointer-coarse:-bottom-1 pointer-coarse:opacity-100">
           <IconButton label="Modifier le Markdown" onClick={actions.startEditing}>

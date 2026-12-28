@@ -16,7 +16,8 @@ import { fileFormat } from '@/components/ui/notebook'
 import { exportJupyter } from '@/lib/jupyter'
 import { asError } from '@/lib/session'
 import { download } from './Common'
-import { Modal, exportMarkdown } from './Panels'
+import { Modal } from './Panels'
+import { exportMarkdown } from '@/lib/exportMarkdown'
 
 const formats = {
   json: {
@@ -74,6 +75,11 @@ export function Sharing({
   const embedded = tables.filter((c) => !!c.source.trim())
   const required = tables.length - (includeData ? embedded.length : 0)
   const parameters = doc.cells.filter((c) => c.type === 'parameter')
+  const imageNotice = doc.cells.some((c) => c.images) && (
+    <p className="text-xs leading-relaxed text-subtle">
+      Les images des notes sont incluses, y compris leurs éventuelles métadonnées de localisation.
+    </p>
+  )
   const save = (format: keyof typeof formats | 'app') => {
     try {
       const title = doc.title.trim() || 'Sans titre'
@@ -120,7 +126,7 @@ export function Sharing({
                         ? 'Parquet à relier'
                         : includeData && c.source.trim()
                           ? 'Inclus'
-                          : 'CSV ou Excel à fournir'}
+                          : 'Tableau à fournir'}
                     </span>
                   </li>
                 ))}
@@ -143,6 +149,7 @@ export function Sharing({
             partager. Les résultats, le journal et les fichiers Parquet restent ici.
           </p>
         </div>
+        {imageNotice}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" className="mr-auto" onClick={() => configure(false)}>
             Retour
@@ -162,6 +169,7 @@ export function Sharing({
       close={close}
       body="Choisissez ce que la personne pourra faire avec votre travail. Aucun fichier n’est envoyé automatiquement."
     >
+      {imageNotice}
       <div className="grid gap-2">
         <button className={fileFormat} onClick={() => configure(true)}>
           <AppWindow />

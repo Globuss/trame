@@ -1,7 +1,7 @@
 import * as ui from '@/components/ui/notebook'
 import { Summary } from '@/components/ui/disclosure'
 import { useMemo, useState } from 'react'
-import Markdown from 'react-markdown'
+import Markdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowUpRight } from 'lucide-react'
 import type { Cell, Notebook } from '@trame/domain'
@@ -14,13 +14,40 @@ import { DataTable } from './table/DataTable'
 import { Plot } from './Plot'
 import { tableNumber, tableSize } from './table/presentation'
 
-export function Note({ source, doc, results }: { source: string; doc?: Notebook; results?: Outputs }) {
+export function Note({
+  source,
+  doc,
+  results,
+  images,
+}: {
+  source: string
+  doc?: Notebook
+  results?: Outputs
+  images?: Cell['images']
+}) {
   return (
     <div className="overflow-auto print:overflow-visible [&>*+*]:mt-[0.65em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:leading-tight [&_:is(h1,h2,h3,h4,h5,h6)]:tracking-tight [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground [&_h1]:text-[1.9em] [&_h2]:text-[1.55em] [&_:is(h3,h4,h5,h6)]:text-[1.3em] [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-6 [&_a]:rounded [&_a]:font-medium [&_a]:text-primary [&_a:hover]:bg-active [&_a:focus-visible]:bg-active [&_a_svg]:inline-block [&_a_svg]:size-[0.94em] [&_a_svg]:align-middle [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.9em] [&_code]:text-accent-foreground [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_blockquote]:border-l-3 [&_blockquote]:border-ring/60 [&_blockquote]:pl-4 [&_:is(th,td)]:border [&_:is(th,td)]:px-2.5 [&_:is(th,td)]:py-1.5">
       <Markdown
+        urlTransform={(url, key) => {
+          if (key !== 'src') return defaultUrlTransform(url)
+          if (!images || !url.startsWith('attachment:')) return ''
+          const name = url.slice('attachment:'.length)
+          const value = Object.hasOwn(images, name) ? images[name] : ''
+          return /^data:image\/(?:png|jpeg|webp);base64,/.test(value) ? value : ''
+        }}
         remarkPlugins={doc && results ? [remarkGfm, interpolate(doc, results)] : [remarkGfm]}
         components={{
-          img: ({ alt }) => <span>{alt || 'Image distante masquée'}</span>,
+          img: ({ src, alt }) =>
+            src ? (
+              <img
+                src={src}
+                alt={alt ?? ''}
+                decoding="async"
+                className="my-2 block h-auto max-h-[75vh] max-w-full break-inside-avoid rounded-lg object-contain print:max-h-[20cm]"
+              />
+            ) : (
+              <span>{alt || 'Image distante masquée'}</span>
+            ),
           a: ({ href, children }) =>
             href && /^https?:\/\//i.test(href) ? (
               <a href={href} target="_blank" rel="noreferrer noopener">

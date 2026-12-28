@@ -34,6 +34,28 @@ export function applyCommand(
     case 'cover':
       next.cover = readCover(command.cover)
       break
+    case 'importCells': {
+      if (
+        !command.cells.length ||
+        command.cells.length > 500 ||
+        command.cells.some((cell) => cell.type !== 'markdown' && (cell.type !== 'data' || cell.parquet))
+      )
+        throw new Error('Choisissez des tableaux ou une image à importer.')
+      if (command.replaceNote) {
+        const note = next.cells[command.index]
+        if (
+          note?.id !== command.replaceNote.id ||
+          note.type !== 'markdown' ||
+          note.source !== command.replaceNote.source
+        )
+          throw new Error('La note a changé. Relancez l’import.')
+        next.cells.splice(command.index, 1)
+      }
+      command.cells.forEach((cell, i) => place(next.cells, cell, command.index + i))
+      event.cellId = command.cells[0].id
+      event.invalidated = command.cells.map((cell) => cell.id)
+      break
+    }
     case 'insert':
       place(next.cells, command.cell, command.index)
       event.cellId = command.cell.id
@@ -47,6 +69,7 @@ export function applyCommand(
         ...current,
         engine: command.engine,
         parquet: command.parquet,
+        images: command.to === 'markdown' ? current.images : undefined,
         bindings: keepFunctions
           ? current.bindings?.filter((b) => command.dependsOn.includes(b.cellId))
           : undefined,
@@ -90,7 +113,7 @@ export function applyCommand(
       const { patch } = command
       if (
         Object.keys(patch).some(
-          (key) => !['source', 'name', 'dependsOn', 'bindings', 'engine'].includes(key),
+          (key) => !['source', 'name', 'dependsOn', 'bindings', 'engine', 'images'].includes(key),
         )
       ) {
         throw new Error('Ce champ de cellule ne peut pas être modifié.')

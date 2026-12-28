@@ -25,6 +25,7 @@ function project(doc: Notebook) {
   const cells = doc.cells.map((cell) => ({
     ...cell,
     bindings: undefined, // Les fonctions liées sont propres à la cellule active.
+    images: undefined,
     source: contextSource(cell),
   }))
   // La saisie active propose toutes les références et les notes peuvent citer

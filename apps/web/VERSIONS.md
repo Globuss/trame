@@ -31,9 +31,11 @@ Le volet **Environnements de calcul** permet de vérifier les versions des moteu
 
 ## Importer ou exporter un fichier .ipynb
 
-Trame accepte les carnets [Jupyter nbformat 4](https://nbformat.readthedocs.io/en/latest/format_description.html) jusqu’à 16 Mio. Le document converti doit tenir dans les limites Trame de 8 Mio au total, 2 Mio par source et 500 cellules. Garder l’original, notamment pour retrouver les sorties, pièces jointes, widgets et métadonnées propres à d’autres logiciels.
+Trame accepte les carnets [Jupyter nbformat 4](https://nbformat.readthedocs.io/en/latest/format_description.html) jusqu’à 16 Mio. Le document converti doit tenir dans les limites Trame de 8 Mio au total, 2 Mio par source et 500 cellules. Garder l’original, notamment pour retrouver les sorties, pièces jointes incompatibles, widgets et métadonnées propres à d’autres logiciels.
 
 À l’import, les sources sont lues sans exécuter le code. Les langages reconnus sont Python, SQL, JavaScript et TypeScript. Les cellules brutes ordinaires, les langages inconnus et les commandes spéciales non prises en charge au début d’une cellule deviennent des blocs de texte Markdown. Pour un notebook Jupyter classique qui partage des variables, choisir le mode interactif ou adapter les sources et relier les entrées. Les paquets et fichiers de la machine d’origine ne sont pas importés.
+
+Les images PNG, JPEG et WebP référencées dans une note avec `![Description](attachment:figure.png)` utilisent les pièces jointes natives de Jupyter. Les fichiers d’origine conservent leurs métadonnées. Trame accepte les noms composés de lettres ASCII, de chiffres, de points, de tirets et de traits de soulignement. Les pièces non utilisées ou incompatibles sont signalées à l’import.
 
 À l’export, un notebook nbformat 4.5 conserve le code et les données incluses sans les résultats. Jupyter utilise un noyau principal. Python est prioritaire s’il est présent. Autrement, le premier langage de code détermine le choix de Deno pour JavaScript et TypeScript ou l’indication du langage SQL. Le noyau approprié doit être installé dans Jupyter. Les autres langages, données, paramètres et configurations de graphiques sont conservés comme cellules brutes.
 
