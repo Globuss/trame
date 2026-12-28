@@ -69,10 +69,18 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
   if (cell.type === 'rust' && detail.startsWith('Compilation Rust impossible.'))
     return rustCompilation(detail)
   if (callsPython(cell)) {
+    if (
+      detail.includes('Fonction Python remplacée ou expirée') ||
+      detail.includes('session Python a été réinitialisée')
+    )
+      return {
+        title: 'Définition Python indisponible',
+        hint: 'Relancez la cellule Python qui définit la fonction puis relancez cet appel.',
+      }
     if (detail.startsWith('La fonction Python « '))
       return {
         title: 'Fonction Python indisponible',
-        hint: 'Vérifiez que la fonction est autonome, relancez sa définition puis liez-la avec @.',
+        hint: 'Si la fonction utilise des imports ou des variables globales, activez le mode interactif. Relancez sa définition puis liez-la avec @.',
       }
     if (detail.startsWith('Erreur dans la fonction Python « '))
       return {

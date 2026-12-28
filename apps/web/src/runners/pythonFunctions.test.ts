@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MiB } from '@trame/execution-contract'
 import { Session } from '@/lib/session'
-import { examples } from '@/lib/templates'
+import { blank, examples, makeCell } from '@/lib/templates'
 import { exportRegistry } from '@/lib/registry-export'
 import { compatibleProfiles } from './application/capabilities'
 import {
@@ -208,4 +208,101 @@ it('filtre les réponses des runners et accepte les profils antérieurs sans com
   await expect(execute([call])).resolves.toMatchObject({ calls: [call] })
   await expect(execute([{ ...call, alias: 'autre' }])).rejects.toThrow(/appels/)
   await expect(execute([{ ...call, result: 'secret' }])).rejects.toThrow(/appels/)
+})
+
+describe('Appels sur le kernel Python actif', () => {
+  const notebook = example()
+  const [, tarifs, commande] = notebook.cells
+  const jupyter: RunnerProfile = {
+    ...profile,
+    id: 'jupyter',
+    pythonSessionFunctions: true,
+    capabilities: { python: { interactive: true, inspection: true, completion: true } },
+  }
+  it('ne transmet que les références de session et suit les révisions sans enregistrer ces références', async () => {
+    const requests: Calculation[] = []
+    const calls = [{ alias: 'total', arguments: ['number', 'number'], result: 'number', count: 1 }]
+    const gateway = new HttpRunners(async (_, init) => {
+      const request = JSON.parse(await (init!.body as Blob).slice(4).text())
+      requests.push(request)
+      return Response.json(
+        request.language === 'python'
+          ? { value: 'résultat privé', stdout: 'journal privé', functions: [fn] }
+          : { value: 600, stdout: '', calls },
+      )
+    })
+    const session = new Session(notebook)
+    session.setEnvironment(new IsolatedExecution(jupyter, gateway))
+    session.setInteractive(true)
+    await session.run(commande.id)
+    const [producer, caller] = requests
+    expect(producer.session?.action).toBe('open')
+    expect(producer.publication).toBeDefined()
+    expect(caller.pythonSession).toEqual({
+      id: producer.session!.id,
+      bindings: [{ alias: 'total', name: 'total', publication: producer.publication }],
+    })
+    expect(JSON.stringify(caller)).not.toMatch(/privé|def total|pythonBindings/)
+    expect(session.registry.latest(commande.id)).toMatchObject({
+      inputs: [{ cellId: tarifs.id, revision: 1 }],
+      calls: [{ ...calls[0], name: 'total', cellId: tarifs.id, revision: 1 }],
+    })
+    await session.run(tarifs.id)
+    await session.run(commande.id)
+    expect(requests[2].session).toEqual({ id: producer.session!.id, action: 'run' })
+    expect(requests[2].publication).not.toBe(producer.publication)
+    expect(requests[3].pythonSession!.bindings[0].publication).toEqual(requests[2].publication)
+    const saved = JSON.stringify([
+      session.registry.history(),
+      session.snapshot().doc,
+      exportRegistry(session.registry),
+    ])
+    expect(saved).not.toContain(producer.session!.id)
+    expect(saved).not.toContain(producer.publication)
+    expect(saved).not.toContain(requests[2].publication)
+    session.release()
+  })
+  it('refuse une référence sans kernel et ne renvoie jamais le code comme solution de repli', async () => {
+    const execute = vi.fn()
+    const runner = new IsolatedExecution(jupyter, { execute, catalog: vi.fn() })
+    await expect(
+      runner.run('javascript', 'total(1)', {}, false, [
+        {
+          cellId: tarifs.id,
+          name: 'total',
+          alias: 'total',
+          language: 'python',
+          revision: 1,
+          source: tarifs.source,
+          publication: crypto.randomUUID(),
+        },
+      ]),
+    ).rejects.toThrow(/session Python est fermée/)
+    expect(execute).not.toHaveBeenCalled()
+  })
+})
+
+it('retire de la liste les définitions Python remplacées sans effacer leur historique', async () => {
+  const first = makeCell('python', 'premier', 'def total(x): return x\ndef prix(): return 1')
+  const other = makeCell('python', 'second', 'def total(x): return 2*x')
+  const caller = makeCell('typescript', 'essai', 'total(21)', [first.id])
+  caller.bindings = [{ cellId: first.id, name: 'total', alias: 'total' }]
+  const prix = { name: 'prix', signature: 'prix()', documentation: '' }
+  const run = vi.fn(async (_lang: string, source: string) => ({
+    publication: crypto.randomUUID(),
+    functions: source === first.source ? [fn, prix] : [fn],
+    value: null,
+    stdout: '',
+  }))
+  const session = new Session(blank('Redéfinition', [first, other, caller]), false, {
+    run,
+    dispose: vi.fn(),
+  })
+  session.setInteractive(true)
+  await session.run(first.id)
+  await session.run(other.id)
+  expect(session.snapshot().results[first.id].functions).toEqual([prix])
+  expect(session.registry.latest(first.id)!.functions.map((f) => f.name)).toEqual(['total', 'prix'])
+  await expect(session.run(caller.id)).rejects.toThrow(/Définition Python indisponible/)
+  expect(run).toHaveBeenCalledTimes(2)
 })

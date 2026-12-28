@@ -13,6 +13,7 @@ import {
 import { KernelSession, type KernelLanguage, type KernelResult } from '@trame/kernels'
 import type { ExecutionPort, ProfileExecution, RunnerProfile } from '../runners/application/execution'
 import { nativeResult, runCell, previewFile } from './cellRuntime'
+import { publishOutput } from './resolveFunctions'
 import { checkProfile, interactiveLanguages, usesSession } from '../runners/application/capabilities'
 import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
 import { asTable } from './tabular'
@@ -520,10 +521,11 @@ export class Session {
         const ms = Math.round(performance.now() - start)
         this.set(
           {
-            results: {
-              ...this.state.results,
-              [id]: this.publish(sql?.cell ?? cell, result, ms, sql?.inputs),
-            },
+            results: publishOutput(
+              this.state.results,
+              id,
+              this.publish(sql?.cell ?? cell, result, ms, sql?.inputs),
+            ),
           },
           this.record('Exécution réussie', id, ms),
         )

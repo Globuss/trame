@@ -27,6 +27,7 @@ export function LinkedFunctions({ view }: { view: CellViewState }) {
           </code>
           <span>
             {types[origin.type]} ({origin.name}){output?.revision && ' v' + output.revision}
+            {output?.publication && !output.stale && ', session interactive'}
             {output?.stale ? ', à relancer' : !fn && output ? ', indisponible' : ''}
           </span>
         </button>

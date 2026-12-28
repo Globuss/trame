@@ -46,7 +46,7 @@ export function linkedFileNotice(profile: RunnerProfile, format?: LinkedFileForm
 
 export function functionNotice(profile: RunnerProfile) {
   const sources = [
-    profile.pythonFunctions && 'Python autonomes',
+    profile.pythonFunctions && (profile.pythonSessionFunctions ? 'Python' : 'Python autonomes'),
     profile.rustFunctions && 'Rust',
   ].filter(Boolean)
   if (!sources.length) return ''
@@ -58,8 +58,14 @@ export function functionNotice(profile: RunnerProfile) {
   )
 }
 
-export const pythonNotice =
-  'Si vous liez une fonction Python, le moteur d’appel reçoit le code complet de sa cellule, sans ses résultats ni sa mémoire.'
+export function pythonNotice(profile: RunnerProfile) {
+  const copy =
+    'En mode reproductible, le moteur d’appel reçoit le code complet de la cellule Python liée.'
+  return profile.pythonSessionFunctions
+    ? copy +
+        ' En mode interactif, la fonction s’exécute dans la session Python et peut en modifier les variables.'
+    : 'Si vous liez une fonction Python, le moteur d’appel reçoit le code complet de sa cellule, sans ses résultats ni sa mémoire.'
+}
 
 export function unavailableNotice(cells: Cell[], profiles: RunnerProfile[]) {
   if (cells.some(callsPython) && !profiles.some((profile) => profile.pythonFunctions))

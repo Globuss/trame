@@ -109,8 +109,8 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
               </p>
             )}
             <p className="text-muted-foreground">
-              {functionNotice(selected)} {selected.pythonFunctions && pythonNotice} Utilisez uniquement
-              des carnets de confiance.
+              {functionNotice(selected)} {selected.pythonFunctions && pythonNotice(selected)} Utilisez
+              uniquement des carnets de confiance.
             </p>
           </div>
         )}
@@ -239,7 +239,7 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
         {selected &&
           (hasFiles || selected.reuseParquet || interactiveLabels(selected) || needsPythonFunctions) && (
             <div className={ui.muted}>
-              {needsPythonFunctions && <p>{pythonNotice}</p>}
+              {needsPythonFunctions && <p>{pythonNotice(selected)}</p>}
               {(hasFiles || selected.reuseParquet) && <p>{linkedFileNotice(selected)}</p>}
               <KernelHelpNotice profile={selected} />
             </div>

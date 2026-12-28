@@ -48,6 +48,7 @@ export type CellViewProps = CellViewInput & {
   onSql: () => void
   explore: (id: string) => void
   useFunction: (name: string) => void
+  showMode?: () => void
 }
 
 export function useCellView({

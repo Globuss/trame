@@ -217,3 +217,18 @@ describe('Désactiver sans effacer', () => {
     expect(render(cell, false)).toContain('Réactiver brouillon')
   })
 })
+
+it('oriente vers le mode interactif et identifie une publication Python sans révéler son identifiant', () => {
+  const cell = makeCell('python', 'prix', 'taux = 0.2\ndef ttc(prix): return prix * (1 + taux)')
+  const output = { ms: 1, stdout: '', value: null }
+  expect(render(cell, false, output)).toContain('activez le mode interactif')
+  expect(render(cell, true, output)).not.toContain('activez le mode interactif')
+  const html = render(cell, false, {
+    ...output,
+    publication: 'privé',
+    functions: [{ name: 'ttc', signature: 'ttc(prix)', documentation: '' }],
+  })
+  expect(html).toContain('Session Python')
+  expect(html).toContain('Utiliser en TypeScript')
+  expect(html).not.toContain('privé')
+})

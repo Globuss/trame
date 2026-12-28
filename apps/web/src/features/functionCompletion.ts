@@ -45,7 +45,13 @@ export function functionCompletions(current: () => EditorContext, request: Reque
         label: prefix + (explicit && target.type === 'rust' ? alias : match),
         displayLabel: prefix + insert + '()',
         type: 'function',
-        detail: 'Fonction ' + types[target.type] + ' de ' + target.name + revision(result),
+        detail:
+          'Fonction ' +
+          types[target.type] +
+          ' de ' +
+          target.name +
+          revision(result) +
+          (result.publication ? ', session interactive' : ''),
         info: [fn.signature, fn.documentation].filter(Boolean).join('\n\n'),
         boost: 25,
         apply(view, completion, from, to) {

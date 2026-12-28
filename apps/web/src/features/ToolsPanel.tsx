@@ -235,6 +235,13 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
                 : 'Les cellules d’un même langage partagent leurs variables en mémoire. SQLite conserve les tables créées.'}
             </small>
           </button>
+          {(!environment || environment.pythonSessionFunctions) && (
+            <p>
+              En mode interactif, tapez <kbd>@</kbd> dans une cellule TypeScript ou JavaScript pour
+              appeler une fonction Python avec ses imports et ses variables. La fonction peut modifier la
+              mémoire de la session Python.
+            </p>
+          )}
           {environment && shared && (
             <>
               <p>

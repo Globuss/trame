@@ -1,7 +1,7 @@
 import { linkedFormat, linkedLabel } from '@trame/domain'
 import { memo, type ReactNode } from 'react'
 import * as ui from '@/components/ui/notebook'
-import { FunctionSquare, Settings2 } from 'lucide-react'
+import { FunctionSquare, Settings2, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
 import { VisualToolbar } from './VisualToolbar'
@@ -119,6 +119,32 @@ export function CellOutput({
 export function PublishedFunctions({ view }: { view: CellViewState }) {
   const { out, ready, reading, actions } = view
   if (!ready || !out) return null
+  if (
+    !reading &&
+    view.cell.type === 'python' &&
+    !out.functions?.length &&
+    /^def\s+[a-z]\w*\s*\(/m.test(view.cell.source)
+  ) {
+    const { interactive, environment } = view.session.snapshot()
+    if (interactive) return null
+    const supported = !environment || environment.pythonSessionFunctions
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs text-subtle">
+        <span>
+          Pour appeler une fonction avec ses imports depuis TypeScript ou JavaScript,{' '}
+          {supported
+            ? 'activez le mode interactif puis relancez Python.'
+            : 'choisissez le navigateur ou Jupyter en mode interactif.'}
+        </span>
+        {supported && actions.showMode && (
+          <Button size="sm" variant="ghost" onClick={actions.showMode}>
+            <SlidersHorizontal />
+            Mode de calcul
+          </Button>
+        )}
+      </div>
+    )
+  }
   return out.functions?.map((fn) => (
     <div key={fn.name} className={ui.fnRow}>
       <div>
@@ -127,6 +153,7 @@ export function PublishedFunctions({ view }: { view: CellViewState }) {
           {view.cell.type === 'rust' && view.cell.name + '.'}
           {fn.signature}
         </code>
+        {!reading && out.publication && <span>Session Python</span>}
         {fn.documentation && <span>{fn.documentation}</span>}
       </div>
       {!reading && (

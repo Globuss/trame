@@ -38,6 +38,13 @@ function validCapabilities(profile: RunnerProfile) {
   )
     return false
   const { capabilities, languages } = profile
+  if (
+    profile.pythonSessionFunctions !== undefined &&
+    (profile.pythonSessionFunctions !== true ||
+      !profile.pythonFunctions ||
+      !capabilities?.python?.interactive)
+  )
+    return false
   if (capabilities === undefined) return true
   return (
     !!capabilities &&
@@ -85,6 +92,7 @@ function readFunctions(value: unknown, { language, session }: Calculation, profi
 function readCalls(value: unknown, request: Calculation) {
   if (value === undefined) return
   const aliases = new Set(request.pythonBindings?.flatMap((group) => Object.keys(group.names)))
+  for (const binding of request.pythonSession?.bindings ?? []) aliases.add(binding.alias)
   for (const module of request.rustModules ?? [])
     for (const name of module.names) aliases.add(module.namespace + '.' + name)
   if (!isCallReport(value, aliases)) throw new Error('Historique des appels invalide.')

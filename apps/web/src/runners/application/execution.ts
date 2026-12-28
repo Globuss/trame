@@ -1,5 +1,6 @@
 import {
   groupBindings,
+  livePythonBindings,
   type FunctionBinding,
   type KernelInputs,
   type KernelLanguage,
@@ -12,6 +13,7 @@ import {
   type KernelSessionRequest,
   type ParquetRequest,
   type PythonBindingGroup,
+  type PythonSessionLink,
   type RustLink,
 } from '@trame/execution-contract'
 import { RustBuilds } from './rustBuilds'
@@ -27,6 +29,7 @@ export type RunnerProfile = {
   csvFiles?: true
   reuseParquet?: true
   pythonFunctions?: true
+  pythonSessionFunctions?: true
   rustFunctions?: true
   timeoutMs: number
   memoryMiB: number
@@ -60,6 +63,8 @@ export interface ExecutionPort {
 
 export type Calculation = {
   ticket?: string
+  publication?: string
+  pythonSession?: PythonSessionLink
   pythonBindings?: PythonBindingGroup[]
   rustModules?: RustLink[]
   session?: KernelSessionRequest
@@ -112,7 +117,6 @@ export class IsolatedExecution implements ProfileExecution {
       throw new Error('Moteur absent du profil Podman sélectionné (' + language + ').')
     if (bindings?.length && (interactive || (language !== 'javascript' && language !== 'typescript')))
       throw new Error('Ces fonctions nécessitent une cellule JavaScript ou TypeScript isolée.')
-    const links = bindings?.length ? this.link(bindings, inputs) : undefined
     const attachments = Object.values(files)
     const delimited = attachments.some((file) => linkedFileFormat(file.name) !== 'parquet')
     if (delimited && !this.profile.csvFiles)
@@ -142,6 +146,8 @@ export class IsolatedExecution implements ProfileExecution {
       if (attachments.length && this.profile.reuseParquet)
         return await this.linkedFiles.execute({ language, source, inputs, files }, controller.signal)
       const ticket = language === 'rust' ? this.builds.get(source) : undefined
+      const links = bindings?.length ? await this.link(bindings, inputs, controller.signal) : undefined
+      controller.signal.throwIfAborted()
       const { ticket: compiled, ...result } = await this.gateway.execute(
         this.profile,
         {
@@ -161,7 +167,7 @@ export class IsolatedExecution implements ProfileExecution {
       if (this.pending === controller) this.pending = undefined
     }
   }
-  private link(bindings: FunctionBinding[], inputs: KernelInputs) {
+  private async link(bindings: FunctionBinding[], inputs: KernelInputs, signal: AbortSignal) {
     if (bindings.length > MAX_BINDINGS)
       throw new Error('Limitez les liaisons à 64 fonctions par cellule.')
     const rust = bindings.filter((binding) => binding.language === 'rust')
@@ -169,12 +175,14 @@ export class IsolatedExecution implements ProfileExecution {
     if ((rust.length && !this.profile.rustFunctions) || (python.length && !this.profile.pythonFunctions))
       throw new Error('Ce profil ne gère pas ces appels de fonctions entre langages.')
 
-    const links: Pick<Calculation, 'rustModules' | 'pythonBindings'> = {}
+    const links: Pick<Calculation, 'rustModules' | 'pythonBindings' | 'pythonSession'> = {}
     if (rust.length) links.rustModules = this.builds.link(rust)
     if (python.length) {
       if (links.rustModules?.some((module) => python.some((fn) => fn.alias === module.namespace)))
         throw new Error('Une fonction Python utilise déjà le nom d’un module Rust.')
-      links.pythonBindings = groupBindings(python, inputs)
+      if (python.some((binding) => binding.publication !== undefined))
+        links.pythonSession = await this.interactive.link(livePythonBindings(python, inputs), signal)
+      else links.pythonBindings = groupBindings(python, inputs)
     }
     return links
   }

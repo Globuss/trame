@@ -222,6 +222,12 @@ export function Explorer({
               {!!version.functions.length && (
                 <>
                   <h3>Fonctions {types[version.type]}</h3>
+                  {valid && current?.publication && (
+                    <p>
+                      Les appels utilisent les imports et les variables actuelles de la session Python.
+                      La version identifie la définition de la fonction.
+                    </p>
+                  )}
                   {version.functions.map((fn) => (
                     <div
                       key={fn.name}
@@ -232,17 +238,22 @@ export function Explorer({
                         {fn.signature}
                       </code>
                       {fn.documentation && <p>{fn.documentation}</p>}
-                      {cell && valid && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="mt-2"
-                          disabled={!!running}
-                          onClick={() => useFunction(cell, fn.name)}
-                        >
-                          Utiliser en TypeScript
-                        </Button>
-                      )}
+                      {cell &&
+                        valid &&
+                        (current?.publication &&
+                        !current.functions?.some((active) => active.name === fn.name) ? (
+                          <p>Cette fonction a été remplacée dans la session Python.</p>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-2"
+                            disabled={!!running}
+                            onClick={() => useFunction(cell, fn.name)}
+                          >
+                            Utiliser en TypeScript
+                          </Button>
+                        ))}
                     </div>
                   ))}
                 </>

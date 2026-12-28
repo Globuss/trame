@@ -54,6 +54,8 @@ export async function encode(profile: RunnerProfile, request: Calculation, signa
     profile: profile.id,
     ticket: request.ticket,
     rustModules: request.rustModules,
+    publication: request.publication,
+    pythonSession: request.pythonSession,
     session: request.session,
     parquet: request.parquet,
     version: profile.version,
