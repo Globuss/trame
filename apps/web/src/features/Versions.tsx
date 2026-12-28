@@ -1,6 +1,6 @@
 import * as ui from '@/components/ui/notebook'
 import { useEffect, useMemo, useState } from 'react'
-import { Copy, Cpu, History, Plus, Trash2, X } from 'lucide-react'
+import { Copy, Cpu, History, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Notebook } from '@trame/domain'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import {
 } from '@/lib/versions'
 import { Modal } from './Panels'
 import { DraftPanel } from './Drafts'
+import { PanelFrame } from './PanelFrame'
 
 export { DraftStatus, useDrafts } from './Drafts'
 
@@ -195,16 +196,13 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
   }
 
   return (
-    <div className="min-w-0 px-4 pb-6 text-[13px] leading-5 [overflow-wrap:anywhere]">
-      <header className="mb-4 flex h-14 items-center justify-between border-b">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <History className="size-4 text-primary" />
-          Versions locales
-        </h2>
-        <Button size="icon-sm" variant="ghost" aria-label="Fermer les versions" onClick={onClose}>
-          <X />
-        </Button>
-      </header>
+    <PanelFrame
+      title="Versions locales"
+      icon={History}
+      close={onClose}
+      closeLabel="Fermer les versions"
+      bodyClass="px-4 pt-4 pb-6 text-cell leading-5 wrap-anywhere"
+    >
       <DraftPanel drafts={drafts} doc={doc} onRecover={onRecover} />
       <h3 className="mb-1 font-medium">Versions manuelles</h3>
       <p className="mb-3 text-muted-foreground">
@@ -344,6 +342,6 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
           </DialogFooter>
         </Modal>
       )}
-    </div>
+    </PanelFrame>
   )
 }

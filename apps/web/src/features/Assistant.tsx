@@ -13,7 +13,6 @@ import {
   RefreshCw,
   SendHorizontal,
   TextQuote,
-  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Cell, Notebook } from '@trame/domain'
@@ -23,6 +22,7 @@ import type { Session } from '@/lib/session'
 import { freshName, makeCell, types } from '@/lib/templates'
 import { notebookPrompt, rustInstructions } from './notebookProposal'
 import { NotebookReview } from './NotebookReview'
+import { PanelFrame } from './PanelFrame'
 
 type Provider = 'ollama' | 'openrouter'
 type Capabilities = { providers: Provider[]; models: Partial<Record<Provider, string>> }
@@ -118,16 +118,13 @@ export function Assistant({ session, initialId, onClose, onCreate }: Props) {
     }
   }
   return (
-    <div className="min-w-0 px-4 pb-6 text-[13px] leading-5">
-      <header className="mb-4 flex h-14 items-center justify-between border-b">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <MessageSquareText className="size-4 text-primary" />
-          Assistant
-        </h2>
-        <Button size="icon-sm" variant="ghost" aria-label="Fermer l’assistant" onClick={onClose}>
-          <X />
-        </Button>
-      </header>
+    <PanelFrame
+      title="Assistant"
+      icon={MessageSquareText}
+      close={onClose}
+      closeLabel="Fermer l’assistant"
+      bodyClass="px-4 pt-4 pb-6 text-cell leading-5 wrap-anywhere"
+    >
       <div
         role="group"
         aria-label="Objet de la demande"
@@ -163,7 +160,7 @@ export function Assistant({ session, initialId, onClose, onCreate }: Props) {
           </Button>
         </div>
       )}
-    </div>
+    </PanelFrame>
   )
 }
 

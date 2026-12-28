@@ -1,28 +1,19 @@
 import * as ui from '@/components/ui/notebook'
-import { useMemo, useState, useSyncExternalStore } from 'react'
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  Copy,
-  Database,
-  Download,
-  X,
-  FunctionSquare,
-  Search,
-} from 'lucide-react'
+import { useDeferredValue, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { ArrowLeft, ArrowUpRight, Copy, Database, ChevronRight, List, Search } from 'lucide-react'
 import type { Cell, RevisionInput } from '@trame/domain'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
-import { Summary } from '@/components/ui/disclosure'
 import { type Session } from '@/lib/session'
 import { ColumnProfile } from './ColumnProfile'
-import { exportRegistry } from '@/lib/registry-export'
 import { types } from '@/lib/templates'
 import { asTable } from '@/lib/tabular'
 import { DataTable } from './table/DataTable'
-import { Glyph, IconButton, download } from './Common'
+import { Glyph, IconButton } from './Common'
+import { PanelFrame } from './PanelFrame'
+import { ExplorerList } from './ExplorerList'
+import { useExplorerNavigation } from './useExplorerNavigation'
 
-type Selection = { cellId: string; revision?: number }
 const timestamp = new Intl.DateTimeFormat('fr-FR', {
   month: 'short',
   day: 'numeric',
@@ -51,28 +42,19 @@ export function Explorer({
   useFunction: (cell: Cell, name: string) => void
   copy: (name: string, rows: Record<string, unknown>[]) => void
 }) {
-  const { doc, results, running, interactive } = useSyncExternalStore(
-    session.subscribe,
-    session.snapshot,
-  )
-  const [filter, setFilter] = useState('')
-  const term = filter.trim().toLowerCase()
+  const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
+  const { doc, results, running } = state
   const { registry } = session
-  const cells = doc.cells.filter((c) => c.type !== 'markdown')
-  const functions = cells.flatMap((c) => {
-    const out = results[c.id]
-    if (!out || out.error || out.stale) return []
-    return (out.functions ?? [])
-      .filter((fn) => [fn.name, fn.signature, c.name].some((v) => v.toLowerCase().includes(term)))
-      .map((fn) => ({ fn, c }))
-  })
-  const matches = cells.filter((c) =>
-    [c.name, types[c.type], c.engine ?? ''].some((v) => v.toLowerCase().includes(term)),
-  )
-  const [selected, select] = useState<Selection | undefined>(
-    initialId ? { cellId: initialId } : undefined,
-  )
-  const cell = cells.find((c) => c.id === selected?.cellId)
+  const { selected, parent, bodyRef, backRef, prefix, visit, back, changeRevision } =
+    useExplorerNavigation(initialId)
+  const [filter, setFilter] = useState('')
+  const term = useDeferredValue(filter.trim().toLowerCase())
+  useLayoutEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
+  }, [term, bodyRef])
+  const cells = doc.cells
+  const parentName = parent && cells.find((c) => c.id === parent.cellId)?.name
+  const cell = selected && cells.find((c) => c.id === selected.cellId && c.type !== 'markdown')
   const selectedId = selected?.cellId
   const history = useMemo(
     () => (selectedId ? registry.history(selectedId) : []),
@@ -98,10 +80,6 @@ export function Explorer({
     () => (value !== undefined && !rows ? JSON.stringify(value) : ''),
     [value, rows],
   )
-  const summaries = useMemo(
-    () => (selectedId ? null : new Map(doc.cells.map((c) => [c.id, registry.latest(c.id)]))),
-    [registry, registry.generation, selectedId],
-  )
   const fixed = !!selected?.revision || !valid
   const canQuery =
     cell && (fixed ? version?.available && version.tabular && !version.parquet && !cell.parquet : valid)
@@ -110,131 +88,79 @@ export function Explorer({
     return (
       <button
         key={input.cellId + ':' + input.revision}
+        id={prefix + '-input-' + input.cellId + ':' + input.revision}
         disabled={!source}
         className={ui.registryItem}
-        onClick={() => select(input)}
+        onClick={(event) => visit(input, event.currentTarget)}
       >
         {source && <Glyph type={source.type} />}
         <span>{source?.name ?? cells.find((c) => c.id === input.cellId)?.name ?? 'Entrée'}</span>
         <code>v{input.revision}</code>
-        <small>{source ? 'Consulter' : 'Expirée'}</small>
+        {source ? (
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        ) : (
+          <small>Expirée</small>
+        )}
       </button>
     )
   }
   return (
-    <div
-      className={ui.inspector + ' ' + '[&_table]:border [&_:is(td,th)]:max-w-44! [&_:is(td,th)]:px-2!'}
-    >
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2">
-          <Database size={16} />
-          Variables et fonctions
-        </h2>
-        <IconButton label="Fermer le panneau" onClick={close}>
-          <X />
-        </IconButton>
-      </div>
-      {!selected ? (
-        <>
-          <p>
-            Chaque cellule publie un résultat sous son nom. Tapez <kbd>@</kbd> dans une cellule pour le
-            réutiliser.
-          </p>
-          {interactive && <p>Les variables internes des moteurs ne figurent pas dans cette liste.</p>}
-          <label className="flex items-center gap-2 rounded-md border bg-background px-2.5 py-2 focus-within:ring-2 focus-within:ring-ring/40">
+    <PanelFrame
+      title="Variables et fonctions"
+      icon={Database}
+      close={close}
+      bodyRef={bodyRef}
+      bodyClass={ui.inspector + ' [&_table]:border [&_:is(td,th)]:max-w-44! [&_:is(td,th)]:px-2!'}
+      toolbar={
+        selected ? (
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              ref={backRef}
+              size="sm"
+              variant="outline"
+              className="min-w-0 shrink text-primary"
+              onClick={() => back()}
+            >
+              <ArrowLeft />
+              <span className="truncate">
+                {parent ? 'Retour à ' + (parentName ?? 'la source') : 'Retour aux variables'}
+              </span>
+            </Button>
+            {parent && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="Liste des variables et fonctions"
+                onClick={() => back(0)}
+              >
+                <List /> Liste
+              </Button>
+            )}
+          </div>
+        ) : (
+          <label className="flex items-center gap-2 rounded-md border bg-background px-2.5 py-2 text-ui focus-within:ring-2 focus-within:ring-ring/40">
             <Search className="size-4 text-muted-foreground" />
             <input
               type="search"
               aria-label="Filtrer les variables et fonctions"
               autoComplete="off"
-              className="min-w-0 flex-1 outline-none"
+              className="min-w-0 flex-1 outline-none max-sm:text-base"
               placeholder="Nom, fonction ou langage…"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             />
           </label>
-          {!cells.length ? (
-            <p>Importez un tableau ou ajoutez un calcul pour commencer.</p>
-          ) : (
-            !matches.length && !functions.length && <p>Aucun résultat pour cette recherche.</p>
-          )}
-          {!!functions.length && (
-            <>
-              <h3>
-                {functions.length} fonction{functions.length > 1 ? 's' : ''}
-              </h3>
-              {functions.map(({ fn, c }) => (
-                <button
-                  key={c.id + ':' + fn.name}
-                  className={ui.registryItem}
-                  onClick={() => select({ cellId: c.id })}
-                >
-                  <FunctionSquare className="size-4 text-primary" />
-                  <span>
-                    <span className="font-mono">{fn.signature}</span>
-                    <small>Fonction Python de {c.name}</small>
-                  </span>
-                  <code>v{results[c.id].revision}</code>
-                </button>
-              ))}
-            </>
-          )}
-          {!!matches.length && (
-            <h3>
-              Variables et tableaux <span className="ml-2">{matches.length}</span>
-            </h3>
-          )}
-          {matches.map((c) => {
-            const result = results[c.id]
-            const latest = summaries?.get(c.id)
-            return (
-              <button className={ui.registryItem} key={c.id} onClick={() => select({ cellId: c.id })}>
-                <Glyph type={c.type} />
-                <span>
-                  {c.name}
-                  <small>
-                    {c.parquet ? 'Aperçu Parquet' : c.engine === 'duckdb' ? 'DuckDB' : types[c.type]}{' '}
-                    <span className="ml-2">
-                      {result?.error
-                        ? 'En erreur'
-                        : result?.stale
-                          ? 'À relancer'
-                          : !result
-                            ? 'À exécuter'
-                            : result.functions?.length
-                              ? result.functions.map((fn) => fn.name + '()').join(', ')
-                              : (latest?.summary ?? 'Disponible')}
-                    </span>
-                  </small>
-                </span>
-                {latest && <code>v{latest.revision}</code>}
-              </button>
-            )
-          })}
-          <details className="mt-5 space-y-3 border-t pt-4 text-xs text-muted-foreground">
-            <Summary className="text-ui text-foreground">Historique et métadonnées</Summary>
-            <p>
-              Le fichier JSON contient les noms, les dates et les liens entre versions, y compris pour
-              les cellules supprimées encore en mémoire. Les valeurs et le code en sont exclus.
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                download(exportRegistry(registry), 'trame-registre.json', 'application/json')
-              }
-            >
-              <Download /> Exporter les métadonnées
-            </Button>
-          </details>
-        </>
+        )
+      }
+    >
+      {!selected ? (
+        <ExplorerList state={state} registry={registry} term={term} visit={visit} prefix={prefix} />
       ) : (
         <>
-          <Button className="my-3" size="sm" variant="ghost" onClick={() => select(undefined)}>
-            <ArrowLeft /> Toutes les variables
-          </Button>
-          <div className="flex items-center justify-between gap-2">
-            <b className="text-sm">{version?.name ?? cell?.name ?? 'Cellule supprimée'}</b>
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <b className="min-w-0 font-mono text-sm">
+              {version?.name ?? cell?.name ?? 'Cellule supprimée'}
+            </b>
             {cell && (
               <IconButton label="Aller à la cellule" onClick={() => jump(cell.id)}>
                 <ArrowUpRight />
@@ -246,9 +172,7 @@ export function Explorer({
               className="mt-3"
               label="Version du résultat"
               value={String(selected.revision ?? '')}
-              onValueChange={(value) =>
-                select({ cellId: selected.cellId, revision: Number(value) || undefined })
-              }
+              onValueChange={(value) => changeRevision(Number(value) || undefined)}
               options={[
                 { value: '', label: 'Dernier résultat (v' + history[0].revision + ')' },
                 ...choices,
@@ -401,6 +325,6 @@ export function Explorer({
           )}
         </>
       )}
-    </div>
+    </PanelFrame>
   )
 }

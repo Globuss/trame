@@ -1,7 +1,7 @@
 import { shortcutText } from '@/lib/shortcuts'
 import * as ui from '@/components/ui/notebook'
 import { useState, type ReactNode } from 'react'
-import { Clock3, GitFork, X, ArrowDown, History, ChevronRight } from 'lucide-react'
+import { Clock3, GitFork, ArrowDown, History, ChevronRight } from 'lucide-react'
 import { parameterKinds, parseParameter, planExecution, type Notebook } from '@trame/domain'
 import {
   ConditionalDialog,
@@ -13,7 +13,8 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Summary } from '@/components/ui/disclosure'
-import { Glyph, IconButton } from './Common'
+import { Glyph } from './Common'
+import { PanelFrame } from './PanelFrame'
 import { FileDropZone } from './FileDropZone'
 import { type Session } from '@/lib/session'
 import { types } from '@/lib/templates'
@@ -263,16 +264,7 @@ export function Inspector({
     )
   }
   return (
-    <div className={ui.inspector}>
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2">
-          {cell ? <GitFork size={17} /> : <Clock3 size={17} />}
-          {cell ? 'Dépendances' : 'Journal'}
-        </h2>
-        <IconButton label="Fermer le panneau" onClick={close}>
-          <X />
-        </IconButton>
-      </div>
+    <PanelFrame title={cell ? 'Dépendances' : 'Journal'} icon={cell ? GitFork : Clock3} close={close}>
       {cell ? (
         <>
           <h3>Données utilisées</h3>
@@ -350,7 +342,7 @@ export function Inspector({
           </Button>
         </>
       )}
-    </div>
+    </PanelFrame>
   )
 }
 function PrivacyGuide() {

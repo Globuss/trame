@@ -1,6 +1,6 @@
 import * as ui from '@/components/ui/notebook'
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { X, Search, Network, SlidersHorizontal, Columns2, ArrowRight } from 'lucide-react'
+import { Search, Network, SlidersHorizontal, Columns2, ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { planExecution, type Cell } from '@trame/domain'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,8 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { asError, type Output, type Session } from '@/lib/session'
 import { compareTables, type TableDiff, type ChangeGroup } from '@/lib/tableDiff'
 import { buildReplacements, describeValue, references } from '@/lib/dynamic'
-import { Glyph, IconButton } from './Common'
+import { Glyph } from './Common'
+import { PanelFrame } from './PanelFrame'
 import { Modal } from './Panels'
 import { types } from '@/lib/templates'
 
@@ -53,16 +54,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
     }
   }
   return (
-    <div className={ui.inspector}>
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2">
-          <Icon size={16} />
-          {heading}
-        </h2>
-        <IconButton label="Fermer le panneau" onClick={close}>
-          <X />
-        </IconButton>
-      </div>
+    <PanelFrame title={heading} icon={Icon} close={close}>
       {type === 'find' && (
         <>
           <p>Rechercher dans les noms et le contenu du carnet en respectant les majuscules.</p>
@@ -272,7 +264,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
           </p>
         </>
       )}
-    </div>
+    </PanelFrame>
   )
 }
 function previewValue(value: unknown) {

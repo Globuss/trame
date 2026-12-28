@@ -25,7 +25,7 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
       <div
         role="group"
         aria-label="Vue du carnet"
-        className="flex items-center gap-1 max-[1080px]:hidden"
+        className="flex items-center gap-1 max-[1100px]:hidden"
       >
         {modes.map((k) => {
           const { icon: Icon, title } = views[k]
@@ -51,7 +51,7 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
             variant="ghost"
             title="Changer de vue"
             aria-label={'Vue ' + views[mode].title}
-            className="bg-active text-primary min-[1080px]:hidden max-[550px]:gap-1 max-[550px]:px-1.5!"
+            className="bg-active text-primary min-[1100px]:hidden max-[550px]:gap-1 max-[550px]:px-1.5!"
           >
             <Current className="text-primary" />
             <span className="max-[550px]:hidden">{views[mode].title}</span>
@@ -120,10 +120,10 @@ export function DetailPane<T extends { type: string }>({
           tabIndex={-1}
           aria-label="Détails du carnet"
           data-open={panel ? '' : undefined}
-          className="absolute inset-y-0 right-0 w-88 max-w-screen -outline-offset-2 overflow-auto overscroll-contain border-l bg-background not-data-open:animate-out fade-out slide-out-to-right-2 animation-duration-150 ease-paper data-open:animate-in fade-in slide-in-from-right-2 data-open:animation-duration-200 max-[1181px]:shadow-flyout"
+          className="absolute inset-y-0 right-0 w-88 max-w-screen -outline-offset-2 overflow-hidden border-l bg-background not-data-open:animate-out fade-out slide-out-to-right-2 animation-duration-150 ease-paper data-open:animate-in fade-in slide-in-from-right-2 data-open:animation-duration-200 max-[1181px]:shadow-flyout"
         >
           {current && (
-            <div key={current.type} className="animate-in fade-in duration-150 ease-paper">
+            <div key={current.type} className="h-full animate-in fade-in duration-150 ease-paper">
               {children(current)}
             </div>
           )}

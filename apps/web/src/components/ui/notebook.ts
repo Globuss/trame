@@ -14,7 +14,7 @@ export const fileFormat =
   'flex w-full min-w-0 items-center gap-3 rounded-lg border p-3 text-left text-sm hover:bg-paper hover:border-ring/50 [&>svg]:size-5 [&>svg]:text-primary [&>svg:last-child]:ml-auto [&>svg:last-child]:size-4 [&>svg:last-child]:text-muted-foreground [&_b]:font-semibold [&_b]:text-heading [&_small]:mt-0.5 [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground'
 
 export const inspector =
-  'px-4 pb-6 text-ui wrap-anywhere [&_h2]:flex [&_h2]:h-14 [&_h2]:items-center [&_h2]:text-sm [&_h2]:font-semibold [&>div:first-child]:border-b [&>p]:my-4 [&>p]:leading-relaxed [&>p]:text-muted-foreground [&_h3]:mt-6 [&_h3]:mb-3 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-muted-foreground [&_mark]:rounded-sm [&_mark]:bg-highlight [&_mark]:text-inherit'
+  'px-4 pb-6 text-ui wrap-anywhere [&>p]:my-4 [&>p]:leading-relaxed [&>p]:text-muted-foreground [&_h3]:mt-6 [&_h3]:mb-3 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-muted-foreground [&_mark]:rounded-sm [&_mark]:bg-highlight [&_mark]:text-inherit'
 
 export const traceCard =
   'my-2 w-full rounded-lg bg-paper p-3 text-left font-medium leading-relaxed hover:bg-active aria-pressed:bg-active aria-pressed:text-primary aria-pressed:ring-1 aria-pressed:ring-ring/50 [&_small]:block [&_small]:text-xs [&_small]:font-normal [&_small]:text-muted-foreground'
