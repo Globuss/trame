@@ -44,6 +44,32 @@ Le navigateur charge le moteur WebAssembly EH et son worker à la première requ
 
 Le moteur reçoit des noms de fichiers virtuels. Avant le SQL de la cellule, Trame désactive les accès externes, limite les chemins autorisés aux fichiers liés et verrouille la configuration. Chaque calcul utilise un seul fil d’exécution, sans débordement sur disque, avec `memory_limit` réglé à 192 MB. Cette limite du moteur ne borne pas la mémoire totale de l’onglet. Réduire les colonnes, filtrer ou agréger avant de renvoyer le résultat JSON.
 
+## Analyser des données avec NumPy et pandas
+
+Avec une entrée nommée `ventes` contenant les colonnes `secteur` et `prix`, cette cellule retourne une ligne par secteur. Une cellule SQL liée peut ensuite interroger ce résultat comme une table.
+
+```python
+import numpy as np
+import pandas as pd
+
+df = pd.DataFrame(ventes)
+df["net"] = np.round(df["prix"] * 0.9, 2)
+df.groupby("secteur", as_index=False)["net"].sum()
+```
+
+Le moteur inspecte les instructions `import` et `from … import` avant d’exécuter la cellule. Il reconnaît les alias et les sous-modules comme `numpy.linalg`, y compris dans une fonction ou une branche conditionnelle. Les commentaires, chaînes et appels dynamiques à `__import__` ne déclenchent aucun chargement. Seuls les imports explicites de NumPy ou pandas préparent les paquets. En mode interactif, les paquets chargés restent disponibles jusqu’à la réinitialisation du moteur Python.
+
+La version actuelle de Pyodide 314.0.8 fournit Python 3.14.2. Le fichier `pyodide-lock.json` livré par npm fixe NumPy 2.4.6 et pandas 3.0.2. pandas installe aussi NumPy, python-dateutil 2.9.0.post0, pytz 2026.1.post1 et six 1.17.0.
+
+À la première préparation, `npm run assets` récupère les cinq fichiers `.whl` de la distribution Pyodide sur jsDelivr, environ 7,5 Mio au total. Le script contrôle leurs versions et leurs empreintes SHA-256 avant de les enregistrer dans `apps/web/public/kernels/python/`. Lors des préparations suivantes, il réutilise les fichiers intègres. Le navigateur lit uniquement les fichiers nécessaires depuis `/kernels/python/` sur la même origine, sans redirection et avec contrôle d’intégrité. L’interface ne propose ni installation libre via pip ni accès à un dépôt distant pendant le calcul.
+
+### Conversion des résultats Python
+
+- Un `DataFrame` produit une liste de lignes. Utiliser des noms de colonnes textuels distincts. Pour conserver l’index, appeler `reset_index()` avant de renvoyer le tableau.
+- Une `Series` ou un tableau NumPy produit une liste. Les scalaires NumPy booléens, entiers et flottants sont convertis en valeurs Python usuelles. Les horodatages pandas sont convertis en texte ISO.
+- Les données manquantes d’un `DataFrame` ou d’une `Series` deviennent `null`. Les autres nombres non finis, dont les `NaN` d’un tableau NumPy, doivent être nettoyés avant le retour. Les limites de taille et de durée incluent la conversion et le chargement des paquets.
+- Les fonctions Python utilisant NumPy ou pandas peuvent alimenter une autre cellule via leur résultat JSON. Le sous-ensemble des fonctions directement appelables depuis JavaScript et TypeScript demeure limité aux définitions autonomes décrites ci-dessous.
+
 ## Appeler une fonction Python depuis TypeScript ou JavaScript
 
 Une cellule Python peut définir une fonction autonome avec `def`. Lorsqu’elle réussit, le champ facultatif `functions` du résultat décrit les fonctions éligibles avec leur nom, leur signature et leur documentation. La cellule conserve sa sortie JSON habituelle. Si elle contient uniquement une définition, `value` vaut `null`.
@@ -99,7 +125,7 @@ Une erreur d’exécution ou un dépassement du délai détruit le worker du lan
 
 | Langage | Entrées et résultats | Limites de cette version |
 |---|---|---|
-| Python | Pyodide exécute la cellule avec chaque entrée comme variable. La dernière expression donne le résultat. Les affichages standard et les avertissements sont réunis dans `stdout`. | Bibliothèque standard fournie par Pyodide, sans téléchargement automatique. Renvoyer des valeurs sérialisables en JSON. Convertir les dates, ensembles ou objets personnalisés au besoin. |
+| Python | Pyodide exécute la cellule avec chaque entrée comme variable. La dernière expression donne le résultat. Les affichages standard et les avertissements sont réunis dans `stdout`. | Bibliothèque standard incluse, NumPy et pandas disponibles sur import explicite. Convertir les dates, ensembles ou objets personnalisés au besoin. |
 | SQL | SQLite fonctionne en mémoire via sql.js. Chaque liste d’objets devient une table. La dernière instruction qui produit des colonnes fournit un tableau d’objets, éventuellement vide. | Les autres entrées sont ignorées. Les colonnes manquantes donnent `NULL`, les booléens 0 ou 1 et les objets imbriqués du texte JSON. Une liste sans colonnes reçoit la colonne technique `_empty`. Employer des alias distincts avec `AS`. |
 | SQL avec DuckDB | Les listes d’objets passent par Arrow. Chaque fichier Parquet lié fournit une vue SQL. Les résultats reviennent par lots convertis en JSON. | Par table JSON, 512 colonnes et 500 000 valeurs au maximum. Les colonnes de types mixtes deviennent du texte. Les grands entiers des résultats qui dépassent la précision entière de JavaScript sont transmis en texte. |
 | JavaScript | QuickJS exécute un script synchrone. Les entrées deviennent des variables globales. La valeur de fin du script est renvoyée et `console.log` écrit dans `stdout`. | Aucun DOM, réseau, module npm ou accès aux API Node.js. Éviter les promesses. `undefined` en fin de script donne `null`. |
@@ -116,4 +142,4 @@ Conserver les identifiants longs ou comportant des zéros initiaux sous forme de
 
 ## Tests
 
-Depuis la racine, lancer `npm run assets` puis `npx --no-install vitest run libs/kernels`. Les tests couvrent les quatre moteurs WebAssembly, les variables persistantes, la restauration des noms masqués, les tables temporaires et une jointure Parquet avec Arrow. Ils simulent séparément le cycle de vie des workers, le changement de mode, l’arrêt et le dépassement du délai. Pour vérifier le chargement des fichiers dans le navigateur, lancer l’exemple avec chaque langage, surveiller les requêtes locales dans l’onglet Réseau puis interrompre une cellule longue.
+Depuis la racine, lancer `npm run assets` puis `npx --no-install vitest run libs/kernels`. Les tests couvrent les quatre moteurs WebAssembly, les variables persistantes, la restauration des noms masqués, les tables temporaires et une jointure Parquet avec Arrow. Le test NumPy et pandas vérifie les cinq empreintes, interdit les appels réseau et lance un calcul avec les vrais paquets. Les tests utilisant les fichiers Parquet et Python préparés sont ignorés si ces fichiers manquent. Les autres tests simulent séparément le cycle de vie des workers, le changement de mode, l’arrêt et le dépassement du délai. Pour vérifier le chargement des fichiers dans le navigateur, lancer l’exemple avec chaque langage, surveiller les requêtes locales dans l’onglet Réseau puis interrompre une cellule longue.

@@ -2,6 +2,7 @@ import type { PyodideAPI } from 'pyodide'
 import type { KernelInputs, KernelResult } from './protocol'
 import { MAX_LOG } from './protocol'
 import { describeFunctions } from './python-bridge'
+import { loadImportedPackages, restrictPythonFetch } from './python-packages'
 
 export async function loadLocalPython(): Promise<PyodideAPI> {
   const indexURL = new URL('/kernels/python/', self.location.href).href
@@ -14,9 +15,8 @@ export async function loadLocalPython(): Promise<PyodideAPI> {
     jsglobals: Object.create(null),
   })
 
-  // Le moteur est prêt. Ce worker ne télécharge aucun paquet à la demande.
+  restrictPythonFetch(py, indexURL)
   for (const key of [
-    'fetch',
     'XMLHttpRequest',
     'WebSocket',
     'EventSource',
@@ -45,6 +45,7 @@ export async function runPython(
   py.globals.set('_inputs', JSON.stringify(inputs))
   py.globals.set('_max_log', MAX_LOG)
   py.globals.set('_interactive', interactive)
+  await loadImportedPackages(py, source)
   const encoded = py.runPython(`
 import contextlib, io, json, sys
 from pyodide.code import eval_code
@@ -56,6 +57,27 @@ class _Output(io.StringIO):
             raise ValueError("Affichage trop long (64 Kio maximum).")
         return super().write(text)
 
+def _json_value(value):
+    # Ne jamais importer un paquet pour sérialiser un résultat ordinaire.
+    np, pd = sys.modules.get('numpy'), sys.modules.get('pandas')
+    if pd is not None:
+        if value is pd.NA or value is pd.NaT:
+            return None
+        if isinstance(value, pd.DataFrame):
+            if not value.columns.is_unique or not all(isinstance(k, str) for k in value.columns):
+                raise ValueError("Utilisez des noms de colonnes textuels et distincts pour le DataFrame.")
+            return value.astype(object).where(value.notna(), None).to_dict(orient="records")
+        if isinstance(value, pd.Series):
+            return value.astype(object).where(value.notna(), None).to_list()
+        if isinstance(value, pd.Timestamp):
+            return value.isoformat()
+    if np is not None:
+        if isinstance(value, np.ndarray):
+            return value.tolist()
+        if isinstance(value, (np.bool_, np.integer, np.floating)):
+            return value.item()
+    raise TypeError(f"Le résultat {type(value).__name__} doit être compatible avec JSON.")
+
 def _run_cell(workspace, inputs):
     output = _Output()
     absent = object()
@@ -64,7 +86,7 @@ def _run_cell(workspace, inputs):
     try:
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             result = eval_code(_source, globals=workspace, filename="cellule.py")
-        return json.dumps({"value": result, "stdout": output.getvalue()}, ensure_ascii=False, allow_nan=False)
+        return json.dumps({"value": result, "stdout": output.getvalue()}, ensure_ascii=False, allow_nan=False, default=_json_value)
     finally:
         for key, previous in shadowed.items():
             if previous is absent:

@@ -1,6 +1,6 @@
 # API locale de Trame
 
-Trame est conçu pour une personne sur un poste de confiance. NestJS sert l’interface compilée et relaie les demandes d’assistance autorisées. Les [moteurs de calcul](../../libs/kernels/README.md) fonctionnent dans le navigateur. **Exporter le carnet en `.trame.json` avant de fermer ou de recharger l’onglet.** L’API ne sauvegarde ni les carnets ni les résultats.
+Trame est conçu pour une personne sur un poste de confiance. NestJS sert l’interface compilée et relaie les demandes d’assistance autorisées. Les [moteurs de calcul](../../libs/kernels/README.md) fonctionnent dans le navigateur. **Exporter le carnet en `.trame.json` ou vérifier sa sauvegarde locale avant de fermer ou de recharger l’onglet.** L’API ne sauvegarde ni les carnets ni les résultats.
 
 ## Démarrer depuis la racine du dépôt
 
@@ -18,7 +18,7 @@ Pour développer, lancer `npm run dev` à la place de la compilation et du déma
 
 ### Avec Docker Compose
 
-Avec Docker et Compose disponibles, libérer le port 3333 et lancer depuis la racine du dépôt les commandes suivantes. La construction initiale nécessite l’accès à l’image Node, aux paquets npm et à `extensions.duckdb.org` pour le module Parquet.
+Avec Docker et Compose disponibles, libérer le port 3333 et lancer depuis la racine du dépôt les commandes suivantes. La construction initiale nécessite l’accès à l’image Node, aux paquets npm à `extensions.duckdb.org` pour le module Parquet et à `cdn.jsdelivr.net` pour NumPy, pandas et leurs dépendances.
 
 ```sh
 docker compose config --quiet
