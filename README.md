@@ -34,6 +34,12 @@ Ouvrir **Atelier multilangage**, puis **Environnement** au bas de la navigation.
 
 Le serveur reçoit le code des cellules exécutées et leurs entrées déclarées, dont une copie complète de chaque Parquet utilisé. Les notes, paramètres et graphiques sont rendus dans le navigateur. Le choix du profil reste attaché à ce carnet ouvert. Les nouveaux carnets, les reprises et les imports utilisent le navigateur. Les deux modes exigent du code de confiance.
 
+### Utiliser R et les sessions Python
+
+Avec Podman disponible, `npm run runners:build -- --jupyter` ajoute le profil **Jupyter** à **Analyse**. Démarrer ensuite avec `npm run start:podman`. Dans une cellule vide, taper `/r` puis Entrée. Essayer `mean(c(10, 14, 18))`. Trame demande l’autorisation d’utiliser le serveur local et affiche 14.
+
+Pour garder des variables entre deux cellules du même langage, choisir **Podman (Jupyter)** puis **Outils du carnet**, **Mode de calcul**, **Interactif**. Exécuter `prix <- 21` dans une cellule R puis `prix * 2` dans une autre. Le résultat attendu est 42. En Python, utiliser `prix = 21` puis `prix * 2`. R et Python ont chacun leur mémoire. Pour utiliser un résultat dans un autre langage, le lier avec `@`. La session expire après 10 minutes d’inactivité ou 30 minutes au total. Voir [le fonctionnement des sessions](./runners/README.md#sessions-jupyter).
+
 ### Passer de Rust à TypeScript
 
 Dans **Simulation Rust**, cliquer sur **Tout exécuter**. Au premier lancement, vérifier le profil proposé et cliquer sur **Autoriser et exécuter**. Le serveur local reçoit le code des cellules exécutées et leurs entrées liées pour ce carnet dans cet onglet. Un refus laisse le calcul dans le navigateur sans exécuter Rust. Une cellule SQL indépendante peut toujours s’exécuter seule dans le navigateur. Le paramètre de stock et le tableau Python alimentent Rust. Ses sept compteurs alimentent TypeScript, qui calcule le risque de rupture pour chaque jour. Le graphique placé en tête de carnet se met à jour dès que les résultats sont disponibles.
@@ -93,7 +99,7 @@ SQLite reste le choix par défaut. Pour essayer DuckDB, ouvrir **Analyse des ven
 2. Sous l’aperçu, choisir **Interroger en SQL → Nombre de lignes → Créer et exécuter**. DuckDB compte les lignes du fichier complet. Pour croiser ce fichier avec un CSV ou une feuille Excel, ajouter une table avec `@` après `JOIN` et préciser la clé de jointure.
 3. Utiliser le résultat de la requête comme entrée d’un graphique, d’un calcul ou d’une autre requête. Chaque calcul DuckDB repart d’une base vide, y compris en mode interactif.
 
-Le fichier Parquet reste lié à l’onglet. Sous Podman, chaque lecture, aperçu inclus, transfère le fichier entier au serveur local. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, relier le fichier. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
+Le fichier Parquet reste lié à l’onglet. Le profil Analyse transfère le fichier entier à chaque lecture. Le profil Jupyter réutilise le dernier lot de fichiers envoyé au serveur local pour DuckDB et Python en mode reproductible. Il le libère à la fermeture du carnet ou après 10 minutes d’inactivité. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, relier le fichier. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
 
 ## Analyser un tableau sans code
 

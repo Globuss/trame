@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createRequire } from 'node:module'
 import { parseArgs } from 'node:util'
 import { sample } from './sample.mjs'
+import { verifyKernels } from './verify-kernels.mjs'
 
 const { values } = parseArgs({ options: { large: { type: 'boolean' } } })
 const require = createRequire(import.meta.url)
@@ -33,10 +34,23 @@ try {
   const catalog = await (await fetch(url)).json()
   assert.ok(catalog.available, 'Démarrez Podman rootless.')
   async function run(language, source, inputs = {}, options = {}) {
-    const { id, version } = catalog.profiles[options.short ? 1 : 0]
-    const files = options.parquet ? [{ name: 'essai', size: options.parquet.length }] : []
+    const { id, version } = options.short
+      ? catalog.profiles.at(-1)
+      : (options.profile ?? catalog.profiles[0])
+    const files =
+      options.files ?? (options.parquet ? [{ name: 'essai', size: options.parquet.length }] : [])
     const meta = Buffer.from(
-      JSON.stringify({ profile: id, version, language, source, inputs, files, ticket: options.ticket }),
+      JSON.stringify({
+        profile: id,
+        version,
+        language,
+        source,
+        inputs,
+        files,
+        ticket: options.ticket,
+        session: options.session,
+        parquet: options.group,
+      }),
     )
     const length = Buffer.alloc(4)
     length.writeUInt32BE(meta.length)
@@ -48,6 +62,10 @@ try {
       signal: options.signal ?? AbortSignal.timeout(60000),
     })
     const data = await response.json()
+    if (response.status === 429 && options.waitUntil > performance.now()) {
+      await delay(100)
+      return run(language, source, inputs, options)
+    }
     assert.equal(response.status, options.status ?? 200, data.message)
     if (options.status) return
     if (options.error) {
@@ -137,8 +155,8 @@ json!({"total":total})`
   await delay(1100)
   abort.abort()
   await assert.rejects(pending, { name: 'AbortError' })
-  await delay(1300)
-  assert.equal(await run('python', '2+2'), 4)
+  // La suppression du conteneur après une interruption peut prendre plusieurs secondes.
+  assert.equal(await run('python', '2+2', {}, { waitUntil: performance.now() + 7000 }), 4)
   console.log('Délai, annulation HTTP et reprise vérifiés.')
   const start = performance.now()
   const output = await run(
@@ -155,6 +173,8 @@ json!({"total":total})`
       seconds: +((performance.now() - start) / 1000).toFixed(3),
     }),
   )
+  const jupyter = catalog.profiles.find((p) => p.id === 'jupyter')
+  if (jupyter) await verifyKernels(run, jupyter, bytes, count)
 } finally {
   await app.close()
 }

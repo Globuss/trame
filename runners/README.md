@@ -38,7 +38,25 @@ Le script écrit les **identifiants locaux** des images construites dans `.runne
 
 Le profil **Analyse** propose Python, SQLite, DuckDB, JavaScript, TypeScript et Rust. Les scripts Node sont synchrones et TypeScript est transformé sans contrôle de types. Laisser une expression à la fin de la cellule pour transmettre son résultat. En Python, la dernière expression peut notamment être un DataFrame pandas. Chaque moteur reçoit les entrées nommées par le graphe. Les paramètres SQL sont des tables à une colonne `value`.
 
-Dans **Environnement**, sélectionner un profil et autoriser son utilisation pour le carnet ouvert. Le changement vide les résultats courants et la référence de comparaison. Les révisions déjà enregistrées gardent leur provenance. Le choix n’est ni exporté avec le document ni réactivé lors d’une restauration. Les appels de fonctions Python depuis TypeScript et les sessions interactives restent réservés au navigateur. Les plans incompatibles sont refusés avant le premier calcul, sans repli automatique.
+Dans **Environnement**, sélectionner un profil et autoriser son utilisation pour le carnet ouvert. Le changement vide les résultats courants et la référence de comparaison. Les révisions déjà enregistrées gardent leur provenance. Le choix n’est ni exporté avec le document ni réactivé lors d’une restauration. Les appels directs de fonctions Python depuis TypeScript restent réservés au navigateur. Les profils peuvent aussi proposer des sessions interactives. Les plans incompatibles sont refusés avant le premier calcul, sans repli automatique.
+
+## Sessions Jupyter
+
+Après la préparation de Podman et la compilation de Trame, lancer les commandes suivantes pour conserver **Analyse** et ajouter **Jupyter**.
+
+```sh
+npm run runners:build -- --jupyter
+npm run runners:smoke
+npm run start:podman
+```
+
+Le nouveau profil remplace son moteur Python par IPython et ajoute R via IRkernel. Il reprend les images SQLite, DuckDB, Node et Rust du profil Analyse. Seules les images de calcul installent les dépendances Jupyter. Les deux kernels utilisent [le même adaptateur](jupyter/bridge.py) avec le client Python officiel `jupyter_client`. Le serveur NestJS ne démarre aucun service Jupyter accessible sur le poste. Les canaux Jupyter restent dans le conteneur.
+
+En mode **Reproductible**, chaque cellule repart de zéro. En mode **Interactif**, une première exécution Python ou R ouvre un conteneur pour ce langage dans ce carnet. Les exécutions suivantes utilisent ce même kernel. Les entrées liées sont réinjectées avant le calcul. Une erreur de code peut laisser des variables modifiées. Une interruption détruit la session. **Tout exécuter** redémarre avec une mémoire vide. Les autres moteurs conservent leur comportement par cellule. Le registre suit les résultats et les entrées déclarées, sans capturer les objets implicites du kernel.
+
+Dans le carnet, utiliser `@` pour lier une entrée entre langages. Un DataFrame pandas est transmis sous forme de lignes et peut devenir un data.frame dans R. Le flux console est séparé de la valeur. Les fonctions, les graphiques riches du protocole Jupyter et les objets non sérialisables ne sont pas transmis comme résultats structurés.
+
+L’éditeur demande les suggestions et la documentation du nom courant avec **Option I** sur Mac ou **Ctrl Espace** sur Windows et Linux, après le démarrage du kernel. L’ouverture du carnet et la frappe seule ne démarrent aucun moteur.
 
 ## Cellules Rust
 
@@ -67,7 +85,9 @@ TRAME_RUNNERS="$(cat .runners.custom.local)" npm start
 | Clé | Règle |
 | --- | --- |
 | `id`, `label` | Identifiant unique en minuscules, chiffres et tirets commençant par une lettre. Libellé public de 60 caractères maximum. |
-| `images` | Un identifiant local `sha256:` suivi de 64 chiffres hexadécimaux par moteur autorisé. Noms possibles `python`, `sql`, `duckdb`, `javascript`, `typescript`, `rust`. |
+| `images` | Un identifiant local `sha256:` suivi de 64 chiffres hexadécimaux par moteur autorisé. Noms possibles `python`, `sql`, `duckdb`, `javascript`, `typescript`, `rust`, `r`. |
+| `jupyter` | Liste facultative de moteurs parmi `python` et `r`, avec les images interactives correspondantes. Une image Python de ce profil doit aussi prendre en charge les montages Parquet. |
+| `reuseParquet` | Option `true` pour garder temporairement le dernier lot de fichiers. Nécessite DuckDB. Omettre pour supprimer les fichiers après chaque lecture. |
 | `cpus` | 1 à 8, par défaut 1 |
 | `memoryMiB` | 128 à 8 192, par défaut 512. Analyse utilise 768 Mio. |
 | `timeoutMs` | 1 000 à 300 000, par défaut 30 000. Ce délai inclut la création du conteneur après le transfert. |
@@ -81,13 +101,19 @@ Pour choisir une autre version de Node, construire une image compatible avec [le
 
 * `GET /api/runners` renvoie les disponibilités, les limites, les moteurs et une empreinte de chaque configuration. Un profil modifié impose une nouvelle sélection.
 * `POST /api/runners/run` accepte un flux binaire à longueur connue, sans compression HTTP, avec l’origine locale exacte et `X-Trame-Run: 1`. Les quatre premiers octets donnent la taille de l’en-tête JSON UTF-8 en entier non signé big-endian. Les champs sont `profile`, `version`, `language`, `source`, `inputs` et `files`. Chaque pièce est décrite par son nom de table et sa taille en octets. Les octets des fichiers suivent dans cet ordre. Le client ne transmet pas leurs noms d’origine.
-* Le serveur admet un seul calcul à la fois par processus. Il refuse un second calcul avec le statut 429. Les entrées JSON sont limitées à 8 Mio, le code à 2 Mio et l’en-tête complet à 12 Mio. Le délai de réception maximal est de 30 minutes. Le calcul peut être annulé via **Arrêter**.
-* Seul DuckDB accepte des fichiers, jusqu’à huit Parquet. Chaque lecture, y compris l’aperçu de 50 lignes, envoie le fichier entier. Trame assemble le corps avec des références `File`. Le serveur écrit progressivement une copie par fichier, vérifie les marqueurs PAR1 et contrôle l’espace libre au départ et tous les 256 Mio. Prévoir la taille cumulée et une marge d’au moins 4 Gio. Le moteur valide la structure Parquet lors de la lecture.
+* Le serveur accepte un calcul reproductible à la fois et jusqu’à quatre sessions interactives par processus. Une session traite une requête à la fois. Huit requêtes au maximum peuvent être en réception ou en traitement. Un dépassement renvoie HTTP 429. Les entrées JSON sont limitées à 8 Mio, le code à 2 Mio et l’en-tête complet à 12 Mio. Le délai de réception maximal est de 30 minutes. Le calcul peut être annulé via **Arrêter**.
+* DuckDB et Python Jupyter en mode reproductible acceptent jusqu’à huit fichiers Parquet. Par défaut chaque lecture, y compris l’aperçu de 50 lignes, envoie le fichier entier. Trame assemble le corps avec des références `File`. Le serveur écrit progressivement une copie par fichier, vérifie les marqueurs PAR1 et contrôle l’espace libre au départ et tous les 256 Mio. Prévoir la taille cumulée et une marge d’au moins 4 Gio. Le moteur valide la structure Parquet lors de la lecture.
 * Le conteneur lit un objet JSON sur stdin avec `language`, `source`, `inputs` et `files` (noms de tables). Les fichiers sont montés sous `/inputs/<nom>.parquet`. Il renvoie sur stdout un seul objet avec `value` et `stdout`, ou un objet avec `error`. Les valeurs JSON restent limitées à 2 Mio et l’affichage à 64 Kio. Les résultats SQL sont bornés à 10 000 lignes. Agréger les gros volumes avant de passer le résultat à une autre cellule.
+
+### Extensions facultatives de la trame
+
+- `session` contient un identifiant UUID v4 aléatoire et une action. Les actions `open` et `run` exécutent une cellule, `complete` et `inspect` prennent un curseur en points de code Unicode, `close` libère la session. Une requête par ligne sur le flux JSON du conteneur. Chaque moteur est lié à une version de profil. La session expire après 10 minutes d’inactivité ou 30 minutes au total. HTTP 410 indique qu’il faut repartir d’une session vide. Le client ne rejoue jamais le code d’un kernel expiré.
+- `parquet` contient un autre UUID v4 et une action. `store` dépose les fichiers. `read` reprend les mêmes fichiers dans le même ordre sous des noms de table éventuellement différents, sans envoyer les octets. `close` demande la suppression. Le client conserve une référence au dernier lot du carnet, vérifie l’identité des objets File et redépose un lot expiré uniquement si la lecture a été refusée avant exécution. Le serveur limite le stockage à quatre lots et demande la suppression après 10 minutes d’inactivité ou à la fermeture normale. Dans Python en mode reproductible, `@ventes` insère une relation DuckDB. Utiliser par exemple `ventes.aggregate("sum(prix)").fetchone()[0]`. En interactif, lier à la place une sortie SQL agrégée.
+- Les deux extensions sont mutuellement exclusives. Les identifiants restent en mémoire, hors des exports, du registre et des entrées du code utilisateur. Les traiter comme des secrets temporaires. Cette API locale ne fournit aucune authentification multiutilisateur.
 
 ## Limites de sécurité
 
-Chaque cellule exécutée par le serveur obtient un conteneur distinct avec l’utilisateur 10001, sans réseau externe ni capacités Linux, racine en lecture seule, élévation de privilèges interdite, 64 processus maximum et un répertoire temporaire en mémoire de 64 Mio. Les fichiers d’entrée sont privés, montés individuellement en lecture seule et supprimés en fin de calcul, y compris lors des échecs et annulations ordinaires. Le serveur interrompt le calcul au délai configuré. Un second minuteur du conteneur, arrondi à la seconde supérieure et décalé d’une seconde, couvre la perte du serveur. Le conteneur est supprimé automatiquement et le serveur tente aussi sa suppression explicite.
+Chaque cellule reproductible ou session interactive obtient un conteneur distinct avec l’utilisateur 10001, sans réseau externe ni capacités Linux, racine en lecture seule, élévation de privilèges interdite, 64 processus maximum et un répertoire temporaire en mémoire de 64 Mio. Les fichiers d’entrée sont privés, montés individuellement en lecture seule et supprimés en fin de calcul ou à la libération du lot réutilisable. Le serveur interrompt le calcul au délai configuré. Un second minuteur du conteneur, arrondi à la seconde supérieure et décalé d’une seconde, couvre la perte du serveur. Le conteneur est supprimé automatiquement et le serveur tente aussi sa suppression explicite.
 
 Un arrêt brutal, une panne de la VM ou une erreur du système de fichiers peuvent laisser des fichiers ou conteneurs résiduels. Après incident, arrêter les traitements et vérifier le répertoire `trame-podman-<uid>` ainsi que les conteneurs `trame-run-*`. L’effacement physique, l’absence de swap et une rétention nulle ne sont pas garantis. Les sorties et messages d’erreur peuvent eux-mêmes contenir des données sensibles.
 
@@ -101,7 +127,8 @@ Ces scripts utilisent des données synthétiques et une API éphémère locale. 
 
 | Commande | Ce que le test vérifie |
 | --- | --- |
-| `npm run runners:smoke` | Limites du processus, chaîne multilangage, refus de lecture externe, affichage, délai, annulation, reprise et Parquet via HTTP et Podman. |
+| `node tools/runners/dense-parquet.mjs --groups 600 --jupyter` | Écrit 4,8 Go non compressés, compare les sommes calculées par DuckDB et Python sur un même dépôt, puis libère les fichiers. |
+| `npm run runners:smoke` | Avec le profil Jupyter, vérifie aussi Python, R, la complétion, les sessions et le partage Parquet. Limites du processus, chaîne multilangage, refus de lecture externe, affichage, délai, annulation, reprise et Parquet via HTTP et Podman. |
 | `npm run runners:smoke -- --large` | 20 Gio de texte répétitif avant compression, 20 971 520 lignes et environ 58 Mo de Parquet. |
 | `node tools/runners/dense-parquet.mjs --groups 4` | Fichier non compressé de 32 Mo. Chaque groupe ajoute un million d’entiers de 64 bits. La [fixture Parquet](https://github.com/apache/parquet-format/blob/master/src/main/thrift/parquet.thrift) est générée en flux. |
 | `node tools/runners/dense-parquet.mjs --groups 2500` | 20 Go écrits temporairement sur disque puis agrégés dans DuckDB. Délai de calcul porté à 240 secondes pour ce test. Vérifier l’espace libre avant de le lancer. |

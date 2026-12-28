@@ -6,10 +6,13 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { randomUUID } from 'node:crypto'
 
 const require = createRequire(import.meta.url)
 const { createApp } = require('../../dist/apps/api/app.js')
-const { values } = parseArgs({ options: { groups: { type: 'string', default: '4' } } })
+const { values } = parseArgs({
+  options: { groups: { type: 'string', default: '4' }, jupyter: { type: 'boolean' } },
+})
 const groups = Number(values.groups)
 assert.ok(Number.isInteger(groups) && groups >= 1 && groups <= 4096, 'De 1 à 4096 groupes de 8 Mo.')
 const rows = 1_000_000
@@ -98,9 +101,14 @@ async function* stream(header, tail) {
   yield tail
 }
 
-const [analysis] = JSON.parse(
+const configured = JSON.parse(
   readFileSync(new URL('../../.runners.generated.local', import.meta.url), 'utf8'),
 )
+const analysis = values.jupyter
+  ? configured.find((p) => p.id === 'jupyter' && p.reuseParquet)
+  : configured[0]
+assert.ok(analysis, 'Construisez les images avec npm run runners:build -- --jupyter.')
+const id = randomUUID()
 const env = { HOST: '127.0.0.1', TRAME_RUNNERS: JSON.stringify([{ ...analysis, timeoutMs: 240000 }]) }
 const app = await createApp(env)
 try {
@@ -122,6 +130,7 @@ try {
       inputs: {},
       source: 'SELECT count(*) AS lignes, sum(prix) AS somme FROM ventes',
       files: [{ name: 'ventes', size }],
+      ...(values.jupyter && { parquet: { id, action: 'store' } }),
     }),
   )
   const header = Buffer.concat([Buffer.alloc(4), metadata])
@@ -156,6 +165,39 @@ try {
       nodePeakRSSMiB: +(process.resourceUsage().maxRSS / 1024).toFixed(1),
     }),
   )
+  if (values.jupyter) {
+    const read = Buffer.from(
+      JSON.stringify({
+        profile: profile.id,
+        version: profile.version,
+        language: 'python',
+        inputs: {},
+        source: 'ventes.aggregate("sum(prix)").fetchone()[0]',
+        files: [{ name: 'ventes', size }],
+        parquet: { id, action: 'read' },
+      }),
+    )
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(read.length)
+    const startRead = performance.now()
+    const second = await fetch(url + '/run', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(250000),
+      headers: { origin, 'x-trame-run': '1', 'content-type': 'application/octet-stream' },
+      body: Buffer.concat([length, read]),
+    })
+    const data = await second.json()
+    assert.equal(second.status, 200, data.message)
+    assert.equal(data.value, result.value[0].somme, data.error)
+    console.log(
+      JSON.stringify({
+        pythonBytes: read.length + 4,
+        somme: data.value,
+        seconds: +((performance.now() - startRead) / 1000).toFixed(3),
+      }),
+    )
+  }
 } finally {
   await app.close()
 }
