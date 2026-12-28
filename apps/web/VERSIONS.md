@@ -21,7 +21,7 @@ Dans **Versions locales**, cliquer sur **Enregistrer une version**, nommer éven
 
 Les brouillons et les versions sont enregistrés **en clair dans IndexedDB** sur cet appareil. Ils comprennent le titre, les cellules, les paramètres, les données intégrées et les dépendances. Les sorties de calcul, le journal, la mémoire du mode interactif et la configuration de l’assistant sont exclus. Un mot de passe écrit dans une cellule reste du texte du carnet et sera conservé. Ne jamais placer de secrets dans les sources ou les libellés de version.
 
-Les versions locales et les métadonnées Trame des exports Jupyter conservent le moteur SQL et l’emplacement logique des sources Parquet. À la réouverture, relier chaque fichier. Son nom et son contenu restent hors du document, sauf si vous les recopiez vous-même, par exemple avec **Copier l’aperçu**.
+Les versions locales et les métadonnées Trame des exports Jupyter conservent le moteur SQL et l’emplacement logique des sources liées (CSV, TSV et Parquet). À la réouverture, relier chaque fichier. Son nom et son contenu restent hors du document, sauf si vous les recopiez vous-même, par exemple avec **Copier l’aperçu**.
 
 - **Comparer** identifie les cellules par leur identifiant, puis compare le titre, les noms, l’ordre, les types, les moteurs SQL, les liens et les contenus. Pour les sources, le panneau montre un extrait autour du premier écart de chaque cellule.
 - **Ouvrir une copie** crée un nouveau carnet. Le document courant et la version enregistrée restent inchangés. Relire le code avant de l’exécuter.

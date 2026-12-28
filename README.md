@@ -32,7 +32,7 @@ npm run start:podman
 
 Ouvrir **Atelier multilangage**, puis **Environnement** au bas de la navigation. Sélectionner **Podman (Analyse)** et **Autoriser ce profil**. **Tout exécuter** fait passer le résultat de Python à SQLite, puis à JavaScript et à TypeScript. Le bulletin affiche 16.3 °C. Cliquer sur la version du résultat pour retrouver le profil et son empreinte.
 
-Le serveur reçoit le code des cellules exécutées et leurs entrées déclarées, dont une copie complète de chaque Parquet utilisé. Les notes, paramètres et graphiques sont rendus dans le navigateur. Le choix du profil reste attaché à ce carnet ouvert. Les nouveaux carnets, les reprises et les imports utilisent le navigateur. Les deux modes exigent du code de confiance.
+Le serveur reçoit le code des cellules exécutées et leurs entrées déclarées, dont une copie complète de chaque fichier lié utilisé (CSV, TSV ou Parquet). Les notes, paramètres et graphiques sont rendus dans le navigateur. Le choix du profil reste attaché à ce carnet ouvert. Les nouveaux carnets, les reprises et les imports utilisent le navigateur. Les deux modes exigent du code de confiance.
 
 ### Utiliser R et les sessions Python
 
@@ -117,17 +117,18 @@ Par défaut, la lecture et le calcul utilisent le navigateur. SQLite crée les t
 
 SQLite reste le choix par défaut. Pour essayer DuckDB, ouvrir **Analyse des ventes**, puis **Interroger en SQL** sous le tableau `ventes`. Sélectionner **DuckDB**, **Médiane** et `ca_2026`, puis **Créer et exécuter**. La médiane des douze mois vaut **33 050 €**. Le moteur peut ensuite être changé dans les réglages de la cellule. Vérifier que la requête est compatible avec le dialecte choisi.
 
-### Relier un fichier Parquet
+### Interroger un gros CSV, un TSV ou un fichier Parquet
 
-1. Déposer un fichier `.parquet`. Trame affiche jusqu’à 50 lignes sous un nom comme `table_parquet`. Les types proposés par le formulaire sont déduits de cet aperçu.
-2. Sous l’aperçu, choisir **Interroger en SQL → Nombre de lignes → Créer et exécuter**. DuckDB compte les lignes du fichier complet. Pour croiser ce fichier avec un CSV ou une feuille Excel, ajouter une table avec `@` après `JOIN` et préciser la clé de jointure.
-3. Utiliser le résultat de la requête comme entrée d’un graphique, d’un calcul ou d’une autre requête. Chaque calcul DuckDB repart d’une base vide, y compris en mode interactif.
+1. Dans **Importer un fichier**, déposer le fichier. Au-delà de 5 Mio, Trame lie automatiquement les CSV et TSV. Pour un fichier plus petit, choisir **Lier un CSV ou TSV** pour éviter de l’intégrer au carnet. Les fichiers Parquet sont toujours liés.
+2. Vérifier les titres et les premières valeurs dans l’aperçu de 50 lignes au maximum. Pour les fichiers texte, utiliser de l’UTF-8 sans compression, avec les noms de colonnes en première ligne. DuckDB détecte le séparateur des CSV et utilise la tabulation pour les TSV. Les types sont déduits d’un échantillon.
+3. Sous l’aperçu, choisir **Interroger en SQL**, puis **Nombre de lignes** et **Créer et exécuter**. DuckDB interroge le fichier entier. Pour une source nommée `table_csv`, la requête est `SELECT COUNT(*) AS lignes FROM table_csv`.
+4. Pour croiser ce fichier avec un autre tableau, saisir `@` après `JOIN` et préciser la clé de jointure. Utiliser une somme, un regroupement, un filtre ou `LIMIT` pour contenir le résultat dans les 2 Mio d’une cellule. Le résultat peut alimenter un graphique ou un autre calcul.
 
-Le fichier Parquet reste lié à l’onglet. Le profil Analyse transfère le fichier entier à chaque lecture. Le profil Jupyter réutilise le dernier lot de fichiers envoyé au serveur local pour DuckDB et Python en mode reproductible. Il le libère à la fermeture du carnet ou après 10 minutes d’inactivité. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, relier le fichier. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
+Dans le navigateur, DuckDB accède au fichier dans l’onglet. Avec Podman, le serveur reçoit le fichier entier dès l’aperçu. Le profil Analyse transfère le fichier entier à chaque lecture. Le profil Jupyter réutilise le dernier lot de fichiers envoyé au serveur local pour DuckDB et Python en mode reproductible. Il le libère à la fermeture du carnet ou après 10 minutes d’inactivité. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, cliquer sur **Relier un fichier** dans la cellule source et sélectionner le fichier du même format. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
 
 ## Analyser un tableau sans code
 
-Ouvrir **Variables** dans la barre du haut, sélectionner le tableau puis la colonne à analyser. Trame compte les valeurs manquantes et distinctes. Pour une colonne numérique, il indique aussi les extrêmes, la médiane et la moyenne. Les valeurs absentes, nulles et les chaînes vides sont exclues des calculs. Pour un fichier Parquet, cette analyse porte sur l’aperçu. Utiliser une requête DuckDB pour calculer sur le fichier entier.
+Ouvrir **Variables** dans la barre du haut, sélectionner le tableau puis la colonne à analyser. Trame compte les valeurs manquantes et distinctes. Pour une colonne numérique, il indique aussi les extrêmes, la médiane et la moyenne. Les valeurs absentes, nulles et les chaînes vides sont exclues des calculs. Pour un fichier lié, cette analyse porte sur l’aperçu. Utiliser une requête DuckDB pour calculer sur le fichier entier.
 
 Dans **… → Comparer les résultats**, prendre une référence, remplacer les données ou changer un paramètre puis actualiser. La clé de comparaison identifie une ligne même si sa position a changé. Vérifier le choix proposé, par exemple `id` pour une commande. Les clés absentes ou dupliquées sont signalées. Les compteurs portent sur les résultats disponibles et l’aperçu détaille trois lignes par catégorie et trois colonnes par ligne.
 
@@ -154,7 +155,7 @@ WHERE courant.ca_2026 <> ancien.ca_2026;
 
 Le registre conserve les versions réellement utilisées. Exécuter uniquement une requête qui lit une version fixe ne relance pas le producteur. Modifier les données actuelles invalide les calculs qui les suivent. **Tout exécuter** continue à exécuter toutes les cellules du carnet.
 
-Les numéros commencent à 1 pour chaque cellule et chaque session. Le texte de la requête est sauvegardé, les instantanés restent en mémoire avec un budget partagé de 16 Mio. Une version absente ou évincée provoque une erreur. Après réouverture ou effacement, choisir explicitement **Versions des sources** puis **Relier à cette session** pour accepter les nouvelles données. Pour conserver un ancien tableau, utiliser **Copier dans le carnet** puis lier cette copie. L’historique d’un fichier Parquet contient seulement son aperçu. Pour versionner un agrégat, utiliser la sortie de sa requête DuckDB.
+Les numéros commencent à 1 pour chaque cellule et chaque session. Le texte de la requête est sauvegardé, les instantanés restent en mémoire avec un budget partagé de 16 Mio. Une version absente ou évincée provoque une erreur. Après réouverture ou effacement, choisir explicitement **Versions des sources** puis **Relier à cette session** pour accepter les nouvelles données. Pour conserver un ancien tableau, utiliser **Copier dans le carnet** puis lier cette copie. L’historique d’un fichier lié contient seulement son aperçu. Pour versionner un agrégat, utiliser la sortie de sa requête DuckDB.
 
 ### Fonctions partagées
 
@@ -169,7 +170,7 @@ Pour vérifier un changement d’environnement, ouvrir **De Python à TypeScript
 Pour essayer le parcours du destinataire, importer [l’application de suivi des livraisons](./exemples/livraisons.app.trame.json) dans Trame. Les deux tableaux fictifs sont inclus. Passer le seuil de 48 à 72 heures puis actualiser pour voir les trois relances se réduire à une.
 
 1. Dans un carnet, ajouter un **Paramètre** depuis la flèche à côté de **Ajouter** ou avec `/param`. Choisir un nombre, un curseur, une date, un texte, une liste ou une case à cocher. Insérer sa valeur avec `@` dans le calcul et dans les notes.
-2. Choisir **Partager → Application Trame**. Le fichier `.app.trame.json` contient le code, les réglages, les notes et les valeurs des paramètres. Les cellules de données sont vidées par défaut. Activer la case d’inclusion uniquement pour transmettre les tableaux intégrés. Les fichiers Parquet devront être reliés.
+2. Choisir **Partager → Application Trame**. Le fichier `.app.trame.json` contient le code, les réglages, les notes et les valeurs des paramètres. Les cellules de données sont vidées par défaut. Activer la case d’inclusion uniquement pour transmettre les tableaux intégrés. Les fichiers liés (CSV, TSV et Parquet) devront être sélectionnés à nouveau.
 3. Le destinataire utilise **Importer un fichier** dans Trame. Les champs et les fichiers apparaissent en premier. Vérifier le code en vue **Édition** avant de faire confiance au carnet, puis lancer **Actualiser**. Cette présentation laisse le code accessible. Elle ne crée ni lien hébergé ni contrôle d’accès.
 
 ### Remettre un compte rendu
@@ -191,7 +192,7 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 
 ## Importer des données ou de la documentation
 
-**Importer un fichier** accepte le dépôt d’un fichier ou le collage de lignes. La lecture des tableaux s’effectue dans un worker local. Chaque tableau retenu devient une cellule de données. Le bouton **Interroger en SQL** sous la table propose une requête sur ces données. La sauvegarde du carnet inclut les valeurs importées.
+**Importer un fichier** accepte le dépôt d’un fichier ou le collage de lignes. La lecture des tableaux s’effectue dans un worker local. Chaque tableau retenu devient une cellule de données. Le bouton **Interroger en SQL** sous la table propose une requête sur ces données. La sauvegarde du carnet inclut les valeurs des tableaux intégrés. Les [fichiers liés](#interroger-un-gros-csv-un-tsv-ou-un-fichier-parquet) restent hors du carnet.
 
 - **Excel**. Choisir les feuilles dans l’aperçu, vérifier les premières lignes et ajuster **Ligne des titres** si le classeur contient un en-tête de présentation. Les lignes et colonnes entièrement vides sont ignorées. L’aperçu signale les titres renommés et les cellules en erreur ou sans valeur de formule enregistrée. Trame ne recalcule aucune formule. Recalculer puis enregistrer le classeur dans Excel si nécessaire. Pour un ancien fichier `.xls`, enregistrer d’abord une copie en `.xlsx`.
 - **JSON**. Charger une liste d’objets, un objet ou un export contenant des listes nommées comme `{"ventes":[{"id":1}],"clients":[{"nom":"Lina"}]}`. Dans ce dernier cas, seules les listes d’objets à la racine fournissent des tableaux. Les clés absentes donnent `NULL` en SQL. Dans les lignes, les objets et listes deviennent du texte JSON, accessible avec `json_extract` dans SQLite. Pour un objet par ligne, choisir un fichier `.jsonl` ou `.ndjson` en UTF-8.
@@ -203,7 +204,7 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 
 ### Remplacer une source et actualiser les résultats
 
-Dans le menu de la cellule, choisir **Remplacer les données**. Vérifier les changements de colonnes signalés. L’identité de la source est conservée. Le bouton **Relancer** de la notification et **Relancer les calculs liés** dans le menu mettent à jour les branches actives qui dépendent de la nouvelle source, y compris les prérequis manquants d’une jointure. Une lecture figée comme `ventes@v1` conserve sa version. La relance s’arrête à la première erreur. Le remplacement seul ne lance aucun code utilisateur. Un fichier Parquet reste lié à cet onglet.
+Dans le menu de la cellule, choisir **Remplacer les données**. Vérifier les changements de colonnes signalés. L’identité de la source est conservée. Le bouton **Relancer** de la notification et **Relancer les calculs liés** dans le menu mettent à jour les branches actives qui dépendent de la nouvelle source, y compris les prérequis manquants d’une jointure. Une lecture figée comme `ventes@v1` conserve sa version. La relance s’arrête à la première erreur. Le remplacement seul ne lance aucun code utilisateur. Un fichier lié peut être remplacé par un autre fichier du même format.
 
 ## Écrire et exécuter
 
@@ -229,10 +230,10 @@ Dans le menu de la cellule, choisir **Remplacer les données**. Vérifier les ch
 | --- | --- |
 | Carnet | 8 Mio, 500 cellules, 2 Mio de source par cellule |
 | Markdown | 2 Mio, UTF-8. |
-| CSV, TSV, XLSX, JSON, JSONL, NDJSON, GeoJSON et SQLite | 5 Mio par fichier, 20 000 lignes, 200 colonnes et 100 000 valeurs par tableau, sous réserve de la taille de cellule |
+| Tableaux intégrés (CSV, TSV, XLSX, JSON, JSONL, NDJSON, GeoJSON et SQLite) | 5 Mio par fichier, 20 000 lignes, 200 colonnes et 100 000 valeurs par tableau, sous réserve de la taille de cellule |
 | Excel | 24 Mio décompressés et 500 entrées dans le fichier XLSX. Jusqu’à 500 000 cases au total, y compris les espaces vides entre les cellules. |
 | Images dans les notes | PNG, JPEG ou WebP, 2 Mio et 16 mégapixels par image, 32 images par note. L’encodage des images compte dans les 8 Mio du carnet. |
-| Parquet | Fichier lié par référence, aperçu non vide de 50 lignes au plus, 200 colonnes et 2 Mio au maximum. La taille exploitable dépend de la requête et de la mémoire disponible. |
+| Fichiers liés (CSV, TSV et Parquet) | Aperçu non vide de 50 lignes au plus, 200 colonnes et 2 Mio au maximum. La taille exploitable dépend de la requête, de la mémoire disponible et, avec Podman, du plafond de transfert du profil. |
 | Graphique | 1 000 observations, une série numérique et une comparaison facultative |
 | Moteurs | Dans le navigateur, 30 secondes par cellule, chargement compris. Avec Podman, délai défini par profil après réception des fichiers. Dans les deux cas, 2 Mio par résultat et 64 Kio d’affichage |
 | Registre | 16 Mio de valeurs sérialisées et 2 Mio de métadonnées, jusqu’à 2 000 révisions par carnet. Les plus anciennes sont évincées en premier. |
