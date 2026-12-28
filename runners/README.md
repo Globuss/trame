@@ -1,0 +1,112 @@
+# Environnements de calcul locaux
+
+Le mode Podman est facultatif. Il vise le poste d’une personne qui contrôle ses images et les carnets exécutés. Sans variable `TRAME_RUNNERS`, NestJS ne lance pas Podman. Le déploiement Compose reste en mode navigateur. Garder l’API Podman sur la boucle locale, sans publication par un proxy ni partage du socket avec une application web ou une cellule.
+
+## Préparer le poste
+
+Utiliser Node.js 24 et Podman rootless sous un compte sans privilèges. Le moteur Linux doit déclarer seccomp et les contrôleurs CPU, mémoire et processus de cgroup v2. Le service vérifie ces prérequis à la découverte puis avant chaque exécution. Une image absente ou un montage refusé peuvent encore faire échouer le calcul.
+
+Sous Linux, Trame utilise Podman local et un répertoire privé dans `/tmp`. Vérifier les droits de montage sur les systèmes avec SELinux. Ne pas désactiver les protections de l’hôte pour contourner un refus.
+
+Sous macOS, installer Podman puis créer une machine nommée `trame-runner` une seule fois. Partager uniquement le dossier privé. Si ce chemin existe, vérifier son propriétaire, son mode 0700 et l’absence de lien symbolique avant de l’utiliser.
+
+```sh
+dir="/private/tmp/trame-podman-$(id -u)"
+mkdir -m 700 "$dir" &&
+podman machine init --cpus=2 --memory=3072 --disk-size=16 --rootful=false \
+  --volume="$dir:$dir:ro" --now trame-runner
+```
+
+Aux démarrages suivants, recréer ce répertoire avec les mêmes droits s’il a été purgé, puis lancer `podman machine start trame-runner`. L’API utilise le socket Unix de cette machine. Pour libérer les ressources après usage, arrêter le serveur puis lancer `podman machine stop trame-runner`.
+
+La machine doit être dédiée et de confiance. Lors de l’essai sur macOS avec Podman 6.2.1, le partage virtiofs dans la VM apparaissait en lecture et écriture malgré la demande `:ro`. Le montage individuel vérifié **dans le conteneur** indiquait bien `ro,nosuid,nodev,noexec` et le processus n’avait pas d’accès en écriture. Ne jamais partager le dossier personnel ou la racine du dépôt.
+
+## Construire et démarrer
+
+Depuis la racine du dépôt après installation des dépendances de Trame, exécuter les commandes suivantes.
+
+```sh
+npm run build
+npm run runners:build
+npm run runners:smoke
+npm run start:podman
+```
+
+La construction nécessite l’accès aux images de base et aux paquets Python. Les contextes de construction sont limités par les fichiers `.containerignore`. Les étiquettes des bases Python 3.13 et Node 24 peuvent évoluer. Les versions des paquets Python figurent dans [requirements.txt](python/requirements.txt). Pour verrouiller aussi la chaîne de construction, utiliser ses propres bases contrôlées par digest et vérifier les paquets avant publication.
+
+Le script écrit les **identifiants locaux** des images construites dans `.runners.generated.local`, ignoré par Git. Une reconstruction remplace ce fichier. Le service utilise les identifiants en mémoire au démarrage et interdit le téléchargement d’images pendant les calculs. Relancer le serveur après un changement. Sans profil personnalisé, `npm start` garde le mode navigateur, même si ce fichier existe.
+
+Le profil **Analyse** propose Python, SQLite, DuckDB, JavaScript et TypeScript. Les scripts Node sont synchrones et TypeScript est transformé sans contrôle de types. Laisser une expression à la fin de la cellule pour transmettre son résultat. En Python, la dernière expression peut notamment être un DataFrame pandas. Chaque moteur reçoit les entrées nommées par le graphe. Les paramètres SQL sont des tables à une colonne `value`.
+
+Dans **Environnement**, sélectionner un profil et autoriser son utilisation pour le carnet ouvert. Le changement vide les résultats courants et la référence de comparaison. Les révisions déjà enregistrées gardent leur provenance. Le choix n’est ni exporté avec le document ni réactivé lors d’une restauration. Les appels de fonctions Python depuis TypeScript et les sessions interactives restent réservés au navigateur. Les plans incompatibles sont refusés avant le premier calcul, sans repli automatique.
+
+## Profils personnalisés
+
+Copier le profil généré pour conserver ses propres réglages. Le serveur lit un tableau JSON de 16 profils au plus. Par exemple, préparer une variante SQL avec les mêmes images locales.
+
+```sh
+node --input-type=module <<'JS'
+import {readFileSync, writeFileSync} from 'node:fs'
+const [base] = JSON.parse(readFileSync('.runners.generated.local','utf8'))
+const sql = { ...base, id:'requetes', label:'Requêtes longues',
+  images:{ duckdb:base.images.duckdb }, timeoutMs:240000 }
+writeFileSync('.runners.custom.local', JSON.stringify([base,sql]), {flag:'wx',mode:0o600})
+JS
+TRAME_RUNNERS="$(cat .runners.custom.local)" npm start
+```
+
+| Clé | Règle |
+| --- | --- |
+| `id`, `label` | Identifiant unique en minuscules, chiffres et tirets commençant par une lettre. Libellé public de 60 caractères maximum. |
+| `images` | Un identifiant local `sha256:` suivi de 64 chiffres hexadécimaux par moteur autorisé. Noms possibles `python`, `sql`, `duckdb`, `javascript`, `typescript`. |
+| `cpus` | 1 à 8, par défaut 1 |
+| `memoryMiB` | 128 à 8 192, par défaut 512. Analyse utilise 768 Mio. |
+| `timeoutMs` | 1 000 à 300 000, par défaut 30 000. Ce délai inclut la création du conteneur après le transfert. |
+| `maxFileMiB` | 0 à 131 072 pour toutes les pièces réunies, par défaut 1 024. Analyse autorise 32 Gio, sous réserve de la capacité du disque. |
+
+Pour choisir une autre version de Node, construire une image compatible avec [le point d’entrée](node/runner.mjs) puis remplacer les deux identifiants JavaScript et TypeScript dans le profil personnalisé. Le programme utilise notamment les permissions Node et `stripTypeScriptTypes`. Tester chaque image avant de la déclarer. Le code du carnet ne peut choisir ni l’image, ni les options de lancement, ni un chemin hôte.
+
+## Protocole
+
+[Session](../apps/web/src/lib/session.ts) passe par un port de calcul commun au navigateur et à [l’adaptateur Podman](../apps/web/src/runners/application/execution.ts). Le hook React Query ne met en cache que le catalogue public. Les calculs ont leur propre cycle d’annulation. Côté NestJS, [Execution](../apps/api/src/runners/application/execute.ts) reçoit deux ports pour le moteur et le stockage temporaire. Le domaine valide les profils, les demandes et les réponses.
+
+* `GET /api/runners` renvoie les disponibilités, les limites, les moteurs et une empreinte de chaque configuration. Un profil modifié impose une nouvelle sélection.
+* `POST /api/runners/run` accepte un flux binaire à longueur connue, sans compression HTTP, avec l’origine locale exacte et `X-Trame-Run: 1`. Les quatre premiers octets donnent la taille de l’en-tête JSON UTF-8 en entier non signé big-endian. Les champs sont `profile`, `version`, `language`, `source`, `inputs` et `files`. Chaque pièce est décrite par son nom de table et sa taille en octets. Les octets des fichiers suivent dans cet ordre. Le client ne transmet pas leurs noms d’origine.
+* Le serveur admet un seul calcul à la fois par processus. Il refuse un second calcul avec le statut 429. Les entrées JSON sont limitées à 8 Mio, le code à 2 Mio et l’en-tête complet à 12 Mio. Le délai de réception maximal est de 30 minutes. Le calcul peut être annulé via **Arrêter**.
+* Seul DuckDB accepte des fichiers, jusqu’à huit Parquet. Chaque lecture, y compris l’aperçu de 50 lignes, envoie le fichier entier. Trame assemble le corps avec des références `File`. Le serveur écrit progressivement une copie par fichier, vérifie les marqueurs PAR1 et contrôle l’espace libre au départ et tous les 256 Mio. Prévoir la taille cumulée et une marge d’au moins 4 Gio. Le moteur valide la structure Parquet lors de la lecture.
+* Le conteneur lit un objet JSON sur stdin avec `language`, `source`, `inputs` et `files` (noms de tables). Les fichiers sont montés sous `/inputs/<nom>.parquet`. Il renvoie sur stdout un seul objet avec `value` et `stdout`, ou un objet avec `error`. Les valeurs JSON restent limitées à 2 Mio et l’affichage à 64 Kio. Les résultats SQL sont bornés à 10 000 lignes. Agréger les gros volumes avant de passer le résultat à une autre cellule.
+
+## Limites de sécurité
+
+Chaque cellule exécutée par le serveur obtient un conteneur distinct avec l’utilisateur 10001, sans réseau externe ni capacités Linux, racine en lecture seule, élévation de privilèges interdite, 64 processus maximum et un répertoire temporaire en mémoire de 64 Mio. Les fichiers d’entrée sont privés, montés individuellement en lecture seule et supprimés en fin de calcul, y compris lors des échecs et annulations ordinaires. Le serveur interrompt le calcul au délai configuré. Un second minuteur du conteneur, arrondi à la seconde supérieure et décalé d’une seconde, couvre la perte du serveur. Le conteneur est supprimé automatiquement et le serveur tente aussi sa suppression explicite.
+
+Un arrêt brutal, une panne de la VM ou une erreur du système de fichiers peuvent laisser des fichiers ou conteneurs résiduels. Après incident, arrêter les traitements et vérifier le répertoire `trame-podman-<uid>` ainsi que les conteneurs `trame-run-*`. L’effacement physique, l’absence de swap et une rétention nulle ne sont pas garantis. Les sorties et messages d’erreur peuvent eux-mêmes contenir des données sensibles.
+
+Les contrôles HTTP limitent les appels depuis d’autres pages. Un processus local peut néanmoins appeler cette API sans authentification. Les conteneurs partagent un noyau et les outils de calcul traitent des entrées potentiellement dangereuses. Exécuter uniquement des carnets et fichiers de confiance. Une offre multiutilisateur ouverte au code hostile exigerait un cloisonnement supplémentaire et une évaluation indépendante.
+
+Références pour vérifier les options de [création de machine](https://docs.podman.io/en/latest/markdown/podman-machine-init.1.html), [les limites des conteneurs](https://docs.podman.io/en/latest/markdown/podman-run.1.html) et [les recommandations OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html).
+
+## Reproduire les mesures
+
+Ces scripts utilisent des données synthétiques et une API éphémère locale. Les clients de charge sont des processus Node. Les résultats de mémoire concernent le client et l’API dans un même processus, hors VM et navigateur.
+
+| Commande | Ce que le test vérifie |
+| --- | --- |
+| `npm run runners:smoke` | Limites du processus, chaîne multilangage, refus de lecture externe, affichage, délai, annulation, reprise et Parquet via HTTP et Podman. |
+| `npm run runners:smoke -- --large` | 20 Gio de texte répétitif avant compression, 20 971 520 lignes et environ 58 Mo de Parquet. |
+| `node tools/runners/dense-parquet.mjs --groups 4` | Fichier non compressé de 32 Mo. Chaque groupe ajoute un million d’entiers de 64 bits. La [fixture Parquet](https://github.com/apache/parquet-format/blob/master/src/main/thrift/parquet.thrift) est générée en flux. |
+| `node tools/runners/dense-parquet.mjs --groups 2500` | 20 Go écrits temporairement sur disque puis agrégés dans DuckDB. Délai de calcul porté à 240 secondes pour ce test. Vérifier l’espace libre avant de le lancer. |
+| `TRAME_RUNNERS="$(cat .runners.generated.local)" node tools/runners/large-parquet.mjs --profile analyse` | 20 Gio sur HTTP avec vérification en mémoire par fragments, puis un fichier creux de 20 Gio avec une seule ligne monté dans DuckDB. Cette mesure sépare le transport de l’adressage au-delà de 4 Gio. |
+
+### Mesures locales
+
+Sur macOS, dans une VM Podman 6.2.1 configurée avec 2 CPU et 3 Gio, la cellule disposait de 1 CPU et 768 Mio. Le premier essai à 20 Go a renvoyé HTTP 507 lorsque la marge disque était insuffisante. La copie partielle a été supprimée. Après un essai à 18 Go et une nouvelle vérification de l’espace disponible, l’essai complet a réussi avec la même réserve.
+
+| Scénario | Résultat observé |
+| --- | --- |
+| Parquet non compressé, 20 000 190 380 octets | 2 500 000 000 lignes, somme 1 249 998 750 000 000. Durée totale 87,434 s, pic RSS Node 208,5 Mio. Répertoire temporaire vide au retour. |
+| Parquet compressé, 57 557 278 octets | 20 971 520 lignes, 21 474 836 480 octets de texte avant compression. Durée 2,887 s après génération. |
+| Transport seul, 20 Gio | Vérification du flux complet sans stockage en 6,332 s. Pic RSS Node 229,1 Mio. |
+| Adressage, 20 Gio logiques | Pied de fichier à l’octet 21 474 836 315. Seuls 20 480 octets alloués. DuckDB renvoie la somme attendue de 123. |
+
+Le fichier dense utilise une seule colonne d’entiers, sans statistiques, et des groupes de valeurs répétées. Ces résultats ne prédisent ni les performances de jointures complexes ni celles d’un navigateur sur des données de production. L’interface a été testée séparément avec les carnets de démonstration.

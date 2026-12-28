@@ -1,0 +1,7 @@
+FROM docker.io/library/python:3.13-slim-bookworm
+WORKDIR /opt/trame
+COPY requirements.txt .
+RUN mkdir /inputs && python -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: -r requirements.txt
+COPY --chmod=0444 runner.py tables.py ./
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/python3", "-I", "-B", "/opt/trame/runner.py"]

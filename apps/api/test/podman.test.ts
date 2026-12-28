@@ -1,0 +1,319 @@
+import { strict as assert } from 'node:assert'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { test } from 'node:test'
+import type { RunnerJob } from '../src/runners/application/ports'
+import { Podman } from '../src/runners/infrastructure/podman'
+import type { PodmanHost } from '../src/runners/infrastructure/podman-cli'
+
+const image = 'sha256:' + 'b'.repeat(64)
+const container = 'a'.repeat(64)
+const profile = '/usr/share/containers/seccomp.json'
+const folder = '/tmp/trame-podman-501/trame-run-Ab12de'
+const file = { path: folder + '/0.parquet', name: 'ventes_2026' }
+const stdin = Buffer.from('{"source":"données confidentielles"}')
+const job: RunnerJob = { image, stdin, memoryMiB: 512, cpus: 0.5, timeoutMs: 5001, files: [file] }
+const signal = new AbortController().signal
+const error = { message: 'Échec de l’exécution locale isolée.' }
+
+// Un client CLI par commande, sans processus, VM ou fichier du poste.
+class Client extends EventEmitter {
+  stdin = new PassThrough()
+  stdout = new PassThrough()
+  input: Buffer[] = []
+  killed = false
+  constructor(
+    readonly args: string[],
+    readonly env: NodeJS.ProcessEnv,
+  ) {
+    super()
+    this.stdin.on('data', (chunk) => this.input.push(chunk))
+  }
+  kill(signal: 'SIGKILL') {
+    this.killed = signal === 'SIGKILL'
+    this.emit('close', null)
+    return true
+  }
+  reply(data: string | Buffer, code = 0) {
+    this.stdout.end(data)
+    this.emit('close', code)
+  }
+}
+
+class Simulator implements PodmanHost {
+  platform: NodeJS.Platform = 'linux'
+  uid = 501
+  info = {
+    os: 'linux',
+    serviceIsRemote: false,
+    security: { rootless: true, seccompEnabled: true, seccompProfilePath: profile },
+    cgroupVersion: 'v2',
+    cgroupControllers: ['cpu', 'memory', 'pids'],
+  }
+  socket = '/var/folders/ab/T/podman/trame-runner-api.sock'
+  clients: Client[] = []
+  statOverride: Record<string, Partial<Awaited<ReturnType<PodmanHost['stat']>>>> = {}
+  async stat(path: string) {
+    const parquet = path.endsWith('.parquet')
+    return {
+      uid: path === profile ? 0 : this.uid,
+      mode: path === profile ? 0o644 : parquet ? 0o600 : 0o700,
+      nlink: 1,
+      isFile: () => path === profile || parquet,
+      isDirectory: () => !parquet && path !== this.socket && path !== profile,
+      isSocket: () => path === this.socket,
+      ...this.statOverride[path],
+    }
+  }
+  commands: Record<string, (client: Client) => void> = {
+    inspect: (c) => c.reply(this.socket + '\n'),
+    info: (c) => c.reply(JSON.stringify({ host: this.info })),
+    create: (c) => c.reply(container + '\n'),
+    start: (c) => c.reply('{"value":6}\n'),
+    rm: (c) => c.reply(''),
+  }
+  launch(args: string[], env: NodeJS.ProcessEnv) {
+    const client = new Client(args, env)
+    this.clients.push(client)
+    queueMicrotask(() => this.commands[args[1]](client))
+    return client
+  }
+  get steps() {
+    return this.clients.map((c) => c.args[1])
+  }
+}
+
+test('Linux local, image figée, montage en lecture seule et limites explicites', async () => {
+  const host = new Simulator()
+  const result = await new Podman(host).execute(job, signal)
+  assert.deepEqual(result, Buffer.from('{"value":6}\n'))
+  assert.deepEqual(host.steps, ['info', 'create', 'start', 'rm'])
+  for (const client of host.clients) {
+    assert.equal(client.args[0], '--remote=false')
+    assert.equal(client.args.join(' ').includes('confidentielles'), false)
+    assert.equal(client.env.CONTAINER_HOST, undefined)
+    assert.equal(client.env.HTTP_PROXY, undefined)
+    assert.equal(client.env.OPENROUTER_API_KEY, undefined)
+    assert.deepEqual(Buffer.concat(client.input), client.args[1] === 'start' ? stdin : Buffer.alloc(0))
+  }
+  const [, create, start, rm] = host.clients
+  assert.equal(create.args.at(-1), image)
+  for (const flag of [
+    '--pull=never',
+    '--network=none',
+    '--no-hosts',
+    '--http-proxy=false',
+    '--unsetenv-all',
+    '--log-driver=none',
+    '--read-only',
+    '--read-only-tmpfs=false',
+    '--image-volume=ignore',
+    '--cap-drop=ALL',
+    '--security-opt=no-new-privileges',
+    '--privileged=false',
+    '--rm',
+    '--userns=keep-id:uid=10001,gid=10001',
+    '--user=10001:10001',
+    '--cgroups=enabled',
+    '--memory=512m',
+    '--cpus=0.5',
+    '--pids-limit=64',
+    '--timeout=7',
+    '--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777,notmpcopyup',
+  ])
+    assert.ok(create.args.includes(flag), flag)
+  assert.deepEqual(
+    create.args.filter((a) => a.startsWith('--volume=')),
+    ['--volume=' + file.path + ':/inputs/ventes_2026.parquet:ro,nodev,nosuid,noexec'],
+  )
+  assert.deepEqual(start.args.slice(1), [
+    'start',
+    '--attach',
+    '--interactive',
+    '--detach-keys=',
+    container,
+  ])
+  assert.deepEqual(rm.args.slice(1), ['rm', '--force', '--ignore', '--time=0', container])
+})
+
+test('macOS, uniquement le socket Unix local de la machine dédiée, sans réétiquetage', async () => {
+  const host = new Simulator()
+  host.platform = 'darwin'
+  host.info.serviceIsRemote = true
+  const path = '/private' + file.path
+  await new Podman(host).execute({ ...job, files: [{ ...file, path }] }, signal)
+  assert.deepEqual(host.steps, ['inspect', 'info', 'create', 'start', 'rm'])
+  assert.deepEqual(host.clients[0].args, [
+    'machine',
+    'inspect',
+    'trame-runner',
+    '--format',
+    '{{.ConnectionInfo.PodmanSocket.Path}}',
+  ])
+  for (const c of host.clients.slice(1)) assert.equal(c.args[0], '--url=unix://' + host.socket)
+  assert.ok(
+    host.clients[2].args.includes(
+      '--volume=' + path + ':/inputs/ventes_2026.parquet:ro,nodev,nosuid,noexec',
+    ),
+  )
+})
+
+test('refus des hôtes non vérifiés, y compris si execute est appelé sans ready', async () => {
+  const unsafe: ((host: Simulator) => void)[] = [
+    (h) => (h.platform = 'win32'),
+    (h) => (h.uid = 0),
+    (h) => (h.info.os = 'other'),
+    (h) => (h.info.serviceIsRemote = true),
+    (h) => (h.info.security.rootless = false),
+    (h) => (h.info.security.seccompEnabled = false),
+    (h) => (h.info.security.seccompProfilePath = ''),
+    (h) => (h.statOverride[profile] = { mode: 0o666 }),
+    (h) => (h.info.cgroupVersion = 'v1'),
+    (h) => (h.info.cgroupControllers = ['memory', 'pids']),
+    (h) => (h.commands.info = (client) => client.reply('invalid')),
+    (h) => {
+      h.platform = 'darwin'
+      h.socket = 'ssh://example.org'
+    },
+    (h) => {
+      h.platform = 'darwin'
+      h.statOverride[h.socket] = { isSocket: () => false }
+    },
+    (h) => {
+      h.platform = 'darwin'
+      h.statOverride[h.socket] = { uid: 502 }
+    },
+  ]
+  assert.equal(await new Podman(new Simulator()).ready(signal), true)
+  for (const change of unsafe) {
+    const host = new Simulator()
+    change(host)
+    const runner = new Podman(host)
+    assert.equal(await runner.ready(signal), false)
+    await assert.rejects(runner.execute(job, signal), error)
+    assert.equal(host.steps.includes('create'), false)
+  }
+})
+
+test('refus des références, limites et chemins hors contrat avant la création', async () => {
+  for (const patch of [
+    { image: 'latest' },
+    { image: '--privileged' },
+    { memoryMiB: -1 },
+    { cpus: Infinity },
+    { timeoutMs: 0 },
+    { stdin: Buffer.alloc(0) },
+    { files: Array(9).fill(file) },
+    { files: [{ ...file, name: '../secret' }] },
+    { files: [{ ...file, path: '/etc/passwd' }] },
+    { files: [{ ...file, path: folder + '/8.parquet' }] },
+    { files: [{ ...file, path: folder + '/../trame-run-Ab12de/0.parquet' }] },
+    { files: [file, { ...file, path: folder + '/1.parquet' }] },
+    { files: [file, { ...file, name: 'multiple' }] },
+  ]) {
+    const host = new Simulator()
+    await assert.rejects(new Podman(host).execute({ ...job, ...patch }, signal), error)
+    assert.equal(host.steps.includes('create'), false)
+  }
+  for (const invalid of [
+    { [file.path]: { mode: 0o644 } },
+    { [file.path]: { uid: 0 } },
+    { [file.path]: { isFile: () => false } },
+    { [file.path]: { nlink: 2 } },
+    { [folder]: { isDirectory: () => false } },
+    { '/tmp/trame-podman-501': { mode: 0o755 } },
+  ]) {
+    const host = new Simulator()
+    Object.assign(host.statOverride, invalid)
+    await assert.rejects(new Podman(host).execute(job, signal), error)
+    assert.equal(host.steps.includes('create'), false)
+  }
+})
+
+test('déconnexion avant, pendant la création ou pendant le calcul', async () => {
+  const early = new Simulator()
+  await assert.rejects(new Podman(early).execute(job, AbortSignal.abort()), error)
+  assert.deepEqual(early.steps, [])
+  for (const phase of ['create', 'start']) {
+    const host = new Simulator()
+    const controller = new AbortController()
+    host.commands[phase] = () => controller.abort()
+    await assert.rejects(new Podman(host).execute(job, controller.signal), error)
+    const name = host.clients[1].args.find((a) => a.startsWith('--name='))!.slice(7)
+    assert.match(name, /^trame-run-[a-f0-9-]{36}$/)
+    assert.equal(host.clients.at(-2)?.killed, true)
+    assert.equal(host.steps.at(-1), 'rm')
+    assert.equal(host.clients.at(-1)?.args.at(-1), phase === 'create' ? name : container)
+  }
+})
+
+test('annulation tardive, sortie non publiée et nouvelle tentative de suppression indépendante', async () => {
+  const host = new Simulator()
+  const controller = new AbortController()
+  host.commands.rm = (client) => {
+    controller.abort()
+    host.commands.rm = (next) => next.reply('')
+    client.reply('', 1)
+  }
+  await assert.rejects(new Podman(host).execute(job, controller.signal), error)
+  assert.deepEqual(host.steps, ['info', 'create', 'start', 'rm', 'rm'])
+  assert.ok(host.clients.slice(-2).every((c) => !c.killed && c.args.at(-1) === container))
+})
+
+test('métadonnées figées pendant le contrôle asynchrone de la cible', async () => {
+  const host = new Simulator()
+  const request = { ...job, files: [{ ...file }] }
+  const result = new Podman(host).execute(request, signal)
+  request.image = '--privileged'
+  request.files[0].name = 'autre_nom'
+  await result
+  const args = host.clients[1].args
+  assert.equal(args.at(-1), image)
+  assert.ok(args.some((arg) => arg.includes('/inputs/ventes_2026.parquet:ro')))
+})
+
+test('sortie bornée en octets, même par morceaux et sans fermeture du flux', async () => {
+  const limit = Math.floor(2.2 * 1024 * 1024)
+  const host = new Simulator()
+  host.commands.start = (client) => client.reply(Buffer.alloc(limit))
+  assert.equal((await new Podman(host).execute(job, signal)).length, limit)
+  host.commands.start = (client) => {
+    client.stdout.write(Buffer.alloc(limit - 1))
+    client.stdout.write(Buffer.from('é'))
+  }
+  await assert.rejects(new Podman(host).execute(job, signal), error)
+  assert.equal(host.clients.at(-2)?.killed, true)
+  assert.equal(host.steps.at(-1), 'rm')
+})
+
+test('échéance indépendante d’une CLI qui ne rend pas la main', async () => {
+  const host = new Simulator()
+  host.commands.start = () => {}
+  // Les minuteurs d’AbortSignal.timeout sont non référencés, contrairement à un vrai processus enfant.
+  const guard = setTimeout(() => {}, 2000)
+  try {
+    await assert.rejects(new Podman(host).execute({ ...job, timeoutMs: 50 }, signal), error)
+    assert.equal(host.clients.at(-2)?.killed, true)
+    assert.equal(host.steps.at(-1), 'rm')
+  } finally {
+    clearTimeout(guard)
+  }
+})
+
+test('échec fermé et anonyme sur erreur du client, du flux ou de la suppression', async () => {
+  for (const attempt of [
+    (c: Client) => c.reply('confidentiel', 125),
+    (c: Client) => c.emit('error', new Error('confidentiel')),
+    (c: Client) => c.stdin.emit('error', new Error('confidentiel')),
+    (c: Client) => c.reply(''),
+  ]) {
+    const host = new Simulator()
+    host.commands.start = attempt
+    await assert.rejects(new Podman(host).execute(job, signal), error)
+    assert.equal(host.steps.at(-1), 'rm')
+  }
+  const host = new Simulator()
+  host.commands.rm = (c) => c.reply('confidentiel', 1)
+  await assert.rejects(new Podman(host).execute(job, signal), error)
+  assert.deepEqual(host.steps.slice(-2), ['rm', 'rm'])
+})

@@ -1,6 +1,6 @@
 # API locale de Trame
 
-Trame est conçu pour une personne sur un poste de confiance. NestJS sert l’interface compilée et relaie les demandes d’assistance autorisées. Les [moteurs de calcul](../../libs/kernels/README.md) fonctionnent dans le navigateur. **Exporter le carnet en `.trame.json` ou vérifier sa sauvegarde locale avant de fermer ou de recharger l’onglet.** L’API ne sauvegarde ni les carnets ni les résultats.
+Trame est conçu pour une personne sur un poste de confiance. NestJS sert l’interface compilée et relaie les demandes d’assistance autorisées. Les [moteurs de calcul](../../libs/kernels/README.md) fonctionnent par défaut dans le navigateur. Le [mode Podman local](../../runners/README.md) permet d’activer des environnements configurés côté serveur. **Exporter le carnet en `.trame.json` ou vérifier sa sauvegarde locale avant de fermer ou de recharger l’onglet.** L’API ne sauvegarde ni les carnets ni les résultats.
 
 ## Démarrer depuis la racine du dépôt
 
@@ -89,8 +89,10 @@ OpenRouter décrit des [métadonnées conservées et des exceptions](https://ope
 | `GET /api/health` | `{"status":"ok"}` |
 | `GET /api/capabilities` | Fournisseurs configurés et noms des modèles, sans clé ni test de disponibilité |
 | `POST /api/assist` | `{"source":"…"}` à relire avant application |
+| `GET /api/runners` | Profils publics et disponibilité du moteur local. Aucun lancement si le catalogue est vide. |
+| `POST /api/runners/run` | Une cellule et ses entrées en flux binaire. Voir le [protocole](../../runners/README.md#protocole). |
 
-Les routes API refusent les paramètres de requête. Le POST exige une origine HTTP locale autorisée et `Content-Type: application/json`. Le corps non compressé accepte deux formats distincts.
+Les routes API refusent les paramètres de requête. Le POST d’assistance exige une origine HTTP locale autorisée et `Content-Type: application/json`. Le corps non compressé accepte deux formats distincts.
 
 Pour modifier une cellule, utiliser `language` et éventuellement `source`.
 
@@ -140,8 +142,8 @@ Le champ de réponse `source` contient alors du texte JSON. Un modèle doit pren
 ## Limites de sécurité
 
 - **Accès local.** L’API accepte `127.0.0.1` et `localhost` avec le port d’écoute, ainsi que le port 5173 en développement. Ces contrôles ne permettent pas d’authentifier un utilisateur. Un autre processus local peut appeler l’API et consommer le crédit d’un modèle activé. Aucun quota de dépenses ni cloisonnement entre utilisateurs n’est prévu. Ne pas publier ce service sur le réseau.
-- **Contenu.** L’API traite les demandes en mémoire, ne journalise pas les corps et marque les réponses API `no-store`. Les fichiers exportés, le presse-papiers, les éventuels journaux du démon local et les services tiers restent sous leur propre contrôle. Fermer l’assistant ne garantit pas l’interruption d’une génération déjà transmise.
-- **Exécution.** Le serveur ne lance aucun outil et n’exécute aucune cellule. Relire le code proposé ou importé avant de l’exécuter. Les workers du navigateur permettent d’interrompre un calcul, sans garantir l’isolation de code hostile.
+- **Contenu.** L’API traite les demandes d’assistance en mémoire, ne journalise pas les corps et marque les réponses API `no-store`. Les fichiers exportés, le presse-papiers, les éventuels journaux du démon local et les services tiers restent sous leur propre contrôle. Fermer l’assistant ne garantit pas l’interruption d’une génération déjà transmise.
+- **Exécution.** Par défaut, le serveur n’exécute aucune cellule. Avec `TRAME_RUNNERS`, il pilote Podman et écrit les fichiers Parquet dans un dossier temporaire privé. Un processus local peut utiliser ce service. Garder la version avec runners sur le poste individuel. Relire le code proposé ou importé avant de l’exécuter. Les workers du navigateur permettent d’interrompre un calcul, sans garantir l’isolation de code hostile.
 - **Fichiers servis.** En production, le serveur limite les chemins aux fichiers de `dist/apps/web` après résolution des liens symboliques. Ne déposer aucun secret dans ce dossier. La politique de sécurité du contenu limite les scripts, les workers et les connexions de la page à sa propre origine et autorise WebAssembly. Elle ne s’applique pas aux appels du serveur vers un modèle.
 
 Pour tester l’API depuis la racine, lancer `npm run nx -- test api`. Les [tests HTTP](test/http.test.ts) utilisent un port local temporaire et un dossier web de test. Les [tests d’assistance](test/assistance.test.ts) simulent les fournisseurs. Ils ne valident ni un compte distant ni une image Docker ni l’exécution des moteurs dans un navigateur.

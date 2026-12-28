@@ -12,6 +12,9 @@
     "check": "tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json",
     "check:secrets": "node tools/check-secrets.mjs",
     "test:tools": "node --test tools/*.test.mjs",
+    "runners:build": "node tools/runners/build.mjs",
+    "runners:smoke": "node tools/runners/smoke.mjs",
+    "start:podman": "node tools/start.mjs --production --podman",
     "start": "node tools/start.mjs --production",
     "test": "nx run-many -t test --projects=api,web,domain,kernels",
     "nx": "nx"

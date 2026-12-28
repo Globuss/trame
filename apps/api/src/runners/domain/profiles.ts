@@ -1,0 +1,72 @@
+import { createHash } from 'node:crypto'
+import { exact, record, reject } from './errors'
+
+export const languages = ['python', 'sql', 'duckdb', 'javascript', 'typescript'] as const
+export type Language = (typeof languages)[number]
+export const MiB = 1024 * 1024
+export interface Profile {
+  id: string
+  label: string
+  version: string
+  images: Partial<Record<Language, string>>
+  memoryMiB: number
+  timeoutMs: number
+  cpus: number
+  maxFileMiB: number
+}
+function bounded(value: unknown, min: number, max: number) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max)
+    reject('invalid')
+  return value
+}
+function profile(raw: unknown): Profile {
+  const p = exact(raw, ['id', 'label', 'images', 'memoryMiB', 'timeoutMs', 'cpus', 'maxFileMiB'])
+  const { id, label } = p
+  if (
+    typeof id !== 'string' ||
+    !/^[a-z][a-z0-9-]{0,47}$/.test(id) ||
+    typeof label !== 'string' ||
+    !/^[\p{L}\p{N} ()+.,_-]{1,60}$/u.test(label) ||
+    !label.trim()
+  )
+    reject('invalid')
+  const images: Profile['images'] = {}
+  for (const [key, value] of Object.entries(record(p.images))) {
+    if (
+      !languages.includes(key as Language) ||
+      typeof value !== 'string' ||
+      !/^sha256:[a-f0-9]{64}$/.test(value)
+    )
+      reject('invalid')
+    images[key as Language] = value
+  }
+  if (!Object.keys(images).length) reject('invalid')
+  const settings = {
+    id,
+    label,
+    images,
+    cpus: bounded(p.cpus ?? 1, 1, 8),
+    memoryMiB: bounded(p.memoryMiB ?? 512, 128, 8192),
+    timeoutMs: bounded(p.timeoutMs ?? 30000, 1000, 300000),
+    maxFileMiB: bounded(p.maxFileMiB ?? 1024, 0, 131072),
+  }
+  return { ...settings, version: createHash('sha256').update(JSON.stringify(settings)).digest('hex') }
+}
+
+export function profiles(env: NodeJS.ProcessEnv): Profile[] {
+  if (!env.TRAME_RUNNERS) return []
+  try {
+    if (env.HOST && env.HOST !== '127.0.0.1') reject('invalid')
+    const list: unknown = JSON.parse(env.TRAME_RUNNERS)
+    if (!Array.isArray(list) || list.length > 16) reject('invalid')
+    const result = list.map(profile)
+    if (new Set(result.map((p) => p.id)).size !== result.length) reject('invalid')
+    return result
+  } catch {
+    throw new Error('Configuration des environnements Podman invalide. Vérifiez TRAME_RUNNERS et HOST.')
+  }
+}
+
+export function publicProfile({ images, ...settings }: Profile) {
+  return { ...settings, languages: Object.keys(images) }
+}

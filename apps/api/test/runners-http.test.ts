@@ -1,0 +1,297 @@
+import { strict as assert } from 'node:assert'
+import { once } from 'node:events'
+import { lstat, readFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { createApp } from '../src/app'
+import type { RunnerJob, RunnerPort } from '../src/runners/application/ports'
+import { MiB, profiles } from '../src/runners/domain/profiles'
+
+const image = 'sha256:' + 'b'.repeat(64)
+const configuration = {
+  id: 'local',
+  label: 'Calcul local',
+  images: { duckdb: image, javascript: image },
+  cpus: 2,
+  memoryMiB: 256,
+  timeoutMs: 5000,
+  maxFileMiB: 1,
+}
+const env = { TRAME_RUNNERS: JSON.stringify([configuration]) }
+const [profile] = profiles(env)
+const request = {
+  profile: profile.id,
+  version: profile.version,
+  language: 'duckdb',
+  source: 'SELECT 0',
+  inputs: {},
+  files: [],
+}
+const success = { value: 0, stdout: 'résultat' }
+const json = (value: unknown) => Buffer.from(JSON.stringify(value))
+
+// La longueur big-endian précède l’en-tête JSON en UTF-8, puis les fichiers dans l’ordre.
+function frame(fields: Record<string, unknown> = {}, files: Buffer[] = []) {
+  const metadata = json({ ...request, ...fields })
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(metadata.length)
+  return Buffer.concat([length, metadata, ...files])
+}
+
+async function listen(
+  t: TestContext,
+  options: { env?: NodeJS.ProcessEnv; available?: boolean; execute?: RunnerPort['execute'] } = {},
+) {
+  const jobs: RunnerJob[] = []
+  let checks = 0
+  const runner: RunnerPort = {
+    async ready() {
+      checks++
+      return options.available ?? true
+    },
+    async execute(job, signal) {
+      jobs.push(job)
+      return options.execute ? options.execute(job, signal) : json(success)
+    },
+  }
+  const app = await createApp(options.env ?? env, fetch, undefined, { runner })
+  t.after(() => app.close())
+  await app.listen(0, '127.0.0.1')
+  const base = await app.getUrl()
+  const url = base + '/api/runners'
+  function post(
+    body = frame(),
+    overrides: Record<string, string | undefined> = {},
+    signal?: AbortSignal,
+  ) {
+    const headers = new Headers({
+      'content-type': 'application/octet-stream',
+      origin: base,
+      'sec-fetch-site': 'same-origin',
+      'x-trame-run': '1',
+    })
+    for (const [key, value] of Object.entries(overrides)) {
+      if (value === undefined) headers.delete(key)
+      else headers.set(key, value)
+    }
+    return fetch(url + '/run', { method: 'POST', headers, body, signal })
+  }
+  return { post, jobs, checks: () => checks, catalog: () => fetch(url) }
+}
+
+test('sans profil, le catalogue et les requêtes ne contactent pas le moteur', async (t) => {
+  const api = await listen(t, { env: {} })
+  const catalog = await api.catalog()
+  assert.equal(catalog.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await catalog.json(), { enabled: false, available: false, profiles: [] })
+  assert.equal((await api.post()).status, 503)
+  assert.equal(api.checks(), 0)
+  assert.equal(api.jobs.length, 0)
+})
+
+test('le catalogue public ne divulgue pas les images et signale un moteur indisponible', async (t) => {
+  const api = await listen(t, { available: false })
+  const { images, ...settings } = configuration
+  assert.deepEqual(await (await api.catalog()).json(), {
+    enabled: true,
+    available: false,
+    profiles: [{ ...settings, version: profile.version, languages: Object.keys(images) }],
+  })
+  assert.equal((await api.post()).status, 503)
+  assert.equal(api.jobs.length, 0)
+})
+
+test('exécuter exige la même origine, une intention explicite et un flux binaire brut', async (t) => {
+  const api = await listen(t)
+  for (const origin of [undefined, 'null', 'https://example.org', 'http://localhost:5173']) {
+    assert.equal((await api.post(frame(), { origin })).status, 403)
+  }
+  for (const intent of [undefined, '0', 'true']) {
+    assert.equal((await api.post(frame(), { 'x-trame-run': intent })).status, 403)
+  }
+  assert.equal((await api.post(frame(), { 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.equal((await api.post(frame(), { 'content-type': 'application/json' })).status, 415)
+  assert.equal((await api.post(frame(), { 'content-encoding': 'gzip' })).status, 415)
+  assert.equal(api.checks(), 0)
+  assert.equal(api.jobs.length, 0)
+})
+
+test('un profil obsolète, une trame incohérente ou un champ en trop bloquent tout calcul', async (t) => {
+  const api = await listen(t)
+  for (const fields of [{ profile: 'absent' }, { version: 'ancienne' }, { language: 'python' }]) {
+    assert.equal((await api.post(frame(fields))).status, 409)
+  }
+  const bytes = Buffer.from('PAR1prixPAR1')
+  const file = { name: 'ventes', size: bytes.length }
+  for (const body of [
+    frame({ image }),
+    frame({ source: 'texte privé', args: [] }),
+    frame({ language: 'inconnu' }),
+    frame({ files: [{ ...file, path: 'chemin privé' }] }, [bytes]),
+    frame({ files: [file, file] }, [bytes, bytes]),
+    frame({ inputs: { ventes: [] }, files: [file] }, [bytes]),
+    frame({ language: 'javascript', files: [file] }, [bytes]),
+    frame({ files: [file] }),
+    frame({}, [Buffer.from('octets en trop')]),
+    Buffer.from([0, 0, 0, 1, 255]),
+  ]) {
+    const res = await api.post(body)
+    assert.equal(res.status, 400)
+    assert.doesNotMatch(await res.text(), /privé|sha256/)
+  }
+  assert.equal(api.checks(), 0)
+  assert.equal(api.jobs.length, 0)
+})
+
+test('les plafonds du code, des entrées et des fichiers sont appliqués avant le calcul', async (t) => {
+  const api = await listen(t)
+  for (const body of [
+    frame({ source: 'é'.repeat(MiB + 1) }),
+    frame({ inputs: { texte: 'x'.repeat(8 * MiB) } }),
+    frame({ files: Array.from({ length: 9 }, (_, i) => ({ name: 'table_' + i, size: 12 })) }),
+    frame({
+      files: [
+        { name: 'ventes', size: MiB },
+        { name: 'prix', size: 12 },
+      ],
+    }),
+  ])
+    assert.equal((await api.post(body)).status, 413)
+  assert.equal(api.checks(), 0)
+  assert.equal(api.jobs.length, 0)
+})
+
+test('transmet au moteur le contrat de cellule, sans les détails du profil dans stdin', async (t) => {
+  const api = await listen(t)
+  const res = await api.post(frame({ language: 'javascript', source: 'total', inputs: { total: 0 } }))
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await res.json(), success)
+  assert.deepEqual(api.jobs, [
+    {
+      image,
+      cpus: 2,
+      memoryMiB: 256,
+      timeoutMs: 5000,
+      files: [],
+      stdin: json({ language: 'javascript', source: 'total', inputs: { total: 0 }, files: [] }),
+    },
+  ])
+})
+
+test('distingue une erreur de cellule des sorties invalides sans en recopier le contenu', async (t) => {
+  const problem = { error: 'Colonne manquante.' }
+  const invalid = [
+    Buffer.from('sortie privée'),
+    json({ ...success, extra: 'privé' }),
+    json({ ...success, error: 'privé' }),
+    json({ value: 'privé' }),
+    json({ value: null, stdout: 'é'.repeat(32769) }),
+    json({ value: 'é'.repeat(MiB), stdout: '' }),
+  ]
+  let output = json(problem)
+  const api = await listen(t, { execute: async () => output })
+  const cellError = await api.post()
+  assert.equal(cellError.status, 200)
+  assert.deepEqual(await cellError.json(), problem)
+  for (output of invalid) {
+    const res = await api.post()
+    assert.equal(res.status, 502)
+    assert.doesNotMatch(await res.text(), /privé|é{4}/)
+  }
+})
+
+test('les fichiers Parquet privés sont supprimés après un succès et une erreur du moteur', async (t) => {
+  if (!process.getuid?.()) return t.skip('Le stockage local exige un utilisateur non root.')
+  const parts = [
+    Buffer.concat([Buffer.from('PAR1'), Buffer.alloc(96000, 1), Buffer.from('PAR1')]),
+    Buffer.from('PAR1prixPAR1'),
+  ]
+  const files = parts.map((part, i) => ({ name: i ? 'prix' : 'ventes', size: part.length }))
+  const source = 'SELECT * FROM ventes'
+  const body = frame({ source, files }, parts)
+  const observed: { name: string; data: Buffer; mode: number; directoryMode: number }[] = []
+  let fail = false
+  const api = await listen(t, {
+    execute: async (job) => {
+      for (const { path, name } of job.files) {
+        observed.push({
+          name,
+          data: await readFile(path),
+          mode: (await lstat(path)).mode & 0o777,
+          directoryMode: (await lstat(dirname(path))).mode & 0o777,
+        })
+      }
+      if (fail) throw new Error('détail privé ' + job.files[0].path)
+      return json(success)
+    },
+  })
+  for (fail of [false, true]) {
+    const res = await api.post(body)
+    assert.equal(res.status, fail ? 502 : 200)
+    if (fail) assert.doesNotMatch(await res.text(), /privé|parquet|trame-run-/i)
+    else assert.deepEqual(await res.json(), success)
+    assert.deepEqual(
+      observed.splice(0),
+      files.map(({ name }, i) => ({ name, data: parts[i], mode: 0o600, directoryMode: 0o700 })),
+    )
+    const job = api.jobs.at(-1)!
+    assert.deepEqual(JSON.parse(job.stdin.toString()), {
+      language: 'duckdb',
+      source,
+      inputs: {},
+      files: ['ventes', 'prix'],
+    })
+    for (const { path } of job.files) {
+      await assert.rejects(lstat(path), { code: 'ENOENT' })
+      await assert.rejects(lstat(dirname(path)), { code: 'ENOENT' })
+    }
+  }
+  const damaged = frame({ files }, [parts[0], Buffer.from('PAR1prixXXXX')])
+  assert.equal((await api.post(damaged)).status, 400)
+  assert.equal(api.jobs.length, 2)
+})
+
+test('un second calcul est refusé tant que le premier est actif puis accepté après annulation', async (t) => {
+  let running: AbortSignal | undefined
+  const api = await listen(t, {
+    execute: async (_job, signal) => {
+      if (!running) {
+        running = signal
+        await once(signal, 'abort')
+      }
+      return json(success)
+    },
+  })
+  const client = new AbortController()
+  const first = api.post(frame(), {}, client.signal)
+  try {
+    await t.waitFor(() => assert.ok(running))
+    assert.equal((await api.post()).status, 429)
+    assert.equal(api.jobs.length, 1)
+  } finally {
+    client.abort()
+    await assert.rejects(first, { name: 'AbortError' })
+  }
+  await t.waitFor(() => assert.ok(running?.aborted), { timeout: 2000 })
+  assert.equal((await api.post()).status, 200)
+  assert.equal(api.jobs.length, 2)
+})
+
+test('au délai du profil le moteur reçoit une annulation et sa sortie tardive est ignorée', async (t) => {
+  const limited = { TRAME_RUNNERS: JSON.stringify([{ ...configuration, timeoutMs: 1000 }]) }
+  const [{ version }] = profiles(limited)
+  let interrupted = false
+  const api = await listen(t, {
+    env: limited,
+    execute: async (_job, signal) => {
+      await once(signal, 'abort')
+      interrupted = true
+      return json({ value: 'résultat tardif', stdout: '' })
+    },
+  })
+  const res = await api.post(frame({ version }), {}, AbortSignal.timeout(5000))
+  assert.equal(interrupted, true)
+  assert.equal(res.status, 504)
+  assert.doesNotMatch(await res.text(), /tardif/)
+})

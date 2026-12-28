@@ -1,6 +1,17 @@
+import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 const prod = process.argv.includes('--production')
+if (process.argv.includes('--podman') && !process.env.TRAME_RUNNERS) {
+  try {
+    process.env.TRAME_RUNNERS = readFileSync(
+      new URL('../.runners.generated.local', import.meta.url),
+      'utf8',
+    )
+  } catch {
+    throw new Error('Préparez les images avec npm run runners:build ou définissez TRAME_RUNNERS.')
+  }
+}
 if (!prod) await import('./assets.mjs')
 const children = []
 let stopping = false

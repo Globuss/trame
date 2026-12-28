@@ -44,7 +44,29 @@ function localRequests(production: boolean): RequestHandler {
         res.sendStatus(400)
         return
       }
+      if (req.method === 'POST' && req.path === '/api/runners/run') {
+        if (
+          req.socket.remoteAddress !== '127.0.0.1' ||
+          origin !== 'http://' + req.get('host') ||
+          req.get('x-trame-run') !== '1' ||
+          (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin')
+        ) {
+          res.sendStatus(403)
+          return
+        }
+        if (
+          !req.is('application/octet-stream') ||
+          req.get('content-encoding') ||
+          !req.get('content-length')
+        ) {
+          res.sendStatus(415)
+          return
+        }
+        next()
+        return
+      }
       if (req.method === 'POST' && req.path === '/api/assist') {
+        req.setTimeout(15000, () => req.destroy())
         if (!origin || req.get('sec-fetch-site') === 'cross-site') {
           res.sendStatus(403)
           return
@@ -57,7 +79,7 @@ function localRequests(production: boolean): RequestHandler {
         return
       }
       if (
-        ['/api/health', '/api/capabilities'].includes(req.path) &&
+        ['/api/health', '/api/capabilities', '/api/runners'].includes(req.path) &&
         ['GET', 'HEAD'].includes(req.method)
       ) {
         next()
