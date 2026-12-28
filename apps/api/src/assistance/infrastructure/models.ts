@@ -28,6 +28,8 @@ function messages(request: SuggestionRequest) {
   const task = {
     markdown: 'Écris en Markdown sans HTML brut.',
     sql: 'Écris une requête SQLite. Les entrées tabulaires portent le nom de leur bloc. Donne un nom unique à chaque colonne.',
+    duckdb:
+      'Écris une requête DuckDB sur les tables liées en mémoire, sans extension externe. Les tables portent le nom de leur bloc. Donne un nom unique à chaque colonne.',
     python:
       'Écris en Python standard, sans paquets tiers. Termine par une expression sérialisable en JSON.',
     javascript:

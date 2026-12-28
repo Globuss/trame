@@ -12,13 +12,13 @@ npm run build
 npm start
 ```
 
-Ouvrir [Trame sur le port 3333](http://127.0.0.1:3333/). En production, un seul processus sert `/api` et les fichiers de `dist/apps/web`. La compilation prépare les fichiers de Pyodide et SQLite, puis construit l’API et l’interface. Si le dossier web manque au démarrage, les routes de l’API restent disponibles. Relancer la compilation complète et redémarrer pour rétablir l’interface.
+Ouvrir [Trame sur le port 3333](http://127.0.0.1:3333/). En production, un seul processus sert `/api` et les fichiers de `dist/apps/web`. La compilation prépare Pyodide, SQLite et DuckDB avec son extension Parquet, puis construit l’API et l’interface. Si le dossier web manque au démarrage, les routes de l’API restent disponibles. Relancer la compilation complète et redémarrer pour rétablir l’interface.
 
 Pour développer, lancer `npm run dev` à la place de la compilation et du démarrage. Ouvrir [Vite sur le port 5173](http://127.0.0.1:5173/). Son proxy cible `127.0.0.1:3333` pour `/api`. Garder ce port en développement. En production hors Docker, `PORT` change le port commun à l’interface et à l’API. Laisser `HOST` à sa valeur par défaut `127.0.0.1`.
 
 ### Avec Docker Compose
 
-Avec Docker et Compose disponibles, libérer le port 3333 et lancer depuis la racine du dépôt les commandes suivantes. La construction initiale nécessite l’accès à l’image Node et aux paquets npm.
+Avec Docker et Compose disponibles, libérer le port 3333 et lancer depuis la racine du dépôt les commandes suivantes. La construction initiale nécessite l’accès à l’image Node, aux paquets npm et à `extensions.duckdb.org` pour le module Parquet.
 
 ```sh
 docker compose config --quiet
@@ -42,6 +42,8 @@ curl -fsSI http://127.0.0.1:3333/
 curl -fsSI http://127.0.0.1:3333/kernels/python/pyodide.mjs
 curl -fsSI http://127.0.0.1:3333/kernels/python/pyodide.asm.wasm
 curl -fsSI http://127.0.0.1:3333/kernels/sql/sql-wasm.wasm
+curl -fsSI http://127.0.0.1:3333/kernels/duckdb/duckdb-eh.wasm
+curl -fsSI http://127.0.0.1:3333/kernels/duckdb/v1.5.4/wasm_eh/parquet.duckdb_extension.wasm
 ```
 
 Les réponses attendues sont `{"status":"ok"}` et, sans fournisseur configuré, `{"providers":[],"models":{}}`. Les fichiers doivent répondre en HTTP 200 avec les types HTML, JavaScript et `application/wasm` appropriés. Pour vérifier aussi le chargement des modules à la demande, exécuter une cellule de chaque langage dans le navigateur.
@@ -124,7 +126,7 @@ Le champ de réponse `source` contient alors du texte JSON. Un modèle doit pren
 ```
 
 - Une proposition comporte de 1 à 10 cellules. Les types acceptés sont `markdown`, `python`, `javascript`, `typescript`, `sql`, `data`, `parameter` et `chart`. Un paramètre possède un libellé, un type de contrôle et une valeur, sans dépendance. Les données sont une liste d’objets simples. Un graphique exige une entrée et un objet de configuration avec `x`, `y` et `kind` égal à `bar` ou `line`.
-- `provider` vaut `ollama` ou `openrouter`. `language` vaut `markdown`, `sql`, `python`, `javascript` ou `typescript`.
+- `provider` vaut `ollama` ou `openrouter`. Pour une cellule, `language` vaut `markdown`, `sql` (SQLite), `duckdb`, `python`, `javascript` ou `typescript`. Le dialecte SQL suit le moteur choisi. Les tables liées et les fichiers sont exclus de la demande. Les propositions de carnets entiers utilisent SQLite par défaut.
 - La consigne est obligatoire. Limites de 4 000 caractères pour la consigne et 24 000 pour la source facultative, comptés en unités UTF-16. Le corps JSON entier doit tenir dans 64 Kio.
 - Le serveur accepte deux générations simultanées par processus, avec un délai de 60 secondes. Il demande au modèle au plus 2 048 jetons de sortie. Il refuse les réponses de plus de 512 Kio après décompression, les propositions vides ou dépassant 24 000 unités UTF-16 et les demandes d’appel d’outils.
 

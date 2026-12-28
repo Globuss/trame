@@ -26,8 +26,9 @@ import { NotebookReview } from './NotebookReview'
 type Provider = 'ollama' | 'openrouter'
 type Capabilities = { providers: Provider[]; models: Partial<Record<Provider, string>> }
 type Editable = Cell & { type: Exclude<Cell['type'], 'data' | 'chart' | 'parameter'> }
+type CellLanguage = Editable['type'] | 'duckdb'
 type RequestBody =
-  | { language: Editable['type']; instruction: string; source?: string }
+  | { language: CellLanguage; instruction: string; source?: string }
   | { kind: 'notebook'; instruction: string }
 type Preview = { content: RequestBody; provider?: Provider; model?: string; original?: string }
 type Props = {
@@ -72,6 +73,12 @@ async function generate(
   return data.source
 }
 
+const languages = { ...types, sql: 'SQLite', duckdb: 'DuckDB' }
+
+function languageOf(cell: Editable): CellLanguage {
+  return cell.type === 'sql' && cell.engine === 'duckdb' ? 'duckdb' : cell.type
+}
+
 function prompt(request: RequestBody) {
   if ('kind' in request) return notebookPrompt(request.instruction)
   const { language, instruction, source } = request
@@ -79,9 +86,13 @@ function prompt(request: RequestBody) {
     language === 'markdown'
       ? 'Renvoie uniquement le texte en Markdown.'
       : 'Renvoie uniquement le code ' +
-        (language === 'sql' ? 'SQLite' : types[language]) +
+        languages[language] +
         ', sans balises Markdown, accès réseau ou installation.' +
-        (language === 'sql' ? '' : ' Termine par une expression compatible JSON, sans return global.')
+        (language === 'duckdb'
+          ? ' Utilise les tables liées en mémoire, sans accès aux fichiers ni extension externe.'
+          : language === 'sql'
+            ? ''
+            : ' Termine par une expression compatible JSON, sans return global.')
   return [format, instruction, source && 'Contenu actuel de la cellule\n' + source]
     .filter(Boolean)
     .join('\n\n')
@@ -135,7 +146,7 @@ export function Assistant({ session, initialId, onClose, onCreate }: Props) {
       </div>
       {whole || cell ? (
         <Draft
-          key={doc.id + '/' + (whole ? 'notebook' : cell.id + '/' + cell.type)}
+          key={doc.id + '/' + (whole ? 'notebook' : cell.id + '/' + languageOf(cell))}
           session={session}
           cell={whole ? undefined : cell}
           onCreate={onCreate}
@@ -210,7 +221,7 @@ function Draft({
     const content: RequestBody = cell
       ? {
           instruction: instruction.trim(),
-          language: cell.type,
+          language: languageOf(cell),
           source: includeSource ? cell.source : undefined,
         }
       : { kind: 'notebook', instruction: instruction.trim() }
@@ -284,7 +295,7 @@ function Draft({
         <div>
           <p className="font-semibold">{proposal === undefined ? 'Aperçu' : 'Proposition à relire'}</p>
           <p className="break-all text-muted-foreground">
-            {cell ? cell.name + ' · ' + types[cell.type] : 'Nouveau carnet'}
+            {cell ? cell.name + ' · ' + languages[languageOf(cell)] : 'Nouveau carnet'}
           </p>
         </div>
         {stale && (
@@ -417,7 +428,7 @@ function Draft({
           <select value={cell.id} className={field} onChange={(event) => select(event.target.value)}>
             {cells.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name} · {types[c.type]}
+                {c.name} · {languages[languageOf(c)]}
               </option>
             ))}
           </select>

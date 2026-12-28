@@ -1,5 +1,5 @@
 export type Provider = 'ollama' | 'openrouter'
-const languages = ['python', 'sql', 'javascript', 'typescript', 'markdown'] as const
+const languages = ['python', 'sql', 'duckdb', 'javascript', 'typescript', 'markdown'] as const
 export type SuggestionRequest = {
   provider: Provider
   instruction: string

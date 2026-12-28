@@ -103,6 +103,37 @@ test('OpenRouter sous contrainte ZDR, sans outils ni repli et sans clé dans les
   })
 })
 
+for (const provider of ['ollama', 'openrouter'] as const) {
+  test(provider + ' reçoit le dialecte SQL choisi et uniquement le contexte autorisé', async () => {
+    const prompts: { role: string; content: string }[][] = []
+    const service = new Assistance(
+      configuredGenerators({ ...local, ...remote }, async (url, init) => {
+        if (String(url).endsWith('/api/status')) return Response.json({ cloud: { disabled: true } })
+        prompts.push(JSON.parse(String(init?.body)).messages)
+        const message = { content: '```sql\nSELECT 1\n```' }
+        return Response.json(
+          provider === 'ollama'
+            ? { done: true, message }
+            : { choices: [{ finish_reason: 'stop', message }] },
+        )
+      }),
+    )
+    const instruction = 'Compte les commandes.'
+    const source = 'SELECT * FROM commandes'
+    assert.deepEqual(await service.suggest({ provider, instruction, language: 'duckdb' }), {
+      source: 'SELECT 1',
+    })
+    await service.suggest({ provider, instruction, language: 'sql', source })
+    assert.equal(prompts.length, 2)
+    assert.match(prompts[0][0].content, /DuckDB/)
+    assert.doesNotMatch(prompts[0][0].content, /SQLite/)
+    assert.deepEqual(JSON.parse(prompts[0][1].content), { instruction })
+    assert.match(prompts[1][0].content, /SQLite/)
+    assert.doesNotMatch(prompts[1][0].content, /DuckDB/)
+    assert.deepEqual(JSON.parse(prompts[1][1].content), { instruction, source })
+  })
+}
+
 test('réponse tronquée, trop grande ou invalide sans diagnostic sensible, sans nouvelle tentative', async () => {
   for (const answer of [
     new Response('test-secret', { status: 401 }),
@@ -171,6 +202,8 @@ test('une demande de carnet exclut le contenu du carnet ouvert et tout autre con
       assert.equal(params.tools, undefined)
       assert.equal(params.messages.length, 2)
       assert.match(params.messages[0].content, /dependsOn/)
+      assert.match(params.messages[0].content, /SQLite/)
+      assert.doesNotMatch(params.messages[0].content, /DuckDB/)
       assert.deepEqual(JSON.parse(params.messages[1].content), { instruction: notebook.instruction })
       return Response.json({
         choices: [{ finish_reason: 'stop', message: { content: '```json\n' + plan + '\n```' } }],
@@ -183,6 +216,7 @@ test('une demande de carnet exclut le contenu du carnet ouvert et tout autre con
     { kind: 'autre' },
     { cells: [] },
     { language: 'sql' },
+    { language: 'duckdb' },
     { instruction: ' ' },
     { url: 'http://example.test' },
   ])
