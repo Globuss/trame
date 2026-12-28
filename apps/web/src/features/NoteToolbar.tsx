@@ -1,3 +1,4 @@
+import { ariaShortcut, bindings, shortcutText } from '@/lib/shortcuts'
 import { useId, useMemo, useRef, useState } from 'react'
 import { Disclosure } from '@/components/ui/disclosure'
 import { Toolbar } from 'radix-ui'
@@ -24,12 +25,12 @@ import { activeFormats, editLink, formatNote, readLink, type NoteFormat } from '
 const controls = [
   ['heading', 'Titre', Heading1],
   ['subheading', 'Sous-titre', Heading2],
-  ['bold', 'Gras', Bold, 'B'],
-  ['italic', 'Italique', Italic, 'I'],
+  ['bold', 'Gras', Bold, 'bold'],
+  ['italic', 'Italique', Italic, 'italic'],
   ['bullets', 'Liste à puces', List],
   ['numbered', 'Liste numérotée', ListOrdered],
   ['quote', 'Citation', Quote],
-  ['link', 'Lien', Link2, 'K'],
+  ['link', 'Lien', Link2, 'link'],
 ] as const
 
 const iconButton = 'size-7 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-primary'
@@ -140,10 +141,10 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
         : [
             Prec.highest(
               keymap.of([
-                { key: 'Mod-b', run: (view) => applyFormat(view, 'bold') },
-                { key: 'Mod-i', run: (view) => applyFormat(view, 'italic') },
+                { key: bindings.bold, run: (view) => applyFormat(view, 'bold') },
+                { key: bindings.italic, run: (view) => applyFormat(view, 'italic') },
                 {
-                  key: 'Mod-k',
+                  key: bindings.link,
                   run(view) {
                     closeCompletion(view)
                     setLink(readLink(view.state))
@@ -192,7 +193,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
                     aria-label={label}
                     aria-pressed={action === 'link' ? undefined : active.includes(action)}
                     aria-haspopup={action === 'link' ? 'dialog' : undefined}
-                    aria-keyshortcuts={key ? 'Control+' + key + ' Meta+' + key : undefined}
+                    aria-keyshortcuts={key ? ariaShortcut(key) : undefined}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => apply(action)}
                   >
@@ -202,7 +203,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
               </TooltipTrigger>
               <TooltipContent>
                 {label}
-                {key && <kbd className="ml-2">Ctrl/⌘ + {key}</kbd>}
+                {key && <kbd className="ml-2">{shortcutText(key)}</kbd>}
               </TooltipContent>
             </Tooltip>
           ))}

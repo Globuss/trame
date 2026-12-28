@@ -1,3 +1,4 @@
+import { ariaShortcut, shortcutText } from '@/lib/shortcuts'
 import {
   Database,
   MessageSquareText,
@@ -80,7 +81,8 @@ export function Toolbar({ navigation, workspace }: Props) {
           size="sm"
           variant="ghost"
           aria-label="Partager et exporter le carnet"
-          title="Partager et exporter le carnet"
+          aria-keyshortcuts={ariaShortcut('share')}
+          title={'Partager et exporter le carnet (' + shortcutText('share') + ')'}
           className="text-cell text-subtle max-[1250px]:w-8 max-[1250px]:px-0!"
           onClick={() => setOverlay('export')}
         >
@@ -121,6 +123,15 @@ export function Toolbar({ navigation, workspace }: Props) {
           size="sm"
           className="ml-1 h-9 min-w-32 gap-2 font-semibold shadow-cell hover:bg-primary/90 max-[690px]:min-w-0 max-[690px]:gap-1 max-[690px]:text-xs max-[420px]:px-2! max-[370px]:[&_svg]:hidden [&_svg]:size-3.5!"
           disabled={!running && !doc.cells.some((c) => c.type !== 'markdown')}
+          aria-keyshortcuts={running ? undefined : ariaShortcut('run')}
+          title={
+            running
+              ? undefined
+              : (appMode && !state.interactive ? 'Actualiser' : 'Tout exécuter') +
+                ' (' +
+                shortcutText('run') +
+                ')'
+          }
           onClick={() => (running ? session.stop() : run(undefined, appMode))}
         >
           {running ? (

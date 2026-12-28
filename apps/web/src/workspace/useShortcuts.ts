@@ -1,43 +1,56 @@
 import { useEffect, useEffectEvent } from 'react'
+import { globalShortcut } from '@/lib/shortcuts'
 import { mobile, type Navigation } from './useNavigation'
 import type { Workspace } from './useWorkspace'
 
 export function useShortcuts({ state: { running }, run }: Workspace, navigation: Navigation) {
-  const { overlay, close, setPanel, toggleSide, setOverlay, appMode } = navigation
-  const handleKey = useEffectEvent((e: KeyboardEvent) => {
-    if (overlay === 'report') {
-      if (e.key === 'Escape') close()
+  const { overlay, close, openPanel, setPanel, toggleSide, setOverlay, appMode } = navigation
+  const handleKey = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      (!event.ctrlKey && !event.metaKey && event.key !== 'Escape')
+    )
+      return
+    const escape = event.key === 'Escape'
+    if (overlay) {
+      if (overlay === 'report' && escape) close()
       return
     }
-    if (e.defaultPrevented || document.querySelector('[role="dialog"],[role="menu"]')) return
-    if (e.key === 'Escape' && !overlay) {
+    const action = globalShortcut(event)
+    // Ne jamais parcourir le DOM pendant la saisie ordinaire.
+    if (!escape && !action) return
+    if (document.querySelector('[role="dialog"], [role="menu"], [data-slot="select-content"]')) return
+    if (escape) {
+      if (document.querySelector('.cm-tooltip-autocomplete, [role="listbox"]')) return
       setPanel(undefined)
       if (mobile()) toggleSide(false)
+      return
     }
-    if (overlay || !(e.ctrlKey || e.metaKey)) return
-    if (e.key.toLowerCase() === 'f') {
-      e.preventDefault()
-      e.stopPropagation()
-      setPanel({ type: 'find' })
-      if (mobile()) toggleSide(false)
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLInputElement>('aside[aria-label="Détails du carnet"] input')
-          ?.select(),
-      )
-    }
-    if (e.key.toLowerCase() === 's') {
-      e.preventDefault()
-      setOverlay('export')
-    }
-    if (e.key === 'Enter' && !(e.target as HTMLElement)?.closest('aside,input,select,textarea')) {
-      e.preventDefault()
-      e.stopPropagation()
-      if (!running) run(undefined, e.shiftKey || appMode)
+    if (action === 'find' && appMode) return
+    if (
+      (action === 'run' || action === 'refresh') &&
+      event.target instanceof Element &&
+      event.target.closest('aside,input,select,textarea,[role="combobox"]')
+    )
+      return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.repeat) return
+    switch (action) {
+      case 'commands':
+        return setOverlay('commands')
+      case 'find':
+        return openPanel('find')
+      case 'share':
+        return setOverlay('export')
+      case 'run':
+      case 'refresh':
+        if (!running) run(undefined, action === 'refresh' || appMode)
     }
   })
   useEffect(() => {
-    const key = (e: KeyboardEvent) => handleKey(e)
+    const key = (event: KeyboardEvent) => handleKey(event)
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [])

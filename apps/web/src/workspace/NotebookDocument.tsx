@@ -1,3 +1,4 @@
+import { shortcutText } from '@/lib/shortcuts'
 import { useState } from 'react'
 import { FileText, FileUp, Layers3, Pencil, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
@@ -154,7 +155,8 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
           <div className="my-2 flex items-center gap-4 text-xs text-muted-foreground @max-[720px]:[&>span]:hidden">
             <AddBlock onPick={(t) => add(t, doc.cells.length)} />
             <span>
-              <kbd>Alt + Entrée</kbd> pour continuer <kbd className="ml-3">/</kbd> pour les commandes
+              <kbd>{shortcutText('insert')}</kbd> pour continuer <kbd className="ml-3">/</kbd> pour les
+              commandes
             </span>
           </div>
         )}

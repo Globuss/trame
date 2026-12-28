@@ -1,9 +1,11 @@
+import { ariaShortcut, shortcutText } from '@/lib/shortcuts'
 import { memo } from 'react'
 import type { Cell } from '@trame/domain'
 import { readable } from '@/features/labels'
-import { CircleHelp, Clock3, FileUp, LoaderCircle, PanelLeft, Plus, ShieldCheck } from 'lucide-react'
+import { CircleHelp, Clock3, Search, LoaderCircle, PanelLeft, Plus, ShieldCheck } from 'lucide-react'
 import * as ui from '@/components/ui/notebook'
 import { Button } from '@/components/ui/button'
+import { FileButton } from '@/components/ui/file-button'
 import { IconButton, Glyph } from '@/features/Common'
 import { RunnerControl } from '@/runners/RunnerControl'
 import { BookList } from './BookList'
@@ -59,8 +61,28 @@ export function Sidebar({ navigation, workspace, files }: Props) {
               <Plus size={18} />
               Nouveau carnet
             </Button>
-            <button className={ui.navAction} onClick={() => askImport()} disabled={busy}>
-              {busy ? <LoaderCircle className="animate-spin" /> : <FileUp />}Importer un fichier
+            <FileButton
+              className="mt-1 w-full justify-start gap-2.5 border-sidebar-line bg-sidebar text-sidebar-foreground hover:border-sidebar-label/40 hover:bg-sidebar-hover focus-visible:ring-sidebar-accent focus-visible:ring-offset-sidebar [&_svg]:text-sidebar-accent"
+              size="default"
+              onClick={() => askImport()}
+              busy={busy}
+            >
+              Importer un fichier
+            </FileButton>
+            <button
+              type="button"
+              className={ui.navAction}
+              onClick={() => setOverlay('commands')}
+              aria-keyshortcuts={ariaShortcut('commands')}
+              aria-haspopup="dialog"
+            >
+              <Search aria-hidden="true" /> Commandes
+              <kbd
+                aria-hidden="true"
+                className="ml-auto bg-sidebar-hover px-1.5 font-sans text-sidebar-label"
+              >
+                {shortcutText('commands')}
+              </kbd>
             </button>
           </div>
           <div className="mt-5 mb-2 -mx-1 min-h-24 flex-1 overflow-auto overscroll-contain px-1 [scrollbar-width:thin]">

@@ -1,3 +1,4 @@
+import { CommandPalette } from './CommandPalette'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Summary } from '@/components/ui/disclosure'
@@ -36,6 +37,9 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
           if (f) void importFile(f)
         }}
       />
+      {overlay === 'commands' && (
+        <CommandPalette navigation={navigation} workspace={workspace} files={files} />
+      )}
       {overlay === 'import' && (
         <ImportDialog
           close={close}

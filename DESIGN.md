@@ -130,3 +130,13 @@ Viser des [cibles de 24 px au minimum](https://www.w3.org/WAI/WCAG22/Understandi
 Une frappe dans l’éditeur SQL doit laisser les autres cellules, leur pagination et leur sélection en place. Conserver la même référence pour les cellules validées et leurs sorties inchangées. Éviter de décoder des tableaux pour afficher le sélecteur de versions. Dans le formulaire SQL, recalculer la liste des colonnes à partir de la seule version choisie.
 
 Le test `node --import tsx tools/benchmark-edit.mjs` mesure le traitement de 60 éditions SQL après cinq éditions de chauffe dans un carnet de 500 cellules contenant quatre tableaux. Comparer les médianes et le 95e centile sur la même machine. Ce test exclut le rendu. Dans le navigateur, mesurer séparément l’intervalle entre images pendant la saisie et le défilement, sans interroger le DOM en boucle pendant le test. Comparer au budget de l’écran, soit environ 16,7 ms par image à 60 Hz.
+
+## Sélection, import et commandes
+
+Les champs de choix utilisent le composant commun Select et les tokens du carnet. Le chevron indique l’ouverture et une coche distingue la sélection du focus clavier. Au-delà de 40 choix, la liste propose la recherche et limite le nombre d’options montées. Les résumés dépliables conservent le clavier natif et utilisent le même chevron Lucide.
+
+La commande « Importer un fichier » ouvre une zone de dépôt. « Choisir un fichier » reste disponible au clavier et au toucher. Le remplacement de données se distingue par son verbe et son icône. Garder l’information sur les transferts de données visible avant le choix du fichier.
+
+Les libellés, les infobulles et les attributs accessibles des raccourcis proviennent de `lib/shortcuts.ts`. Réserver ⌘ K ou Ctrl + K aux commandes, y compris dans les notes. Ne pas intercepter une composition de texte ou les touches d’un menu ouvert. La palette recherche uniquement dans les noms et les actions, sans parcourir le contenu des cellules.
+
+Dans une note, afficher directement la valeur quand un tableau n’a qu’une seule case. Pour une sélection explicite, montrer un aperçu avant insertion et numéroter les lignes à partir de 1. Le tri d’affichage ne doit pas modifier la valeur citée.

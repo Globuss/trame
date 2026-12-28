@@ -1,3 +1,4 @@
+import { shortcutText } from '@/lib/shortcuts'
 import type { ReactNode } from 'react'
 import {
   Braces,
@@ -45,7 +46,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         <IconButton
           className="size-7 rounded-md text-primary hover:bg-active hover:text-primary [&>svg]:size-3.5!"
           disabled={!!running && !executing}
-          label={executing ? 'Arrêter' : 'Exécuter ' + cell.name + ' (Maj + Entrée)'}
+          label={executing ? 'Arrêter' : 'Exécuter ' + cell.name + ' (' + shortcutText('cell') + ')'}
           onClick={executing ? stop : run}
         >
           {executing ? <Square fill="currentColor" /> : <Play fill="currentColor" />}

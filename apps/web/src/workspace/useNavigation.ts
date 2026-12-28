@@ -5,6 +5,7 @@ import type { ExtraPanel } from '@/features/ToolsPanel'
 import type { UploadTarget, Table } from './fileImport'
 
 type Overlay =
+  | 'commands'
   | 'new'
   | 'rename'
   | 'help'
@@ -79,6 +80,17 @@ export function useNavigation() {
     }
     setMode(next)
   }
+  function openPanel(type: Drawer['type']) {
+    setPanel({ type })
+    if (mobile()) toggleSide(false)
+    if (type === 'find') {
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLInputElement>('aside[aria-label="Détails du carnet"] input')
+          ?.select(),
+      )
+    }
+  }
   const togglePanel = (type: Drawer['type']) => {
     setPanel(panel?.type === type ? undefined : { type })
     if (mobile()) toggleSide(false)
@@ -101,6 +113,7 @@ export function useNavigation() {
     reset,
     panel,
     setPanel,
+    openPanel,
     togglePanel,
     overlay,
     setOverlay,

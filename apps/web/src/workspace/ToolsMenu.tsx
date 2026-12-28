@@ -1,3 +1,4 @@
+import { shortcutText } from '@/lib/shortcuts'
 import {
   Columns2,
   Database,
@@ -32,10 +33,11 @@ export function ToolsMenu({ workspace: { state, session, run }, togglePanel }: P
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align="end" className="w-68">
         <DropdownMenuItem onSelect={() => togglePanel('find')}>
           <Search />
           Rechercher et remplacer
+          <kbd className="ml-auto whitespace-nowrap font-sans">{shortcutText('find')}</kbd>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => togglePanel('versions')}>
           <History />
@@ -63,6 +65,7 @@ export function ToolsMenu({ workspace: { state, session, run }, togglePanel }: P
         >
           <RefreshCw />
           {state.interactive ? 'Relancer tous les calculs' : 'Actualiser les résultats'}
+          <kbd className="ml-auto whitespace-nowrap font-sans">{shortcutText('refresh')}</kbd>
         </DropdownMenuItem>
         <div className="hidden max-[1380px]:block">
           <DropdownMenuSeparator />

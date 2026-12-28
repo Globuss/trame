@@ -1,3 +1,4 @@
+import { shortcutText } from '@/lib/shortcuts'
 import * as ui from '@/components/ui/notebook'
 import { useState, type ReactNode } from 'react'
 import { Clock3, GitFork, X, ArrowDown, History, ChevronRight } from 'lucide-react'
@@ -396,14 +397,18 @@ function PrivacyGuide() {
 }
 
 const shortcuts = [
-  ['Maj + Entrée', 'Exécuter la cellule ou terminer la note'],
-  ['Alt + Entrée', 'Insérer une note juste après la cellule'],
-  ['Ctrl + Espace', 'Afficher les complétions'],
-  ['Ctrl + F', 'Chercher et remplacer dans les notes et le code'],
-  ['Ctrl + Entrée', 'Tout exécuter ou actualiser en mode Application'],
-  ['Ctrl + Maj + Entrée', 'Actualiser les calculs manquants, périmés ou en erreur'],
-  ['Ctrl + S', 'Ouvrir les options d’export'],
-]
+  ['commands', 'Chercher une commande ou une cellule'],
+  ['cell', 'Exécuter la cellule ou terminer la note'],
+  ['insert', 'Insérer une note juste après la cellule'],
+  ['completion', 'Afficher les suggestions'],
+  ['find', 'Rechercher et remplacer dans les notes et le code'],
+  ['run', 'Tout exécuter ou actualiser en mode Application'],
+  ['refresh', 'Actualiser les calculs manquants, périmés ou en erreur'],
+  ['share', 'Partager et exporter le carnet'],
+  ['bold', 'Mettre en gras dans une note'],
+  ['italic', 'Mettre en italique dans une note'],
+  ['link', 'Insérer ou modifier un lien dans une note'],
+] as const
 
 function QuickGuide() {
   return (
@@ -477,14 +482,11 @@ function QuickGuide() {
         locales » pour enregistrer une copie, la comparer au carnet courant ou la rouvrir.
       </p>
       <h3>Raccourcis</h3>
-      <p>
-        Sur Mac, utilisez <kbd>⌘</kbd> à la place de <kbd>Ctrl</kbd> pour les actions du carnet.
-      </p>
       <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-2 text-[13px]">
         {shortcuts.map(([keys, action]) => (
           <div className="contents" key={keys}>
             <dt>
-              <kbd>{keys}</kbd>
+              <kbd className="whitespace-nowrap font-sans">{shortcutText(keys)}</kbd>
             </dt>
             <dd>{action}</dd>
           </div>

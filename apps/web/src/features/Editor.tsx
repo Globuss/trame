@@ -1,3 +1,4 @@
+import { ariaShortcut, bindings } from '@/lib/shortcuts'
 import CodeMirror from '@uiw/react-codemirror'
 import { python } from '@codemirror/lang-python'
 import { sql, SQLite } from '@codemirror/lang-sql'
@@ -359,7 +360,7 @@ function shortcuts(current: () => Props) {
     keymap.of([
       { key: 'Tab', run: acceptCompletion },
       {
-        key: 'Shift-Enter',
+        key: bindings.cell,
         run(view) {
           closeCompletion(view)
           current().onRun()
@@ -367,7 +368,7 @@ function shortcuts(current: () => Props) {
         },
       },
       {
-        key: 'Alt-Enter',
+        key: bindings.insert,
         run(view) {
           closeCompletion(view)
           current().onNext()
@@ -414,7 +415,11 @@ export default function Editor(props: Props) {
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({
         'aria-label': 'Contenu de ' + cell.name,
-        'aria-keyshortcuts': 'Shift+Enter Alt+Enter Control+Space',
+        'aria-keyshortcuts': [
+          ariaShortcut('cell'),
+          ariaShortcut('insert'),
+          ariaShortcut('completion'),
+        ].join(' '),
         spellcheck: 'false',
       }),
       shortcuts(current),

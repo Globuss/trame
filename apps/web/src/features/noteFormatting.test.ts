@@ -1,3 +1,4 @@
+import { ariaShortcut } from '@/lib/shortcuts'
 import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { markdown } from '@codemirror/lang-markdown'
@@ -169,7 +170,8 @@ describe('Utiliser la barre de mise en forme au clavier', () => {
     ]) {
       expect(html).toContain('aria-label="' + action + '"')
     }
-    expect(html).toContain('Control+B Meta+B')
+    expect(html).toContain('aria-keyshortcuts="' + ariaShortcut('bold') + '"')
+    expect(html).toContain('aria-keyshortcuts="' + ariaShortcut('link') + '"')
     expect(tools('python').html).toBe('')
   })
   it('applique le raccourci de gras et redonne le focus à la note', () => {
@@ -179,7 +181,7 @@ describe('Utiliser la barre de mise en forme au clavier', () => {
     })
     const actions = state.facet(keymap).flat()
     expect(actions.map((action) => action.key)).toEqual(
-      expect.arrayContaining(['Mod-b', 'Mod-i', 'Mod-k']),
+      expect.arrayContaining(['Mod-b', 'Mod-i', 'Mod-Shift-k']),
     )
     let value = ''
     const focus = vi.fn()
