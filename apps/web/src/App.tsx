@@ -1,4 +1,5 @@
 import { Report } from '@/features/Report'
+import { preventFileNavigation } from '@/features/useFileDrop'
 import { cellCommands } from './workspace/cellCommands'
 import { NotebookDocument } from './workspace/NotebookDocument'
 import { Sidebar } from './workspace/Sidebar'
@@ -22,7 +23,11 @@ export default function App() {
   return (
     <>
       {overlay === 'report' && <Report doc={doc} results={results} close={close} />}
-      <div className={overlay === 'report' ? 'hidden' : 'flex h-dvh overflow-hidden'}>
+      <div
+        className={overlay === 'report' ? 'hidden' : 'flex h-dvh overflow-hidden'}
+        onDragOver={preventFileNavigation}
+        onDrop={preventFileNavigation}
+      >
         <a className="absolute -top-20 left-2 z-60 bg-background p-2 focus:top-2" href="#document">
           Aller au carnet
         </a>
