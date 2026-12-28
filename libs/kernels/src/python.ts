@@ -2,6 +2,7 @@ import type { PyodideAPI } from 'pyodide'
 import type { KernelInputs, KernelResult } from './protocol'
 import { MAX_LOG } from './protocol'
 import { describeFunctions } from './python-bridge'
+import { publishLiveFunctions } from './python-live'
 import { loadImportedPackages, restrictPythonFetch } from './python-packages'
 
 export async function loadLocalPython(): Promise<PyodideAPI> {
@@ -96,11 +97,13 @@ def _run_cell(workspace, inputs):
 
 if not _interactive:
     globals().pop("_workspace", None)
+    globals().pop("_trame_live", None)
 _scope = globals().setdefault("_workspace", {"__name__": "__main__"}) if _interactive else {"__name__": "__main__"}
 _run_cell(_scope, json.loads(_inputs))
 `)
   const result: KernelResult = JSON.parse(encoded)
   if (/^def\s/m.test(source)) {
+    if (interactive) return { ...result, ...publishLiveFunctions(py) }
     const functions = describeFunctions(py)
     if (functions.length) result.functions = functions
   }

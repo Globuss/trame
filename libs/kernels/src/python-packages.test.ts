@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { loadPyodide, type PyodideAPI } from 'pyodide'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runPython } from './python'
+import { createLivePythonBridge } from './python-live'
+import { runJavaScript } from './javascript'
 import { localWheels, restrictPythonFetch } from './python-packages'
 
 const indexURL = fileURLToPath(new URL('../../../apps/web/public/kernels/python/', import.meta.url))
@@ -112,6 +114,18 @@ describe('Paquets Python locaux', () => {
         '2026-02-02T00:00:00',
         null,
       ])
+      const { publication } = await run(
+        'def analyser(): return {"moyenne": np.mean(df["prix"]), "ventes": df}',
+      )
+      const bridge = createLivePythonBridge(py, [
+        { alias: 'bilan', name: 'analyser', publication: publication! },
+      ])
+      try {
+        const result = await runJavaScript('bilan()', {}, 'typescript', undefined, bridge)
+        expect(result.value).toEqual({ moyenne: 3.5, ventes: lignes })
+      } finally {
+        bridge.dispose()
+      }
       expect(Object.keys(py.loadedPackages).sort()).toEqual([
         'numpy',
         'pandas',

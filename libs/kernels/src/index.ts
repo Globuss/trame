@@ -1,4 +1,10 @@
-export { encodeRequestInputs, groupBindings, validateRequest, validateResult } from './protocol'
+export {
+  encodeRequestInputs,
+  groupBindings,
+  livePythonBindings,
+  validateRequest,
+  validateResult,
+} from './protocol'
 import { supportsBrowser } from '@trame/execution-contract'
 import type {
   FunctionBinding,
@@ -7,7 +13,7 @@ import type {
   KernelResponse,
   KernelResult,
 } from './protocol'
-import { groupBindings, validateRequest } from './protocol'
+import { groupBindings, livePythonBindings, validateRequest } from './protocol'
 export type {
   FunctionBinding,
   FunctionGroup,
@@ -17,7 +23,7 @@ export type {
   KernelResult,
 } from './protocol'
 
-/** En mode interactif uniquement, conserver un worker en mémoire par langage. */
+/** En interactif, les deux contextes QuickJS partagent le worker Python pour leurs appels synchrones. */
 export class KernelSession {
   private readonly pending = new Set<() => void>()
   private readonly interactiveWorkers = new Map<KernelLanguage, Worker>()
@@ -41,33 +47,35 @@ export class KernelSession {
         inputs,
         interactive,
         files,
-        bindings: bindings?.length ? groupBindings(bindings, inputs) : undefined,
+        bindings: !interactive && bindings?.length ? groupBindings(bindings, inputs) : undefined,
+        live: interactive && bindings?.length ? livePythonBindings(bindings, inputs) : undefined,
       }
       validateRequest(request)
       if ((interactive || this.interactiveWorkers.size) && this.pending.size)
         throw new Error('Un calcul est déjà en cours.')
       if (!interactive && !analytical && this.interactiveWorkers.size) this.dispose()
+      const key = language === 'javascript' || language === 'typescript' ? 'python' : language
       const worker =
-        (interactive ? this.interactiveWorkers.get(language) : undefined) ??
+        (interactive ? this.interactiveWorkers.get(key) : undefined) ??
         new Worker(new URL('./kernel.worker.ts', import.meta.url), { type: 'module' })
-      if (interactive) this.interactiveWorkers.set(language, worker)
+      if (interactive) this.interactiveWorkers.set(key, worker)
       const finish = (response: KernelResponse) => {
         if (!this.pending.delete(cancel)) return
         clearTimeout(timeout)
         worker.onmessage = null
         worker.onerror = null
         worker.onmessageerror = null
-        if (!interactive || 'error' in response) {
+        if (!interactive || ('error' in response && !response.languageReset)) {
           worker.terminate()
-          if (interactive) this.interactiveWorkers.delete(language)
+          if (interactive) this.interactiveWorkers.delete(key)
         }
-        if ('error' in response)
-          reject(
-            new Error(
-              response.error + (interactive ? '\nLe moteur de ce langage a été réinitialisé.' : ''),
-            ),
-          )
-        else resolve(response.result)
+        if ('error' in response) {
+          const reset =
+            key === 'python' && !response.languageReset
+              ? 'Les moteurs Python, JavaScript et TypeScript ont été réinitialisés.'
+              : 'Le moteur de ce langage a été réinitialisé.'
+          reject(new Error(response.error + (interactive ? '\n' + reset : '')))
+        } else resolve(response.result)
       }
       const cancel = () => finish({ error: 'Exécution annulée.' })
       const timeout = setTimeout(() => finish({ error: 'Durée maximale dépassée (30 s).' }), 30_000)

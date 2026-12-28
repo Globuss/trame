@@ -3,9 +3,11 @@ import {
   type CallSummary,
   type PublishedFunction,
   type ResolvedFunction,
+  type LivePythonBinding,
   type PythonBindingGroup,
   isPythonAlias,
   isPythonFunctionName,
+  isSessionId,
   MAX_INPUTS,
   MAX_LOG,
   MAX_PYTHON_FUNCTIONS,
@@ -23,6 +25,7 @@ export interface KernelResult {
   value: unknown
   stdout: string
   functions?: FunctionDescriptor[]
+  publication?: string
   calls?: CallSummary[]
 }
 
@@ -32,35 +35,60 @@ export interface KernelRequest {
   source: string
   inputs: KernelInputs
   bindings?: FunctionGroup[]
+  live?: LivePythonBinding[]
   files?: Record<string, File>
 }
 
-export type KernelResponse = { result: KernelResult } | { error: string }
+export type KernelResponse = { result: KernelResult } | { error: string; languageReset?: true }
 
 const encoder = new TextEncoder()
 function checkSize(text: string, bytes: number, message: string): void {
   if (text.length > bytes || encoder.encode(text).length > bytes) throw new Error(message)
 }
 
-// Une source par cellule lors de la copie structurée vers le worker, même
-// lorsqu'une cellule fournit plusieurs dizaines de fonctions.
-export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs): FunctionGroup[] {
+function validateBindings(bindings: FunctionBinding[], inputs: KernelInputs) {
   if (bindings.length > MAX_PYTHON_FUNCTIONS)
     throw new Error('Limitez les liaisons à ' + MAX_PYTHON_FUNCTIONS + ' fonctions Python.')
-  const sources = new Map<string, FunctionGroup>()
   const aliases = new Set(Object.keys(inputs))
-  let bytes = 0
-  for (const { alias, name, cellId, source, language } of bindings) {
+  for (const { alias, name, cellId, language } of bindings) {
     if (language !== 'python') throw new Error('Une liaison Python est attendue.')
+    if (!cellId || cellId.length > 128) throw new Error('Source de fonction Python incohérente.')
     if (!isPythonFunctionName(name) || !isPythonAlias(alias))
       throw new Error('Nom ou alias de fonction Python invalide.')
     if (aliases.has(alias)) throw new Error('Plusieurs entrées utilisent le nom « ' + alias + ' ».')
     aliases.add(alias)
-    if (
-      !cellId ||
-      cellId.length > 128 ||
-      (sources.has(cellId) && sources.get(cellId)?.source !== source)
-    )
+  }
+}
+
+// La session connaît déjà ces fonctions. Ni code ni variables Python ne transitent.
+export function livePythonBindings(
+  bindings: FunctionBinding[],
+  inputs: KernelInputs,
+): LivePythonBinding[] {
+  validateBindings(bindings, inputs)
+  const cells = new Map<string, string>()
+  return bindings.map(({ alias, name, cellId, publication }) => {
+    if (!isSessionId(publication))
+      throw new Error(
+        'La fonction « ' + name + ' » est indisponible. Relancez sa cellule Python en mode interactif.',
+      )
+    if (cells.has(cellId) && cells.get(cellId) !== publication)
+      throw new Error('Versions de fonction Python incompatibles.')
+    cells.set(cellId, publication)
+    return { alias, name, publication }
+  })
+}
+
+// Une source par cellule lors de la copie structurée vers le worker, même
+// lorsqu'une cellule fournit plusieurs dizaines de fonctions.
+export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs): FunctionGroup[] {
+  validateBindings(bindings, inputs)
+  const sources = new Map<string, FunctionGroup>()
+  let bytes = 0
+  for (const { alias, name, cellId, source, publication } of bindings) {
+    if (publication !== undefined)
+      throw new Error('Cette fonction nécessite la session Python interactive qui l’a publiée.')
+    if (sources.has(cellId) && sources.get(cellId)?.source !== source)
       throw new Error('Source de fonction Python incohérente.')
     if (!sources.has(cellId)) {
       checkSize(source, MAX_SOURCE, 'Source Python trop longue (2 Mio maximum).')
@@ -75,7 +103,14 @@ export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs)
 
 // Les deux transports appliquent le même budget. HTTP peut réutiliser directement
 // les octets déjà mesurés et suspendre le parcours entre deux dépendances.
-export function* encodeRequestInputs({ source, inputs, bindings, language, files }: KernelRequest) {
+export function* encodeRequestInputs({
+  source,
+  inputs,
+  bindings,
+  live,
+  language,
+  files,
+}: KernelRequest) {
   if (files) {
     if (language !== 'duckdb' && language !== 'python')
       throw new Error('Les fichiers liés nécessitent DuckDB ou Python Jupyter.')
@@ -85,7 +120,7 @@ export function* encodeRequestInputs({ source, inputs, bindings, language, files
     }
   }
   checkSize(source, MAX_SOURCE, 'Code trop long (2 Mio maximum).')
-  if (bindings?.length) {
+  if (bindings?.length || live?.length) {
     if (language !== 'javascript' && language !== 'typescript')
       throw new Error('Les fonctions Python sont utilisables en JavaScript ou TypeScript.')
   }

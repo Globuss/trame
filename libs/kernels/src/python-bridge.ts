@@ -34,9 +34,19 @@ def _prepare(groups):
 _prepare(json.loads(globals().pop("_trame_payload")))
 `,
   )
+  return guardedBridge(
+    groups.flatMap((group) => Object.keys(group.names)),
+    dispatch,
+  )
+}
+
+type Dispatch = ((alias: string, args: string) => string) & { destroy(): void }
+
+// Les appels autonomes et interactifs partagent les plafonds et la révocation.
+export function guardedBridge(aliases: string[], dispatch: Dispatch): PythonBridge {
   let active = true
   return {
-    aliases: groups.flatMap((group) => Object.keys(group.names)),
+    aliases,
     invoke(alias, args) {
       if (!active) throw new Error('Cette liaison Python a expiré. Liez à nouveau la cellule.')
       if (args.length > MAX_RESULT || encoder.encode(args).length > MAX_RESULT)
