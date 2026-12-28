@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises'
 import { types } from 'node:util'
 import { createContext, runInContext, Script } from 'node:vm'
 import { attachRust, encodeRustModules } from './rust.mjs'
+import { attachPython, linkPython } from './python.mjs'
 
 const MiB = 1024 * 1024
 const logLimit = 64 * 1024
@@ -21,9 +22,14 @@ function request() {
   } catch {
     throw new Error('Une seule requête JSON est attendue.')
   }
-  if (!isRecord(data) || Object.keys(data).length !== (Object.hasOwn(data, 'rustModules') ? 5 : 4))
+  if (
+    !isRecord(data) ||
+    Object.keys(data).some(
+      (key) => !['language', 'source', 'inputs', 'files', 'rustModules', 'pythonBindings'].includes(key),
+    )
+  )
     throw new Error('Requête invalide.')
-  const { language, source, inputs, files, rustModules } = data
+  const { language, source, inputs, files, rustModules, pythonBindings } = data
   if (!['javascript', 'typescript'].includes(language) || typeof source !== 'string')
     throw new Error('Une cellule JavaScript ou TypeScript est attendue.')
   if (!Array.isArray(files) || files.length) throw new Error('Les fichiers ne sont pas pris en charge.')
@@ -43,7 +49,9 @@ function request() {
   if (Buffer.byteLength(source) > 2 * MiB || Buffer.byteLength(encoded) > 8 * MiB)
     throw new Error('Code ou entrées de cellule trop volumineux.')
   const rust = rustModules === undefined ? undefined : encodeRustModules(rustModules, inputs)
-  return { language, source, encoded, rust }
+  const python =
+    pythonBindings === undefined ? undefined : linkPython(pythonBindings, inputs, rustModules)
+  return { language, source, encoded, rust, python }
 }
 
 // Cette fonction est compilée dans le contexte de la cellule. Seuls une chaîne
@@ -73,7 +81,7 @@ function jsonValue(_key, item) {
   return item
 }
 
-function run({ language, source, encoded, rust }) {
+function run({ language, source, encoded, rust, python }) {
   const code = language === 'typescript' ? stripTypeScriptTypes(source, { mode: 'transform' }) : source
   // Podman assure l’isolation. Le contexte V8 donne la valeur de la dernière
   // expression et sépare les variables de la cellule du protocole d’échange.
@@ -88,6 +96,7 @@ function run({ language, source, encoded, rust }) {
     throw error
   }
   if (rust) runInContext(`(${attachRust})`, context)(rust)
+  if (python) runInContext(`(${attachPython})`, context)(python.aliases, python.invoke)
   const value = script.runInContext(context)
   const stdout = readLog()
   if (Buffer.byteLength(stdout) > logLimit) throw new Error('Affichage trop long (64 Kio maximum).')

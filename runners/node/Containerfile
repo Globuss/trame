@@ -1,6 +1,8 @@
-FROM docker.io/library/node:24-bookworm-slim
+FROM docker.io/library/node:24-bookworm-slim AS node
+FROM docker.io/library/python:3.13-slim-bookworm
 WORKDIR /opt/trame
-COPY --chmod=0444 runner.mjs rust.mjs /opt/trame/
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --chmod=0444 runner.mjs rust.mjs python.mjs bridge.py standalone.py /opt/trame/
 USER 10001:10001
 # Podman vide l’environnement avec --unsetenv-all, y compris PATH.
-ENTRYPOINT ["/usr/local/bin/node", "--no-addons", "--permission", "--allow-fs-read=./rust.mjs", "--disable-warning=ExperimentalWarning", "/opt/trame/runner.mjs"]
+ENTRYPOINT ["/usr/local/bin/python3", "-I", "-B", "/opt/trame/bridge.py", "/usr/local/bin/node", "--no-addons", "--permission", "--allow-fs-read=./rust.mjs", "--allow-fs-read=./python.mjs", "--disable-warning=ExperimentalWarning", "/opt/trame/runner.mjs"]

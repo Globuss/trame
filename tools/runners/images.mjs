@@ -1,7 +1,23 @@
 import { execFileSync } from 'node:child_process'
+import { copyFileSync, cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '../..')
+
+// Partager le même analyseur Python sans exposer la racine du dépôt à Podman.
+function withContext(kind, build) {
+  const source = resolve(root, 'runners', kind)
+  if (kind === 'rust') return build(source)
+  const context = mkdtempSync(resolve(tmpdir(), 'trame-build-'))
+  try {
+    cpSync(source, context, { recursive: true })
+    copyFileSync(resolve(root, 'libs/kernels/src/standalone.py'), resolve(context, 'standalone.py'))
+    return build(context)
+  } finally {
+    rmSync(context, { recursive: true, force: true })
+  }
+}
 
 export function localConnection() {
   if (!process.getuid?.()) throw new Error('Un compte non privilégié est nécessaire.')
@@ -29,17 +45,19 @@ function builder(noPull) {
     throw new Error('Podman rootless est nécessaire.')
   return function image(kind, target) {
     const tag = 'localhost/trame-' + kind + (target ? '-' + target : '') + ':dev'
-    run(
-      [
-        'build',
-        ...(target ? ['--layers', '--target', target] : []),
-        '--pull=' + (noPull ? 'never' : 'missing'),
-        '--http-proxy=false',
-        '-t',
-        tag,
-        'runners/' + kind,
-      ],
-      true,
+    withContext(kind, (context) =>
+      run(
+        [
+          'build',
+          ...(target ? ['--layers', '--target', target] : []),
+          '--pull=' + (noPull ? 'never' : 'missing'),
+          '--http-proxy=false',
+          '-t',
+          tag,
+          context,
+        ],
+        true,
+      ),
     )
     const id = run(['image', 'inspect', tag, '--format', '{{.Id}}']).replace(/^sha256:/, '')
     if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Image non identifiée.')
@@ -54,6 +72,7 @@ export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
   return {
     id: 'analyse',
     label: 'Analyse',
+    pythonFunctions: true,
     ...(rust && { rustFunctions: true }),
     images: {
       python,

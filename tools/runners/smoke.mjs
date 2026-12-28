@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util'
 import { sample } from './sample.mjs'
 import { verifyKernels } from './verify-kernels.mjs'
 import { verifyRustFunctions } from './verify-rust-functions.mjs'
+import { verifyPythonFunctions } from './verify-python-functions.mjs'
 
 const { values } = parseArgs({ options: { large: { type: 'boolean' } } })
 const require = createRequire(import.meta.url)
@@ -50,6 +51,7 @@ try {
         files,
         ticket: options.ticket,
         rustModules: options.rustModules,
+        pythonBindings: options.pythonBindings,
         session: options.session,
         parquet: options.group,
       }),
@@ -107,6 +109,8 @@ status=dict(line.strip().split(':',1) for line in open('/proc/self/status'))
   const total = await run('sql', 'SELECT sum(n) AS n FROM lignes', { lignes })
   const double = await run('javascript', 'total[0].n * 2', { total })
   assert.equal(await run('typescript', 'const n: number = double; n', { double }), 42)
+  for (const available of catalog.profiles.filter((p) => p.pythonFunctions))
+    await verifyPythonFunctions(run, available)
   if (profile.images.rust) {
     // Une cellule peut simplement écrire dans la console sans produire de valeur.
     const hello = await run(

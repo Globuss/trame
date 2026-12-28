@@ -125,7 +125,13 @@ def run(client, language, request):
     if language == "python":
         if inputs or files:
             execute(client, "_trame_bind(" + repr(encode([inputs, files])) + ")")
-        return execute(client, source)
+        result = execute(client, source)
+        if request.get("pythonFunctions") is True and re.search(r"^def\s", source, re.MULTILINE):
+            # La source est passée comme littéral à l'analyseur, sans seconde exécution.
+            functions = execute(client, "_trame_describe(" + repr(source) + ")")["value"]
+            if functions:
+                result["functions"] = functions
+        return result
     # Les deux arguments sont des littéraux de chaîne. Seul le code de la
     # cellule est ensuite interprété par R, jamais les entrées JSON.
     return execute(client, ".trame_run(" + encode(source) + "," + encode(encode(inputs)) + ")")

@@ -9,6 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, "/opt/trame")
+from standalone import describe
 from tables import query
 
 os.environ.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", HOME="/tmp")
@@ -46,23 +47,24 @@ def convert(value):
     raise ValueError("Le résultat doit être compatible avec JSON.")
 
 
-def python(source, inputs):
+def python(source, inputs, publish):
     tree = ast.parse(source, filename="cellule.py")
     expression = None
     if tree.body and isinstance(tree.body[-1], ast.Expr):
         expression = ast.Expression(tree.body.pop().value)
     scope = {"__name__": "__main__", **inputs}
     exec(compile(tree, "cellule.py", "exec"), scope)
-    if expression is not None:
-        return eval(compile(expression, "cellule.py", "eval"), scope)
+    value = eval(compile(expression, "cellule.py", "eval"), scope) if expression is not None else None
+    return value, describe(tree, scope, inputs) if publish else []
 
 
 def execute(data):
     log = Output()
+    functions = []
     with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
         language, source, inputs = data["language"], data["source"], data["inputs"]
         if language == "python" and not data["files"]:
-            value = python(source, inputs)
+            value, functions = python(source, inputs, data.get("pythonFunctions") is True)
         elif language in ("duckdb", "sql"):
             value = query(language, source, inputs, data["files"])
         else:
@@ -73,7 +75,10 @@ def execute(data):
     result = json.dumps(value, ensure_ascii=False, default=convert, allow_nan=False, separators=(",", ":"))
     if len(result.encode()) > LIMIT:
         raise ValueError("Résultat trop volumineux. Limitez les lignes ou agrégez les données.")
-    return '{"value":' + result + ',"stdout":' + json.dumps(stdout, ensure_ascii=False) + '}'
+    metadata = {"stdout": stdout}
+    if functions:
+        metadata["functions"] = functions
+    return '{"value":' + result + ',' + json.dumps(metadata, ensure_ascii=False, separators=(",", ":"))[1:]
 
 
 try:

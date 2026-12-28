@@ -11,14 +11,19 @@ const flags = [
   '--no-addons',
   '--permission',
   '--allow-fs-read=./rust.mjs',
+  '--allow-fs-read=./python.mjs',
   '--disable-warning=ExperimentalWarning',
 ]
 const cell = { language: 'javascript', source: '', inputs: {}, files: [] }
 
-function request(input) {
-  const child = spawnSync(process.execPath, [...flags, runner], {
+function request(input, python = false) {
+  const command = [process.execPath, ...flags, runner]
+  if (python) command.unshift('python3', '-B', 'bridge.py')
+  const child = spawnSync(command[0], command.slice(1), {
     cwd: new URL('.', import.meta.url),
-    env: {},
+    env: python
+      ? { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, PYTHONPATH: '../../libs/kernels/src' }
+      : {},
     input,
     encoding: 'utf8',
     maxBuffer: 3 * 1024 * 1024,
@@ -31,14 +36,22 @@ function request(input) {
 }
 
 function run(source, fields = {}) {
-  return request(JSON.stringify({ ...cell, source, ...fields }))
+  return request(JSON.stringify({ ...cell, source, ...fields }), !!fields.pythonBindings)
 }
 
 test('démarre sans PATH sous l’identité prévue avec les options des tests', () => {
   const image = readFileSync(new URL('./Containerfile', import.meta.url), 'utf8')
   assert.match(image, /^USER 10001:10001$/m)
   const entrypoint = JSON.parse(image.match(/^ENTRYPOINT (\[.*\])$/m)[1])
-  assert.deepEqual(entrypoint, ['/usr/local/bin/node', ...flags, '/opt/trame/runner.mjs'])
+  assert.deepEqual(entrypoint, [
+    '/usr/local/bin/python3',
+    '-I',
+    '-B',
+    '/opt/trame/bridge.py',
+    '/usr/local/bin/node',
+    ...flags,
+    '/opt/trame/runner.mjs',
+  ])
 })
 
 test('capture le journal et renvoie la dernière expression JavaScript avec les entrées JSON', () => {
@@ -90,7 +103,7 @@ test('mesure la valeur JSON en octets UTF-8, guillemets inclus', () => {
   assert.match(run('"é".repeat(1048576)').error, /2 Mio/)
 })
 
-test('accepte une requête unique sans fichier ni liaison Python ni langage externe', () => {
+test('accepte une requête unique sans fichier ni champ inconnu ni langage externe', () => {
   assert.match(request('{}{}').error, /JSON/)
   assert.match(run('1', { files: ['source'] }).error, /fichiers/)
   assert.match(run('1', { bindings: [] }).error, /invalide/)
@@ -102,6 +115,60 @@ const wasm = fixture()
 const add = { name: 'add', params: ['i32', 'i32'], returns: 'i32' }
 const first = { name: 'first', params: ['&[f64]'], returns: 'f64' }
 const rust = { namespace: 'calcul', wasm, functions: [add, first] }
+
+const pythonBindings = [
+  {
+    source: `raise ValueError("Le corps du module ne doit pas être rejoué.")
+def total(prix: int, quantite: int = 1) -> int:
+    return prix * quantite
+def echo(valeur): return valeur
+def privee(): return 42`,
+    names: { tarif: 'total', echo: 'echo' },
+  },
+]
+
+test('appelle les alias Python depuis TypeScript sans rejouer la cellule source', () => {
+  const result = run(
+    `const n: number = tarif(150, 4)
+    console.log(tarif(42))
+    ;[n, echo({ ville: 'Évreux', frais: [null, 0, false] }), typeof privee, typeof total, typeof process]`,
+    { language: 'typescript', pythonBindings },
+  )
+  assert.deepEqual(result, {
+    value: [600, { ville: 'Évreux', frais: [null, 0, false] }, 'undefined', 'undefined', 'undefined'],
+    stdout: '42\n',
+  })
+})
+
+test('compose les fonctions Python et Rust et protège les noms des entrées', () => {
+  const options = { pythonBindings, rustModules: [rust] }
+  assert.equal(run('calcul.add(tarif(8, 5), echo(2))', options).value, 42)
+  assert.match(run('1', { ...options, inputs: { tarif: 2 } }).error, /déjà utilisé/)
+  assert.match(
+    run('1', {
+      ...options,
+      pythonBindings: [{ source: pythonBindings[0].source, names: { calcul: 'total' } }],
+    }).error,
+    /déjà utilisé/,
+  )
+})
+
+test('interdit les dépendances globales et signale la fonction en erreur', () => {
+  const blocked = [{ source: 'taux = 0.1\ndef taxe(x): return x * taux', names: { taxe: 'taxe' } }]
+  assert.match(run('taxe(10)', { pythonBindings: blocked }).error, /taxe.*autonome/)
+  assert.match(
+    run('tarif()', { pythonBindings }).error,
+    /Erreur dans la fonction Python « tarif ». TypeError/,
+  )
+  assert.match(run('echo(undefined)', { pythonBindings }).error, /JSON/)
+  assert.match(run('tarif(9007199254740991, 2)', { pythonBindings }).error, /Entier/)
+})
+
+test('préserve les échanges UTF-8 sur plusieurs écritures et borne les deux sens', () => {
+  assert.equal(run('echo("é".repeat(300000)).length', { pythonBindings }).value, 300000)
+  assert.match(run('echo("é".repeat(1048576))', { pythonBindings }).error, /Arguments Python/)
+  assert.match(run('tarif("é", 1048576)', { pythonBindings }).error, /Résultat Python/)
+})
 
 test('appelle les seules fonctions Rust liées depuis TypeScript dans un contexte sans objet Node', () => {
   const result = run(

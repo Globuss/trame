@@ -2,9 +2,12 @@
 import datetime
 import decimal
 import json
+import runpy
 import sys
 
 from IPython import get_ipython
+
+describe = runpy.run_path("/opt/trame/standalone.py")["describe"]
 
 
 def convert(value):
@@ -47,8 +50,15 @@ def bind(encoded):
     get_ipython().user_ns.update(inputs)
 
 
+def describe_cell(source):
+    # Publier sans changer la dernière valeur de la session IPython.
+    functions = describe(source, shell.user_ns)
+    shell.display_pub.publish(data=result_bundle(functions)[0])
+
+
 # Restituer la valeur complète de la dernière expression, même lorsque le
 # rendu habituel d'un tableau par IPython serait du HTML tronqué.
 shell = get_ipython()
 shell.displayhook.compute_format_data = result_bundle
 shell.user_ns["_trame_bind"] = bind
+shell.user_ns["_trame_describe"] = describe_cell

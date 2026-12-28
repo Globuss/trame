@@ -3,3 +3,4 @@
 !requirements.txt
 !runner.py
 !tables.py
+!standalone.py

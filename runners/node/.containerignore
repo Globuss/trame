@@ -2,3 +2,6 @@
 !Containerfile
 !runner.mjs
 !rust.mjs
+!bridge.py
+!python.mjs
+!standalone.py
