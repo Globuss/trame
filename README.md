@@ -14,11 +14,11 @@ npm run build
 npm start
 ```
 
-Ouvrir [Trame en local](http://127.0.0.1:3333/). L’installation récupère les dépendances. Les polices et les moteurs sont ensuite servis par l’application locale. Aucun compte ou fournisseur IA n’est nécessaire.
+Ouvrir [Trame en local](http://127.0.0.1:3333/). L’installation récupère les dépendances. La première compilation télécharge aussi le module Parquet sur `extensions.duckdb.org` et vérifie son empreinte. Les polices et les moteurs sont ensuite servis par l’application locale. Aucun compte ou fournisseur IA n’est nécessaire.
 
 Pour utiliser Docker à la place du serveur Node local, libérer le port 3333 puis lancer `docker compose up --build`. L’adresse reste la même. Voir [Déploiement et configuration de l’assistant](./apps/api/README.md).
 
-Pour développer, arrêter le serveur de production puis lancer `npm run dev`. Ouvrir [Vite](http://127.0.0.1:5173/). Le proxy transmet les requêtes de l’API à NestJS sur le port 3333. `npm run check` lance les contrôles TypeScript, `npm test` les quatre suites Nx et `node --test tools/mcp.test.mjs` les tests de la passerelle MCP. Les tests emploient des moteurs réels pour les langages et des doubles de test pour les fournisseurs IA.
+Pour développer, arrêter le serveur de production puis lancer `npm run dev`. Ouvrir [Vite](http://127.0.0.1:5173/). Le proxy transmet les requêtes de l’API à NestJS sur le port 3333. `npm run check` lance les contrôles TypeScript, `npm test` les quatre suites Nx et `npm run test:tools` les tests de la passerelle MCP et du contrôle des secrets. Les tests emploient des moteurs réels pour les langages et des doubles de test pour les fournisseurs IA.
 
 ## Quatre essais de prise en main
 
@@ -39,6 +39,18 @@ Pour partir d’une page vide, créer un carnet puis coller directement les lign
 4. Remplacer le fichier source pour réutiliser l’analyse. Les changements de colonnes ou de types détectés sur les tables liées demandent confirmation. L’actualisation recalcule les résultats marqués **À relancer**.
 
 La lecture et le calcul utilisent le navigateur. SQLite crée les tables temporaires nécessaires à partir des entrées liées, sans base à installer. Les valeurs d’un filtre saisi dans le formulaire deviennent du texte dans la requête et figurent donc dans les exports du carnet et du modèle.
+
+### Choisir le moteur SQL
+
+SQLite reste le choix par défaut. Pour essayer DuckDB, ouvrir **Analyse des ventes**, puis **Interroger en SQL** sous le tableau `ventes`. Sélectionner **DuckDB**, **Médiane** et `ca_2026`, puis **Créer et exécuter**. La médiane des douze mois vaut **33 050 €**. Le moteur peut ensuite être changé dans les réglages de la cellule. Vérifier que la requête est compatible avec le dialecte choisi.
+
+### Relier un fichier Parquet
+
+1. Déposer un fichier `.parquet`. Trame affiche jusqu’à 50 lignes sous un nom comme `table_parquet`. Les types proposés par le formulaire sont déduits de cet aperçu.
+2. Sous l’aperçu, choisir **Interroger en SQL → Nombre de lignes → Créer et exécuter**. DuckDB compte les lignes du fichier complet. Pour croiser ce fichier avec un CSV ou une feuille Excel, ajouter une table avec `@` après `JOIN` et préciser la clé de jointure.
+3. Utiliser le résultat de la requête comme entrée d’un graphique, d’un calcul ou d’une autre requête. Chaque calcul DuckDB repart d’une base vide, y compris en mode interactif.
+
+Le fichier Parquet reste lié à l’onglet. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, relier le fichier. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
 
 ## Versions des résultats et fonctions partagées
 
@@ -80,6 +92,7 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 | Carnet | 8 Mio, 500 cellules, 2 Mio de source par cellule |
 | CSV et XLSX | 5 Mio par fichier, 20 000 lignes, 200 colonnes et 100 000 valeurs par tableau, sous réserve de la taille de cellule |
 | Excel | Une feuille tabulaire à la fois, première ligne de titres, formules lues via leur valeur enregistrée |
+| Parquet | Fichier lié par référence, aperçu non vide de 50 lignes au plus, 200 colonnes et 2 Mio au maximum. La taille exploitable dépend de la requête et de la mémoire disponible. |
 | Graphique | 1 000 observations, une série numérique et une comparaison facultative |
 | Moteurs | 30 secondes par cellule, chargement compris, 2 Mio par résultat et 64 Kio d’affichage |
 | Registre | 16 Mio de valeurs sérialisées et 2 Mio de métadonnées, jusqu’à 2 000 révisions par carnet. Les plus anciennes sont évincées en premier. |
@@ -91,7 +104,7 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 | [Domaine](./libs/domain/src) | Le carnet est l’agrégat. Les commandes vérifient les invariants et produisent des événements avec les identifiants concernés. Le graphe interdit les cycles et détermine les résultats à recalculer. |
 | [Session](./apps/web/src/lib/session.ts) | Projections en mémoire, exécutions, invalidation, journal des 150 dernières activités et 35 étapes d’annulation. Le journal exclut le code, les valeurs et les détails d’erreurs. L’historique d’annulation conserve des versions du document dans l’onglet. |
 | [Interface](./apps/web/src) | React, Tailwind, shadcn/ui, CodeMirror et graphiques SVG. TanStack Query gère les échanges avec l’API d’assistance. La session locale fournit le document à React. Voir le [système de design](./DESIGN.md). |
-| [Moteurs](./libs/kernels/README.md) | Python via Pyodide, SQLite via sql.js, JavaScript via QuickJS, TypeScript transpilé puis exécuté dans QuickJS. Un Web Worker par calcul par défaut, ou par langage en mode interactif. |
+| [Moteurs](./libs/kernels/README.md) | Python via Pyodide, SQLite via sql.js, DuckDB-Wasm avec Apache Arrow et Parquet, JavaScript via QuickJS, TypeScript transpilé puis exécuté dans QuickJS. Un Web Worker par calcul par défaut, ou par langage en mode interactif sauf pour DuckDB. |
 | [API NestJS](./apps/api/README.md) | Sert l’application et expose la santé, les modèles disponibles et les propositions de cellule ou de carnet. Aucune route de stockage ou d’exécution de carnet. |
 
 La provenance se déduit des liens déclarés et de la session en cours. Les événements servent à signaler ce qui change. Ils ne constituent ni un historique durable de versions ni un contrôle des sorties réseau.
@@ -102,8 +115,14 @@ L’option **Nouveau carnet** de l’assistant prépare de 1 à 10 cellules à r
 
 Seul un enregistrement explicite conserve le document dans IndexedDB, sans les sorties, le journal ni les clés de configuration. L’application ne garantit pas l’effacement physique de la mémoire, des téléchargements, du presse-papiers, des caches du système, des journaux d’un hébergeur ou des données transmises à un tiers. Un worker permet d’interrompre un calcul et ne suffit pas pour isoler du code hostile. **Utiliser uniquement du code de confiance et conserver le service sur le poste local.** Aucune authentification ni séparation entre organisations n’est fournie.
 
+## Contrôle des secrets
+
+Lancer `npm run check:secrets` pour examiner les fichiers préparés pour le prochain commit et `npm run check:secrets -- --history` pour examiner l’historique local. Après un clonage, lire [le hook](./.githooks/pre-commit) et [son script](./tools/check-secrets.mjs). Si aucun autre hook n’est configuré, `git config --local core.hooksPath .githooks` active la vérification avant chaque commit dans ce dépôt. Si des hooks existent, intégrer l’appel au script à la chaîne existante.
+
+Les contrôles recherchent des noms de fichiers sensibles et des motifs connus. Relire les changements préparés, y compris les exemples. Pour une seconde vérification avec Gitleaks installé, utiliser `gitleaks git --log-opts="--all" --redact=100`. Même sans alerte, un secret ou une donnée métier peut passer inaperçu.
+
 ## Direction produit
 
 Une seule base fonctionnelle, accessible en auto-hébergement sans abonnement ni quota commercial. Une future offre gérée financerait l’exploitation, les mises à jour et l’assistance. Le logiciel n’intègre aucun verrou par édition. La licence de distribution reste à choisir avant publication.
 
-Le prochain test consiste à donner le modèle de livraisons à un collègue et à vérifier qu’il peut remplacer ses fichiers, identifier une exception et expliquer l’effet du seuil. Les priorités suivantes sont la gestion de gros fichiers par référence et les autorisations explicites des agents. La collaboration en direct, le cloud géré et les moteurs Rust, Go, C et C++ restent à développer.
+Le prochain test consiste à donner le modèle de livraisons à un collègue et à vérifier qu’il peut remplacer ses fichiers, identifier une exception et expliquer l’effet du seuil. Les priorités suivantes sont la mesure des limites de DuckDB sur de gros fichiers Parquet et les autorisations explicites des agents. La collaboration en direct, le cloud géré et les moteurs Rust, Go, C et C++ restent à développer.
