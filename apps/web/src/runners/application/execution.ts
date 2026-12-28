@@ -12,6 +12,17 @@ export type RunnerProfile = {
 }
 export type Catalog = { available: boolean; enabled: boolean; profiles: RunnerProfile[] }
 
+// Un statut nul indique une connexion interrompue sans réponse exploitable.
+export class RunnerRequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'RunnerRequestError'
+  }
+}
+
 export interface ExecutionPort {
   run(
     language: KernelLanguage,

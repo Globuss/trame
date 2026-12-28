@@ -1,27 +1,60 @@
 import { isKernelLanguage } from '@trame/execution-contract'
-import type { Calculation, Catalog, RunnerGateway, RunnerProfile } from '../application/execution'
+import {
+  RunnerRequestError,
+  type Calculation,
+  type Catalog,
+  type RunnerGateway,
+  type RunnerProfile,
+} from '../application/execution'
 import { validateResult } from '@trame/kernels'
 import { encode } from './encode'
 
+function httpFailure(status: number, message?: unknown) {
+  const fallback: Record<number, string> = {
+    403: 'Requête refusée. Ouvrez Trame depuis l’adresse locale du serveur et réessayez.',
+    404: 'Cette instance de Trame ne propose pas l’API de calcul. Redémarrez le serveur à jour avec npm run start:podman.',
+    415: 'Format de calcul refusé. Le serveur attend un flux binaire avec sa longueur.',
+  }
+  const detail = typeof message === 'string' ? message.trim().slice(0, 2048) : ''
+  const reason = detail || fallback[status] || 'Le service de calcul a rejeté la requête.'
+  return new RunnerRequestError(status, 'HTTP ' + status + '. ' + reason)
+}
+
 export class HttpRunners implements RunnerGateway {
   constructor(private readonly request: typeof fetch = (...args) => fetch(...args)) {}
-  async catalog(signal: AbortSignal): Promise<Catalog> {
-    const response = await this.request('/api/runners', {
-      signal,
-      cache: 'no-store',
-      redirect: 'error',
-      mode: 'same-origin',
-    }).catch(() => {
+  private async send(path: string, signal: AbortSignal, options?: RequestInit) {
+    signal.throwIfAborted()
+    let response: Response
+    try {
+      response = await this.request(path, {
+        ...options,
+        signal,
+        cache: 'no-store',
+        redirect: 'error',
+        mode: 'same-origin',
+      })
+    } catch {
       signal.throwIfAborted()
-      throw new Error('Connexion à Trame impossible. Vérifiez que le serveur local est démarré.')
-    })
-    if (response.status === 404)
-      throw new Error(
-        'Cette instance de Trame ne propose pas l’API de calcul. Redémarrez le serveur à jour avec npm run start:podman.',
+      throw new RunnerRequestError(
+        0,
+        'Connexion à Trame impossible. Vérifiez que le serveur local est démarré.',
       )
-    if (!response.ok)
-      throw new Error('Le service de calcul a répondu avec une erreur HTTP ' + response.status + '.')
-    const data = await response.json().catch(() => null)
+    }
+    signal.throwIfAborted()
+    // Le catalogue apparaît hors du carnet. Ne jamais y recopier le corps d’une erreur.
+    if (!response.ok && options?.method !== 'POST') throw httpFailure(response.status)
+    const data = await response.json().catch((error: unknown) => {
+      signal.throwIfAborted()
+      if (response.ok && error instanceof TypeError)
+        throw new RunnerRequestError(0, 'Connexion interrompue pendant la réception du résultat.')
+      return null
+    })
+    signal.throwIfAborted()
+    if (!response.ok) throw httpFailure(response.status, data?.message)
+    return data
+  }
+  async catalog(signal: AbortSignal): Promise<Catalog> {
+    const data = await this.send('/api/runners', signal)
     if (
       typeof data?.available !== 'boolean' ||
       typeof data?.enabled !== 'boolean' ||
@@ -41,18 +74,13 @@ export class HttpRunners implements RunnerGateway {
   }
   async execute(profile: RunnerProfile, calculation: Calculation, signal: AbortSignal) {
     const body = await encode(profile, calculation, signal)
-    signal.throwIfAborted()
-    const response = await this.request('/api/runners/run', {
+    const data = await this.send('/api/runners/run', signal, {
       method: 'POST',
-      signal,
       body,
-      mode: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
+      // Préserver l’origine locale exigée par l’API malgré la politique globale no-referrer.
+      referrerPolicy: 'same-origin',
       headers: { 'X-Trame-Run': '1' },
     })
-    const data = await response.json().catch(() => null)
-    if (!response.ok) throw new Error(data?.message || 'Échec du calcul isolé.')
     if (typeof data?.error === 'string') throw new Error(data.error)
     if (!data || typeof data.stdout !== 'string' || !Object.hasOwn(data, 'value'))
       throw new Error('Réponse de calcul invalide.')
