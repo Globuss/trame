@@ -1,4 +1,5 @@
 export * from './identifiers'
+export * from './instructions'
 export * from './rust'
 
 // DuckDB est un moteur de cellule SQL. Le document conserve le type « sql ».

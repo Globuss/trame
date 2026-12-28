@@ -20,7 +20,8 @@ import { Button } from '@/components/ui/button'
 import { Summary } from '@/components/ui/disclosure'
 import type { Session } from '@/lib/session'
 import { freshName, makeCell, types } from '@/lib/templates'
-import { notebookPrompt, rustInstructions } from './notebookProposal'
+import { cellInstructions } from '@trame/execution-contract'
+import { notebookPrompt } from './notebookProposal'
 import { NotebookReview } from './NotebookReview'
 import { PanelFrame } from './PanelFrame'
 
@@ -87,15 +88,13 @@ function prompt(request: RequestBody) {
       ? 'Renvoie uniquement le texte en Markdown.'
       : 'Renvoie uniquement le code ' +
         languages[language] +
-        ', sans balises Markdown, accès réseau ou installation.'
-  const rules: Partial<Record<CellLanguage, string>> = {
-    markdown: '',
-    sql: '',
-    duckdb: 'Utilise les tables liées en mémoire, sans accès aux fichiers ni extension externe.',
-    rust: rustInstructions,
-  }
-  const rule = rules[language] ?? 'Termine par une expression compatible JSON, sans return global.'
-  return [format, rule, instruction, source && 'Contenu actuel de la cellule\n' + source]
+        ', sans balises Markdown, réseau, accès aux fichiers ni installation.'
+  return [
+    format,
+    cellInstructions[language],
+    instruction,
+    source && 'Contenu actuel de la cellule\n' + source,
+  ]
     .filter(Boolean)
     .join('\n\n')
 }

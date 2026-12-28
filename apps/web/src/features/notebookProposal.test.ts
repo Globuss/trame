@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { parseNotebook, planExecution, serializeNotebook } from '@trame/domain'
+import { chartConfig } from '@/lib/cellRuntime'
 import { NotebookReview } from './NotebookReview'
 import { notebookPrompt, parseProposal, sampleNotebook } from './notebookProposal'
 
@@ -39,25 +40,61 @@ describe('Préparer un carnet sans exécution', () => {
     const valid = render(
       raw([
         { ...sql, type: 'markdown', name: 'note', source: '<script>texte</script>' },
-        sql,
+        { ...sql, engine: 'duckdb' },
         { ...sql, type: 'python', name: 'somme', source: 'len(bilan)', dependsOn: ['bilan'] },
       ]),
     )
     expect(valid).not.toContain('<script>')
     expect(valid).toContain('&lt;script&gt;texte&lt;/script&gt;')
     expect(valid).toContain('Utilise bilan')
+    expect(valid).toContain('DuckDB')
     expect(valid).toContain('len(bilan)')
     expect(valid).toContain('Créer le carnet')
   })
   it('valide le même exemple en mode manuel et connecté et préserve le graphe', () => {
     const source = JSON.stringify(sampleNotebook)
-    expect(notebookPrompt('Compare les ventes.')).toContain(source)
+    const prompt = notebookPrompt('Compare les ventes.')
+    expect(prompt).toContain(source)
+    expect(prompt).toContain('SQLite par défaut')
+    expect(prompt).toContain('"engine":"duckdb"')
+    expect(prompt).toContain('import numpy as np')
+    expect(prompt).toContain('import pandas as pd')
+    expect(prompt).toContain('indicator')
     const doc = parseProposal('```json\n' + source + '\n```')
     expect(planExecution(doc)).toEqual(['ventes', 'bilan', 'evolution'])
     expect(JSON.parse(doc.cells[1].source)).toEqual(sampleNotebook.cells[1].source)
     expect(JSON.parse(doc.cells[3].source)).toEqual(sampleNotebook.cells[3].source)
     expect(parseNotebook(serializeNotebook(doc))).toEqual(doc)
     expect(parseProposal(source).id).not.toEqual(doc.id)
+  })
+  it('conserve le moteur de chaque cellule SQL et laisse le domaine en valider le choix', () => {
+    for (const engine of [undefined, 'sqlite', 'duckdb']) {
+      const doc = parseProposal(raw([{ ...sql, engine }]))
+      expect(doc.cells[0].type).toBe('sql')
+      expect(doc.cells[0].engine).toBe(engine)
+      expect(parseNotebook(serializeNotebook(doc))).toEqual(doc)
+    }
+    for (const cell of [
+      { ...sql, type: 'duckdb' },
+      { ...sql, engine: 'mysql' },
+      { ...sql, engine: null },
+      { ...sql, type: 'python', engine: 'duckdb' },
+    ])
+      expect(() => parseProposal(raw([cell]))).toThrow()
+  })
+  it('respecte les indicateurs du graphique, avec somme par défaut', () => {
+    const chart = (indicator: unknown) => ({
+      name: 'evolution',
+      type: 'chart',
+      dependsOn: [sql.name],
+      source: { kind: 'bar', x: 'mois', y: 'total', indicator },
+    })
+    for (const indicator of [undefined, 'sum', 'average', 'last', 'none']) {
+      const doc = parseProposal(raw([sql, chart(indicator)]))
+      expect(chartConfig(doc.cells[1]).indicator).toBe(indicator ?? 'sum')
+    }
+    for (const indicator of ['median', 'constructor', null, 2])
+      expect(() => parseProposal(raw([sql, chart(indicator)]))).toThrow()
   })
   it('traite le code et les notes comme du texte, même avec des balises', () => {
     const source = 'throw new Error("Ne doit jamais être exécuté")'

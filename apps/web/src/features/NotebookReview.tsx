@@ -79,7 +79,13 @@ export function NotebookReview({ source, onChange, onCreate, running }: Props) {
                 <span className="min-w-0 flex-1 font-medium break-all">
                   {index + 1}. {cell.name}
                 </span>
-                <span className="text-xs leading-5 text-muted-foreground">{types[cell.type]}</span>
+                <span className="text-xs leading-5 text-muted-foreground">
+                  {cell.type === 'sql'
+                    ? cell.engine === 'duckdb'
+                      ? 'DuckDB'
+                      : 'SQLite'
+                    : types[cell.type]}
+                </span>
               </p>
               {!!cell.dependsOn.length && (
                 <p className="text-xs break-all text-muted-foreground">

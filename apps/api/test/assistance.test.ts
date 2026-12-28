@@ -53,6 +53,10 @@ test('Ollama reçoit uniquement la consigne et le bloc sélectionné après vér
       }
       const params = JSON.parse(String(init?.body))
       assert.equal(params.model, local.OLLAMA_MODEL)
+      assert.match(params.messages[0].content, /import numpy as np/)
+      assert.match(params.messages[0].content, /import pandas as pd/)
+      assert.match(params.messages[0].content, /ni d’installation/)
+      assert.doesNotMatch(params.messages[0].content, /sans paquets tiers/)
       assert.deepEqual(JSON.parse(params.messages[1].content), {
         instruction: request.instruction,
         source: request.source,
@@ -202,8 +206,11 @@ test('une demande de carnet exclut le contenu du carnet ouvert et tout autre con
       assert.equal(params.tools, undefined)
       assert.equal(params.messages.length, 2)
       assert.match(params.messages[0].content, /dependsOn/)
-      assert.match(params.messages[0].content, /SQLite/)
-      assert.doesNotMatch(params.messages[0].content, /DuckDB/)
+      assert.match(params.messages[0].content, /SQLite par défaut/)
+      assert.match(params.messages[0].content, /type sql et ajoute "engine":"duckdb"/)
+      assert.match(params.messages[0].content, /"indicator":"sum"/)
+      assert.match(params.messages[0].content, /import numpy as np et import pandas as pd/)
+      assert.match(params.messages[0].content, /Type r uniquement sur demande explicite/)
       assert.deepEqual(JSON.parse(params.messages[1].content), { instruction: notebook.instruction })
       return Response.json({
         choices: [{ finish_reason: 'stop', message: { content: '```json\n' + plan + '\n```' } }],
