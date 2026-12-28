@@ -232,11 +232,12 @@ describe('Cycle de vie du mode interactif', () => {
     expect(session.snapshot().interactive).toBe(true)
     expect(session.snapshot().results).toEqual({})
   })
-  it('ferme les moteurs interactifs à l’annulation ou au changement de carnet, et préserve les sorties reproductibles', async () => {
+  it('ferme les moteurs interactifs à l’annulation du code ou au changement de carnet, et préserve les sorties reproductibles', async () => {
     const { session, dispose, run } = open()
     session.setInteractive(true)
-    session.dispatch({ type: 'rename', title: 'Autre nom' })
+    session.dispatch({ type: 'update', id: 'i', patch: { source: '6 * 7' } })
     await session.run('i')
+    expect(run).toHaveBeenLastCalledWith('python', '6 * 7', {}, true)
     dispose.mockClear()
     session.undo()
     expect(dispose).toHaveBeenCalled()

@@ -1,4 +1,4 @@
-import { readRevision } from './document'
+import { readCover, readRevision } from './document'
 import { affectedCells } from './graph'
 import type { Cell, Command, DomainEvent, Notebook } from './types'
 
@@ -30,6 +30,9 @@ export function applyCommand(
   switch (command.type) {
     case 'rename':
       next.title = command.title
+      break
+    case 'cover':
+      next.cover = readCover(command.cover)
       break
     case 'insert':
       place(next.cells, command.cell, command.index)

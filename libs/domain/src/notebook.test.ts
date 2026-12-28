@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest'
 import {
   affectedCells,
   applyCommand,
+  coverColors,
+  openNotebook,
   parseNotebook,
   planExecution,
+  serializeApplication,
   serializeNotebook,
   serializeTemplate,
   type Cell,
   type CellType,
+  type CoverColor,
   type Notebook,
 } from './index'
 
@@ -128,6 +132,34 @@ describe('Maîtriser les calculs déclenchés par une cellule', () => {
 })
 
 describe('Modifier une procédure', () => {
+  it('conserve la couleur choisie dans les fichiers sans modifier les carnets précédents', () => {
+    const original = example()
+    expect(parseNotebook(serializeNotebook(original))).not.toHaveProperty('cover')
+    for (const cover of coverColors) {
+      const { notebook, event } = applyCommand(original, { type: 'cover', cover })
+      expect(original).not.toHaveProperty('cover')
+      expect(event).toEqual({
+        type: 'cover',
+        notebookId: original.id,
+        at: notebook.updatedAt,
+        invalidated: [],
+      })
+      for (const save of [serializeNotebook, serializeTemplate, serializeApplication]) {
+        expect(openNotebook(save(notebook)).notebook).toMatchObject({ schemaVersion: 1, cover })
+      }
+    }
+  })
+
+  it('limite les couvertures à la palette lors de la lecture et des modifications', () => {
+    const doc = example()
+    for (const cover of ['#00aaff', 'constructor', null, ['blue'], 1]) {
+      expect(() => parseNotebook(JSON.stringify({ ...doc, cover }))).toThrow(/couverture/)
+      expect(() => applyCommand(doc, { type: 'cover', cover: cover as CoverColor })).toThrow(
+        /couverture/,
+      )
+    }
+  })
+
   it('conserve le document initial et produit un événement sans contenu métier', () => {
     const doc = example()
     const { notebook, event } = applyCommand(doc, {
@@ -267,7 +299,9 @@ describe('Transmettre le carnet', () => {
 
   it('rejette un fichier malformé, une version future et une date impossible', () => {
     expect(() => parseNotebook('{')).toThrow(/JSON/)
-    expect(() => parseNotebook(JSON.stringify({ ...example(), schemaVersion: 2 }))).toThrow(/Version/)
+    expect(() => parseNotebook(JSON.stringify({ ...example(), schemaVersion: 2 }))).toThrow(
+      /Version de carnet non prise en charge.*compatible avec la version 1/,
+    )
     expect(() =>
       parseNotebook(
         JSON.stringify({
@@ -276,6 +310,13 @@ describe('Transmettre le carnet', () => {
         }),
       ),
     ).toThrow(/Date/)
+  })
+  it('oriente vers le bon format pour un fichier JSON sans version de carnet', () => {
+    for (const json of ['{"autre":42}', '[]', 'null']) {
+      expect(() => openNotebook(json)).toThrow(
+        'Ce fichier JSON n’est pas un carnet Trame. Ouvrez un fichier .trame.json.',
+      )
+    }
   })
 })
 

@@ -1,3 +1,4 @@
+import { covers, defaultCover } from './covers'
 import { parseNotebook, serializeNotebook, type Notebook } from '@trame/domain'
 import { types } from './templates'
 
@@ -212,6 +213,15 @@ export function compareVersions(saved: Notebook, current: Notebook): Difference[
   if (saved.title !== current.title) {
     differences.push({ cell: 'Titre', change: 'Renommé', before: saved.title, after: current.title })
   }
+  const before = saved.cover ?? defaultCover
+  const after = current.cover ?? defaultCover
+  if (before !== after)
+    differences.push({
+      cell: 'Couleur du carnet',
+      change: 'Modifiée',
+      before: covers[before].name,
+      after: covers[after].name,
+    })
   const old = new Map(saved.cells.map((cell) => [cell.id, cell]))
   const next = new Map(current.cells.map((cell) => [cell.id, cell]))
   const previousOrder = saved.cells.filter((c) => next.has(c.id)).map((c) => c.id)

@@ -3,6 +3,14 @@ import { blank, makeCell } from './templates'
 import { compareVersions, listVersions, restoredCopy } from './versions'
 
 describe('Versions locales', () => {
+  it('compare la couleur visible du carnet, y compris pour les anciens fichiers', () => {
+    const saved = blank('Budget')
+    expect(compareVersions(saved, { ...saved, cover: 'blue' })).toEqual([])
+    expect(compareVersions(saved, { ...saved, cover: 'iris' })).toEqual([
+      { cell: 'Couleur du carnet', change: 'Modifiée', before: 'Bleu', after: 'Iris' },
+    ])
+  })
+
   it('ne crée pas de base en consultant un historique vide', async () => {
     const open = vi.fn()
     vi.stubGlobal('indexedDB', { databases: async () => [], open })

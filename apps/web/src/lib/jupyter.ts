@@ -66,6 +66,7 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
     // Le domaine valide ces champs et les liens entre cellules après la conversion.
     doc.id = trame.id as string
     doc.title = trame.title as string
+    if (trame.cover !== undefined) doc.cover = trame.cover as Notebook['cover']
     doc.updatedAt = trame.updatedAt as string
   }
   const warnings = new Set<string>()

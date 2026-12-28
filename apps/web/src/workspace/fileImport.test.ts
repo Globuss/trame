@@ -65,6 +65,14 @@ describe('Ouverture de carnets dans un nouvel espace de travail', () => {
   })
 
   it.each([
+    [{}, /n’est pas un carnet Trame.*\.trame\.json/],
+    [{ schemaVersion: 2 }, /Version de carnet non prise en charge.*compatible avec la version 1/],
+  ])('indique comment ouvrir le bon format pour %j', async (data, diagnostic) => {
+    const file = new File([JSON.stringify(data)], 'essai.json')
+    await expect(readImport(file, doc, { index: 0 })).rejects.toThrow(diagnostic)
+  })
+
+  it.each([
     ['exemple.ipynb', 16],
     ['exemple.json', 8],
   ] as const)('contrôle la taille de %s avant toute lecture', async (name, limit) => {

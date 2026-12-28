@@ -1,7 +1,7 @@
 import { cellLanguages, MAX_SOURCE, MiB } from '../../execution-contract/src'
 import { planExecution } from './graph'
 import { parseParameter } from './parameter'
-import type { Cell, CellType, Notebook } from './types'
+import { coverColors, type Cell, type CellType, type Notebook } from './types'
 
 const MAX_FILE = 8 * MiB
 const MAX_CELLS = 500
@@ -39,6 +39,12 @@ function record(value: unknown): Record<string, unknown> {
     throw new Error('Un objet JSON était attendu.')
   }
   return value as Record<string, unknown>
+}
+
+export function readCover(value: unknown) {
+  const color = coverColors.find((candidate) => candidate === value)
+  if (!color) throw new Error('Couleur de couverture invalide.')
+  return color
 }
 
 function identifier(value: unknown): string {
@@ -131,8 +137,13 @@ function readCell(input: unknown): Cell {
  * outside this aggregate. Authored source (including inline data) is preserved.
  */
 function validate(input: unknown, decode: (raw: unknown) => Cell): Notebook {
-  const { schemaVersion, id, title, updatedAt, cells } = record(input)
-  if (schemaVersion !== 1) throw new Error('Version de carnet non prise en charge.')
+  if (!input || typeof input !== 'object' || !Object.hasOwn(input, 'schemaVersion'))
+    throw new Error('Ce fichier JSON n’est pas un carnet Trame. Ouvrez un fichier .trame.json.')
+  const { schemaVersion, id, title, cover, updatedAt, cells } = record(input)
+  if (schemaVersion !== 1)
+    throw new Error(
+      'Version de carnet non prise en charge. Demandez un export Trame compatible avec la version 1.',
+    )
   if (typeof title !== 'string' || title.length > 256)
     throw new Error('Titre invalide (256 caractères maximum).')
   if (
@@ -148,6 +159,7 @@ function validate(input: unknown, decode: (raw: unknown) => Cell): Notebook {
   }
   const names = new Set<string>()
   const doc: Notebook = { schemaVersion, id: identifier(id), title, updatedAt, cells: [] }
+  if (cover !== undefined) doc.cover = readCover(cover)
   let total = 0
   for (const raw of cells) {
     const cell = decode(raw)

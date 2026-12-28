@@ -36,8 +36,14 @@ export function asError(e: unknown) {
 export { chartConfig } from './cellRuntime'
 
 type Listener = () => void
+type Edit = { doc: Notebook; type: Command['type'] }
+function metadataOnly(type: Command['type']) {
+  return type === 'cover' || type === 'rename'
+}
+
 const captions: Record<DomainEvent['type'], string> = {
   rename: 'Carnet renommé',
+  cover: 'Couleur du carnet modifiée',
   convert: 'Cellule convertie',
   replace: 'Remplacement groupé',
   update: 'Cellule modifiée',
@@ -54,8 +60,8 @@ export class Session {
   private readonly files = new Map<string, File>()
   private state: State
   private readonly subscribers = new Set<Listener>()
-  private readonly undoStack: Notebook[] = []
-  private readonly redoStack: Notebook[] = []
+  private readonly undoStack: Edit[] = []
+  private readonly redoStack: Edit[] = []
   private mergeKey = ''
   private mergeAt = 0
   private token = 0
@@ -254,12 +260,16 @@ export class Session {
   undo(redo = false) {
     const from = redo ? this.redoStack : this.undoStack
     const to = redo ? this.undoStack : this.redoStack
-    if (!from.length) return
+    const edit = from.pop()
+    if (!edit) return
+    to.push({ doc: this.state.doc, type: edit.type })
+    this.mergeKey = ''
+    const restored = edit.doc
+    const patch = { doc: restored, dirty: true, localVersion: undefined }
+    const activity = this.record(redo ? 'Modification rétablie' : 'Modification annulée')
+    if (metadataOnly(edit.type)) return this.set(patch, activity)
     this.stop()
     if (this.state.interactive) this.kernels.dispose()
-    to.push(this.state.doc)
-    this.mergeKey = ''
-    const restored = from.pop()!
     const previous = new Map(this.state.doc.cells.map((c) => [c.id, c]))
     const results: State['results'] = {}
     // Keep only outputs whose source, bindings and entire input chain are unchanged.
@@ -289,15 +299,7 @@ export class Session {
       }
     }
     this.detachMissing(restored)
-    this.set(
-      {
-        doc: restored,
-        results: this.state.interactive ? {} : results,
-        dirty: true,
-        localVersion: undefined,
-      },
-      this.record(redo ? 'Modification rétablie' : 'Modification annulée'),
-    )
+    this.set({ ...patch, results: this.state.interactive ? {} : results }, activity)
   }
   private invalidate(ids: string[]) {
     let results = this.state.results
@@ -310,13 +312,17 @@ export class Session {
   }
   dispatch(cmd: Command) {
     const { doc } = this.state
+    if (cmd.type === 'cover' && cmd.cover === doc.cover) return
+    if (cmd.type === 'rename' && cmd.title === doc.title) return
     const { notebook, event } = applyCommand(doc, cmd)
-    this.stop()
-    this.detachMissing(notebook)
+    if (!metadataOnly(cmd.type)) {
+      this.stop()
+      this.detachMissing(notebook)
+    }
     const merge = cmd.type === 'update' && Object.keys(cmd.patch).join() === 'source' ? cmd.id : ''
     const coalesce = merge !== '' && merge === this.mergeKey && performance.now() - this.mergeAt < 600
     if (!coalesce) {
-      this.undoStack.push(doc)
+      this.undoStack.push({ doc, type: cmd.type })
       if (this.undoStack.length > 35) this.undoStack.shift()
     }
     this.mergeKey = merge

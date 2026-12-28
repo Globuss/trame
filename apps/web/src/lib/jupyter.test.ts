@@ -19,6 +19,7 @@ describe('Jupyter nbformat 4', () => {
       makeCell('typescript', 'ts', 'const n: number = 1; n'),
       makeCell('rust', 'calcul', 'json!(inputs["ventes"])', [data.id]),
     ])
+    doc.cover = 'iris'
     Object.assign(doc, { apiKey: 'secret-configuration', outputs: 'secret-sortie' })
     Object.assign(sql, { stdout: 'secret-console', metadata: { token: 'secret-metadata' } })
     const file = exportJupyter(doc)
@@ -34,6 +35,7 @@ describe('Jupyter nbformat 4', () => {
     expect(exported.cells[8].cell_type).toBe('raw')
     expect(exported.cells[4]).toMatchObject({ cell_type: 'code', outputs: [], execution_count: null })
     const imported = importJupyter(file, 'autre.ipynb')
+    expect(imported.doc.cover).toBe('iris')
     expect(exportJupyter(imported.doc)).not.toContain('secret-')
     expect(imported.doc.cells.map((c) => c.id)).toEqual(doc.cells.map((c) => c.id))
     expect(imported.doc.cells.map((c) => c.source)).toEqual(doc.cells.map((c) => c.source))

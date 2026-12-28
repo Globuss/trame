@@ -140,6 +140,35 @@ describe('Exécuter le rapport de ventes', () => {
 })
 
 describe('Gérer les modifications locales', () => {
+  it.each([
+    { type: 'cover', cover: 'rose' },
+    { type: 'rename', title: 'Ventes' },
+  ] as const)(
+    'accepte $type pendant un calcul sans interrompre les moteurs ni périmer les résultats',
+    async (command) => {
+      const { session, dispose } = open()
+      session.setInteractive(true)
+      dispose.mockClear()
+      const before = session.snapshot().doc
+      session.markSaved(before, 'local')
+      const pending = session.run('a')
+      session.dispatch(command)
+      expect(session.snapshot()).toMatchObject({ running: 'b', dirty: true, localVersion: undefined })
+      await pending
+      const { results, doc } = session.snapshot()
+      expect(results.a.value).toBe(1)
+      expect(doc).toMatchObject(command.type === 'cover' ? { cover: 'rose' } : { title: 'Ventes' })
+      session.dispatch(command)
+      session.undo()
+      expect(session.snapshot().doc).toEqual(before)
+      expect(session.snapshot().results).toBe(results)
+      session.undo(true)
+      expect(session.snapshot().doc).toEqual(doc)
+      expect(session.snapshot().results).toBe(results)
+      expect(dispose).not.toHaveBeenCalled()
+    },
+  )
+
   it('annule une saisie groupée en une seule fois et supprime le rétablissement après une nouvelle édition', () => {
     const { session } = open()
     const clock = vi.spyOn(performance, 'now').mockReturnValue(50)

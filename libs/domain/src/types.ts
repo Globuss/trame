@@ -2,6 +2,8 @@ import type { CellLanguage } from '../../execution-contract/src'
 
 export type Language = CellLanguage
 export type CellType = Language | 'markdown' | 'data' | 'chart' | 'parameter'
+export const coverColors = ['blue', 'green', 'orange', 'iris', 'rose', 'slate'] as const
+export type CoverColor = (typeof coverColors)[number]
 
 export interface Cell {
   id: string
@@ -19,12 +21,14 @@ export interface Notebook {
   schemaVersion: 1
   id: string
   title: string
+  cover?: CoverColor
   updatedAt: string
   cells: Cell[]
 }
 
 export type Command =
   | { type: 'rename'; title: string }
+  | { type: 'cover'; cover: CoverColor }
   | { type: 'insert'; cell: Cell; index: number }
   | {
       type: 'convert'
