@@ -11,9 +11,11 @@
     "dev": "node tools/start.mjs",
     "build": "npm run assets && npm run build:app",
     "build:app": "npm run check && nx run-many -t build --projects=api,web",
+    "lint": "biome lint --error-on-warnings .",
     "check": "tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json",
     "check:secrets": "node tools/check-secrets.mjs",
     "test:tools": "node --test tools/*.test.mjs",
+    "test:runners": "node --test runners/node/runner.test.mjs && python3 -B libs/kernels/src/test_live.py",
     "runners:build": "node tools/runners/build.mjs",
     "runners:smoke": "node tools/runners/smoke.mjs",
     "start:podman": "node tools/start.mjs --production --podman",
@@ -30,6 +32,7 @@
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/lang-javascript": "^6",
     "@codemirror/lang-markdown": "^6",

@@ -427,9 +427,8 @@ export default function Editor(props: Props) {
     }),
     [markdown],
   )
-  // Le graphe projeté reste stable pendant la frappe. Une nouvelle liaison de
-  // fonction sur une entrée existante doit aussi rafraîchir les symboles.
   const aliases = cell.bindings?.map((b) => b.cellId + '=' + b.alias).join(',')
+  // biome-ignore lint/correctness/useExhaustiveDependencies: le graphe projeté et les alias suffisent, la cellule change à chaque frappe.
   const symbols = useMemo(
     () => linkedSymbols(cell, props.doc.cells),
     [cell.type, props.doc.cells, aliases],

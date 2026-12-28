@@ -147,7 +147,7 @@ const NotebookRow = memo(function NotebookRow({
           onChart={() => latest.current.commands.add('chart', i + 1, c)}
           onSql={() => latest.current.commands.queryTable(c)}
           explore={(id) => latest.current.navigation.setPanel({ type: 'explore', id })}
-          useFunction={(name) => latest.current.commands.insertCall(c, name)}
+          insertCall={(name) => latest.current.commands.insertCall(c, name)}
           showMode={() => latest.current.navigation.setPanel({ type: 'engine' })}
           replace={() => latest.current.files.askImport({ index: i, replace: c.id })}
           duplicate={() => latest.current.commands.duplicate(c, i + 1)}

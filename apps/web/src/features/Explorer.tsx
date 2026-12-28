@@ -32,7 +32,7 @@ export function Explorer({
   close,
   jump,
   query,
-  useFunction,
+  insertCall,
   copy,
 }: {
   session: Session
@@ -40,7 +40,7 @@ export function Explorer({
   close: () => void
   jump: (id: string) => void
   query: (cell: Cell, revision?: number) => void
-  useFunction: (cell: Cell, name: string) => void
+  insertCall: (cell: Cell, name: string) => void
   copy: (name: string, rows: Record<string, unknown>[]) => void
 }) {
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
@@ -72,6 +72,7 @@ export function Explorer({
   const current = selected && results[selected.cellId]
   const version = selected?.revision ? history.find((r) => r.revision === selected.revision) : history[0]
   const valid = !!version && current?.revision === version.revision && !current.stale && !current.error
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lire version.value dans les dépendances décoderait le tableau à chaque rendu.
   const value = useMemo(
     () => (valid ? current?.value : version?.value),
     [valid, current, version?.cellId, version?.revision, version?.available, registry],
@@ -249,7 +250,7 @@ export function Explorer({
                             variant="outline"
                             className="mt-2"
                             disabled={!!running}
-                            onClick={() => useFunction(cell, fn.name)}
+                            onClick={() => insertCall(cell, fn.name)}
                           >
                             Utiliser en TypeScript
                           </Button>

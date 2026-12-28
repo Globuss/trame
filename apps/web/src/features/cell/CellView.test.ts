@@ -52,7 +52,7 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
         onChart: noop,
         onSql: noop,
         explore: noop,
-        useFunction: noop,
+        insertCall: noop,
       }),
     ),
   )

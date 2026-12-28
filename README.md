@@ -18,7 +18,23 @@ Ouvrir [Trame en local](http://127.0.0.1:3333/). L’installation récupère les
 
 Pour utiliser Docker à la place du serveur Node local, libérer le port 3333 puis lancer `docker compose up --build`. L’adresse reste la même. Voir [Déploiement et configuration de l’assistant](./apps/api/README.md).
 
-Pour développer, arrêter le serveur de production puis lancer `npm run dev`. Ouvrir [Vite](http://127.0.0.1:5173/). Le proxy transmet les requêtes de l’API à NestJS sur le port 3333. `npm run check` lance les contrôles TypeScript, `npm test` les cinq suites Nx et `npm run test:tools` les tests de la passerelle MCP et du contrôle des secrets. Les tests emploient des moteurs réels pour les langages et des doubles de test pour les fournisseurs IA.
+Pour développer, arrêter le serveur de production puis lancer `npm run dev`. Ouvrir [Vite](http://127.0.0.1:5173/). Le proxy transmet les requêtes de l’API à NestJS sur le port 3333.
+
+## Vérifier une modification
+
+La [CI GitHub Actions](./.github/workflows/ci.yml) s’exécute à chaque envoi de commits et à chaque demande de fusion. Pour la reproduire localement, utiliser un clone avec l’historique complet, Node.js 24 et Python 3. Aucun profil Podman ni fournisseur IA n’est nécessaire.
+
+```sh
+npm run check:secrets -- --history
+npm ci --ignore-scripts --no-audit --no-fund
+npm run lint
+npm run build
+npm test -- --output-style=static --skip-nx-cache
+npm run test:tools
+npm run test:runners
+```
+
+Biome analyse les fichiers TypeScript et JavaScript. Prettier reste chargé du formatage. La compilation inclut `npm run check` pour les types et prépare les fichiers nécessaires aux tests Parquet, NumPy et pandas. Les cinq suites Nx sont complétées par les tests des outils, du runner Node et des fonctions Python interactives. Les [tests avec les conteneurs Podman](./runners/README.md) restent séparés.
 
 ## Exécuter avec Podman
 

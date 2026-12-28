@@ -1,0 +1,60 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "apps/**/*.{js,cjs,mjs,ts,tsx,mts}",
+      "!!apps/web/public/kernels",
+      "libs/**/*.{js,cjs,mjs,ts,tsx,mts}",
+      "tools/**/*.{js,cjs,mjs,ts}",
+      "runners/**/*.{js,cjs,mjs,ts}",
+      "vitest.config.mts"
+    ]
+  },
+  "javascript": {
+    "parser": { "unsafeParameterDecoratorsEnabled": true }
+  },
+  "formatter": { "enabled": false },
+  "linter": {
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "preset": "recommended",
+        "useHookAtTopLevel": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "useExhaustiveDependencies": {
+          "level": "error",
+          "options": { "reportUnnecessaryDependencies": false }
+        }
+      },
+      "a11y": {
+        "useAltText": "error",
+        "useValidAriaProps": "error",
+        "useValidAriaValues": "error",
+        "useValidAnchor": "error"
+      },
+      "security": { "preset": "recommended", "noGlobalEval": "error" },
+      "suspicious": {
+        "noAsyncPromiseExecutor": "error",
+        "noConstantBinaryExpressions": "error",
+        "noDebugger": "error",
+        "noDoubleEquals": "error",
+        "noDuplicateCase": "error",
+        "noDuplicateElseIf": "error",
+        "noDuplicateJsxProps": "error",
+        "noDuplicateObjectKeys": "error",
+        "noExplicitAny": "error",
+        "noFallthroughSwitchClause": "error",
+        "noFocusedTests": "error",
+        "noImportAssign": "error",
+        "noUnsafeNegation": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.ts"],
+      "linter": { "rules": { "correctness": { "noChildrenProp": "off" } } }
+    }
+  ]
+}

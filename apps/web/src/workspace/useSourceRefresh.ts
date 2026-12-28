@@ -1,18 +1,18 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import type { Workspace } from './useWorkspace'
 
 // Un clic différé ne doit jamais exécuter un autre document ou une autre version.
 export function useSourceRefresh({ session, state, run }: Pick<Workspace, 'session' | 'state' | 'run'>) {
   const notice = useRef<{ key: string | number; isValid: () => boolean } | undefined>(undefined)
-  function clearNotice() {
+  const clearNotice = useCallback(() => {
     if (notice.current) toast.dismiss(notice.current.key)
     notice.current = undefined
-  }
-  useLayoutEffect(() => clearNotice, [session])
+  }, [])
+  useLayoutEffect(() => clearNotice, [session, clearNotice])
   useLayoutEffect(() => {
     if (notice.current && !notice.current.isValid()) clearNotice()
-  }, [state.doc, state.results, state.environment, state.interactive, state.running])
+  }, [state.doc, state.results, state.environment, state.interactive, state.running, clearNotice])
 
   return (id: string, message: string) => {
     clearNotice()

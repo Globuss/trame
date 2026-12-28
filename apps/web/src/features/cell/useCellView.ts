@@ -47,7 +47,7 @@ export type CellViewProps = CellViewInput & {
   onChart: () => void
   onSql: () => void
   explore: (id: string) => void
-  useFunction: (name: string) => void
+  insertCall: (name: string) => void
   showMode?: () => void
 }
 

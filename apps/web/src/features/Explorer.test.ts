@@ -22,7 +22,7 @@ function renderExplorer(openDetail = false, session = dataSession(), index = 0) 
         close: vi.fn(),
         jump: vi.fn(),
         query: vi.fn(),
-        useFunction: vi.fn(),
+        insertCall: vi.fn(),
         copy: vi.fn(),
       }),
     ),

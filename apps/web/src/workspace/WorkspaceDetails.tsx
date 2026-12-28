@@ -35,7 +35,7 @@ export function WorkspaceDetails({ navigation, workspace, commands }: Props) {
             close={close}
             jump={jump}
             query={queryTable}
-            useFunction={insertCall}
+            insertCall={insertCall}
             copy={copyRows}
           />
         ) : panel.type === 'versions' ? (

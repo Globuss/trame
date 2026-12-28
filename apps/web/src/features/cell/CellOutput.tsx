@@ -161,7 +161,7 @@ export function PublishedFunctions({ view }: { view: CellViewState }) {
           variant="ghost"
           size="sm"
           className={ui.visualizeBtn}
-          onClick={() => actions.useFunction(fn.name)}
+          onClick={() => actions.insertCall(fn.name)}
         >
           Utiliser en TypeScript
         </Button>
