@@ -124,12 +124,16 @@ function validateFunctions(cell: Cell, cells: Map<string, Cell>) {
 }
 
 /** Include the edited cell, then all consumers of its previous result. */
-export function affectedCells(doc: Notebook, changedId: string): string[] {
+export function affectedCells(
+  doc: Notebook,
+  changedId: string,
+  inputs: (cell: Cell) => readonly string[] = (cell) => cell.dependsOn,
+): string[] {
   const consumers = new Map<string, string[]>()
   for (const cell of doc.cells) consumers.set(cell.id, [])
   if (!consumers.has(changedId)) throw new Error('Cellule introuvable.')
   for (const cell of doc.cells) {
-    for (const input of cell.dependsOn) {
+    for (const input of inputs(cell)) {
       const children = consumers.get(input)
       if (!children) throw new Error('Dépendance introuvable.')
       children.push(cell.id)

@@ -21,7 +21,7 @@ import { asTable } from './tabular'
 import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
 import type { TableWrite } from './sqlMutation'
 import { executionBlocks, executionPlan, prepareExecution } from './executionPlan'
-import { prepareSourceRefresh } from './refreshPlan'
+import { affectedResults, modifiedWriteTarget, prepareSourceRefresh } from './refreshPlan'
 
 export type Output = KernelResult & {
   ms: number
@@ -163,15 +163,7 @@ export class Session {
     ms: number,
     pinned: readonly RevisionInput[],
   ): State['results'] {
-    // Un reçu décrit une opération passée. Une nouvelle écriture ne doit pas
-    // marquer les précédentes comme à rejouer lors d'une actualisation.
-    const readers = {
-      ...live,
-      cells: live.cells.map((c) =>
-        this.state.results[c.id]?.mutation?.writerId === c.id ? { ...c, dependsOn: [] } : c,
-      ),
-    }
-    const affected = affectedCells(readers, write.target.id)
+    const affected = affectedResults(live, write.target.id, this.state.results, 'write')
     const { target, writer } = this.registry.recordMutation(
       write.target,
       cell,
@@ -524,6 +516,49 @@ export class Session {
   refreshDependents(sourceId: string) {
     return this.execute(sourceId, 'refresh')
   }
+  private fail(cell: Cell, error: unknown, ms: number): never {
+    const diagnostic = diagnose(cell, error)
+    this.set(
+      {
+        running: undefined,
+        results: {
+          ...this.state.results,
+          [cell.id]: { ms, stdout: '', error: asError(error), diagnostic, value: null },
+        },
+      },
+      this.record('Échec du calcul', cell.id, ms),
+    )
+    throw new CellFailure(cell.id, cell.name, diagnostic)
+  }
+
+  // Vérifier le plan avant la première écriture, y compris si la référence
+  // à une ancienne session se trouve plus bas dans le carnet.
+  private prepareReplay(
+    plan: string[],
+    cells: ReadonlyMap<string, Cell>,
+    target: string | undefined,
+    full: boolean,
+  ) {
+    const rebuild = new Set<string>()
+    for (const id of plan) {
+      const cell = cells.get(id)!
+      if (cell.type !== 'sql' || (!full && id !== target && this.ready(id))) continue
+      try {
+        this.sqlHistory.requireAttached(cell)
+        if (full || id === target) continue
+        const table = modifiedWriteTarget(cell, cells, this.state.results)
+        if (!table) continue
+        if (target)
+          throw new Error(
+            'Cette écriture pourrait modifier deux fois la même table. Utilisez « Tout exécuter » pour repartir des données d’origine ou lancez directement la cellule d’écriture.',
+          )
+        rebuild.add(table)
+      } catch (error) {
+        this.fail(cell, error, 0)
+      }
+    }
+    return rebuild
+  }
   private async execute(target: string | undefined, mode: 'run' | 'preview' | 'refresh') {
     const { doc } = this.state
     if (this.state.running) return
@@ -540,22 +575,25 @@ export class Session {
         this.state.interactive,
       )
     }
+    const active = live === doc ? cells : new Map(live.cells.map((c) => [c.id, c]))
+    const full = !target && (mode === 'run' || this.state.interactive)
+    const rebuild = mode === 'preview' ? undefined : this.prepareReplay(plan, active, target, full)
     if (this.state.interactive && !target) {
       this.kernels.dispose()
       this.set({ results: {} })
     }
-    const active = live === doc ? cells : new Map(live.cells.map((c) => [c.id, c]))
     for (const id of plan) {
       if (this.token !== token) return
       const cell = cells.get(id)!
       const reuse = mode === 'refresh' || (id !== target && (target !== undefined || linkedFormat(cell)))
-      if (reuse && this.ready(id)) continue
+      if (reuse && this.ready(id) && !rebuild?.has(id)) continue
       const native = cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
       if (mode === 'preview' && (!native || linkedFormat(cell))) {
         this.set({ running: undefined })
         throw new Error('Exécutez la source « ' + cell.name + ' » pour actualiser le graphique.')
       }
-      this.set({ running: id, results: this.invalidate(affectedCells(live, id)) })
+      const affected = affectedResults(live, id, this.state.results, 'calculation')
+      this.set({ running: id, results: this.invalidate(affected) })
       const start = performance.now()
       try {
         if (cell.type === 'markdown') continue
@@ -604,19 +642,7 @@ export class Session {
         )
       } catch (e) {
         if (token !== this.token) return
-        const diagnostic = diagnose(cell, e)
-        const ms = Math.round(performance.now() - start)
-        this.set(
-          {
-            running: undefined,
-            results: {
-              ...this.state.results,
-              [id]: { ms, stdout: '', error: asError(e), diagnostic, value: null },
-            },
-          },
-          this.record('Échec du calcul', id, ms),
-        )
-        throw new CellFailure(id, cell.name, diagnostic)
+        this.fail(cell, e, Math.round(performance.now() - start))
       }
     }
     if (token === this.token) this.set({ running: undefined })

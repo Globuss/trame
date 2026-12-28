@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "exemple-remise-versionnee",
+  "title": "Simuler une remise sans la cumuler",
+  "updatedAt": "2026-12-28T23:19:00.000Z",
+  "cells": [
+    {
+      "id": "objectif",
+      "type": "markdown",
+      "name": "objectif",
+      "source": "Quel serait le nouveau prix de chaque article avec une remise de **{{remise}} %** ? Lancez **Tout exécuter**. Dans **Versions de la table**, retrouvez le prix initial du fauteuil et la cellule qui l’a modifié.",
+      "dependsOn": []
+    },
+    {
+      "id": "remise",
+      "type": "parameter",
+      "name": "remise",
+      "source": "{\"kind\":\"range\",\"label\":\"Remise (%)\",\"value\":10,\"min\":0,\"max\":50,\"step\":5}",
+      "dependsOn": []
+    },
+    {
+      "id": "tarifs",
+      "type": "data",
+      "name": "tarifs",
+      "source": "[{\"article\":\"Fauteuil\",\"prix_eur\":100},{\"article\":\"Lampe\",\"prix_eur\":60},{\"article\":\"Étagère\",\"prix_eur\":140}]",
+      "dependsOn": []
+    },
+    {
+      "id": "appliquer_remise",
+      "type": "sql",
+      "engine": "duckdb",
+      "name": "appliquer_remise",
+      "source": "UPDATE tarifs\nSET prix_eur = prix_eur * (100 - (SELECT value FROM remise)) / 100;",
+      "dependsOn": ["tarifs", "remise"]
+    },
+    {
+      "id": "prix",
+      "type": "sql",
+      "engine": "duckdb",
+      "name": "prix_remises",
+      "source": "SELECT article, prix_eur FROM tarifs ORDER BY article;",
+      "dependsOn": ["tarifs"]
+    },
+    {
+      "id": "essai",
+      "type": "markdown",
+      "name": "essai",
+      "source": "Passez en **Application**, réglez la remise à **20 %** puis cliquez deux fois sur **Actualiser**. Le fauteuil doit rester à **80 €**. En mode Édition, exécuter uniquement la cellule `appliquer_remise` appliquerait une nouvelle remise au prix courant.",
+      "dependsOn": []
+    }
+  ]
+}

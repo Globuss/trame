@@ -68,6 +68,13 @@ export class SqlHistory {
     return !!keys && this.keys(cell).some((key) => keys.has(key))
   }
 
+  requireAttached(cell: Cell) {
+    if (this.detached(cell))
+      throw new Error(
+        'Cet historique a été effacé ou appartient à une autre session. Recalculez la source puis ouvrez « Versions des sources » pour choisir les données de cette session.',
+      )
+  }
+
   detachedVersion(cellId: string, name: string, revision: number) {
     return this.#detached.get(cellId)?.has(name + '@v' + revision) ?? false
   }
@@ -153,10 +160,7 @@ function resolveVersions(
   const versions = new Map<string, Revision>()
   if (!sources.length) return { source: live.source, inputs, versions }
   if (sources.length > 4096) throw new Error('La requête dépasse 4 096 références de table.')
-  if (history.detached(original))
-    throw new Error(
-      'Cet historique a été effacé ou appartient à une autre session. Ouvrez « Versions des sources » pour choisir les données de cette session.',
-    )
+  history.requireAttached(original)
 
   const allowed = new Map(original.dependsOn.map((id) => [cells.get(id)!.name, id]))
   const aliases = new Map<string, string>()

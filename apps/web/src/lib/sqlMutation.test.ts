@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { serializeNotebook, type Cell } from '@trame/domain'
+import { defaultParameter, openNotebook, serializeNotebook, type Cell } from '@trame/domain'
 import { runDuckDB } from '../../../../libs/kernels/src/duckdb'
 import { DuckWorker } from '../../../../libs/kernels/src/duckdbWorker.fixture'
 import type { ExecutionPort } from '@/runners/application/execution'
@@ -33,6 +34,27 @@ function notebook(...cells: Cell[]) {
 describe('Écritures versionnées avec DuckDB', () => {
   beforeEach(() => vi.stubGlobal('Worker', DuckWorker))
   afterEach(() => vi.unstubAllGlobals())
+
+  it('rejoue le carnet de démonstration de 10 à 20 % sans cumuler les remises', async () => {
+    const file = new URL('../../../../exemples/remise-versionnee.trame.json', import.meta.url)
+    const { cells } = openNotebook(readFileSync(file, 'utf8')).notebook
+    const { session, run, edit, output } = notebook(...cells)
+    const param = cells.find((c) => c.name === 'remise')!
+    const table = cells.find((c) => c.name === 'tarifs')!
+    const prices = cells.find((c) => c.name === 'prix_remises')!
+    await session.run()
+    expect(output(prices).value).toContainEqual({ article: 'Fauteuil', prix_eur: 90 })
+    edit(param, JSON.stringify({ ...JSON.parse(param.source), value: 20 }))
+    await session.refresh()
+    run.mockClear()
+    await session.refresh()
+    expect(run).not.toHaveBeenCalled()
+    expect(output(prices).value).toContainEqual({ article: 'Fauteuil', prix_eur: 80 })
+    expect(session.registry.get(table.id, 1)?.value).toContainEqual({
+      article: 'Fauteuil',
+      prix_eur: 100,
+    })
+  }, 15000)
 
   it('publie v5 après UPDATE sur un agrégat de fichier lié et conserve la lecture de v4', async () => {
     const file: Cell = { ...makeCell('data', 'table_csv', ''), delimited: 'csv' }
@@ -182,6 +204,86 @@ describe('Écritures versionnées avec DuckDB', () => {
       revision: 4,
       writerRevision: 2,
     })
+  }, 10000)
+
+  it('ne rejoue pas un INSERT lorsque sa lecture intermédiaire est actualisée', async () => {
+    const table = makeCell('data', 'ventes', '[{"prix":10}]')
+    const read = sql('lecture', 'SELECT * FROM ventes', table)
+    const insert = sql('ajout', 'INSERT INTO ventes SELECT * FROM lecture', table, read)
+    const { session, run, output } = notebook(table, read, insert)
+    await session.run()
+    const receipt = output(insert)
+    expect(session.refreshPlan(table.id)).toEqual([read.id])
+    run.mockClear()
+    await session.refreshDependents(table.id)
+    await session.refresh()
+    await session.refresh()
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(output(read).value).toHaveLength(2)
+    expect(output(table).value).toHaveLength(2)
+    expect(output(insert)).toBe(receipt)
+    expect(session.refreshPlan(table.id)).toEqual([])
+    // Une relance explicite de la cellule reste une nouvelle opération.
+    await session.run(insert.id)
+    expect(output(table).value).toHaveLength(4)
+    expect(output(table).revision).toBe(3)
+    await session.run()
+    expect(output(table).value).toHaveLength(2)
+  }, 20000)
+
+  it('reconstruit uniquement la table concernée si le paramètre d’une écriture change', async () => {
+    const amount = (value: number) => JSON.stringify({ ...defaultParameter('number', 'Montant'), value })
+    const param = makeCell('parameter', 'montant', amount(2))
+    const table = makeCell('data', 'ventes', '[{"prix":10}]')
+    const other = makeCell('data', 'autres', '[{"prix":1}]')
+    const first = sql('ajout', 'INSERT INTO ventes VALUES (5)', table)
+    const second = sql(
+      'hausse',
+      'UPDATE ventes SET prix = prix + (SELECT value FROM montant)',
+      table,
+      param,
+    )
+    const { session, edit, output } = notebook(param, table, other, first, second)
+    await session.refresh()
+    const previous = output(other)
+    expect(output(table).value).toEqual([{ prix: 12 }, { prix: 7 }])
+    edit(param, amount(3))
+    await session.refresh()
+    expect(output(table).value).toEqual([{ prix: 13 }, { prix: 8 }])
+    expect(output(other)).toBe(previous)
+    expect(session.registry.get(table.id, 3)?.value).toEqual([{ prix: 12 }, { prix: 7 }])
+    await session.refresh()
+    expect(output(table).revision).toBe(6)
+  }, 15000)
+
+  it('ne rejoue pas implicitement une écriture éditée pour actualiser une seule branche', async () => {
+    const table = makeCell('data', 'ventes', '[{"prix":10}]')
+    const insert = sql('ajout', 'INSERT INTO ventes VALUES (15)', table)
+    const { session, run, edit, output } = notebook(table, insert)
+    await session.run()
+    edit(insert, 'INSERT INTO ventes VALUES (18)')
+    run.mockClear()
+    await expect(session.refreshDependents(table.id)).rejects.toThrow(/déjà modifiée/)
+    expect(run).not.toHaveBeenCalled()
+    expect(output(table).value).toEqual([{ prix: 10 }, { prix: 15 }])
+    await session.refresh()
+    expect(output(table).value).toEqual([{ prix: 10 }, { prix: 18 }])
+  }, 10000)
+
+  it('détecte une version détachée après export avant de lancer les écritures du carnet', async () => {
+    const table = makeCell('data', 'ventes', '[{"prix":10}]')
+    const insert = sql('ajout', 'INSERT INTO ventes VALUES (12)', table)
+    const read = sql('avant', 'SELECT * FROM ventes@v1', table)
+    const exported = serializeNotebook(blank('Ventes', [table, insert, read]))
+    const { session, run, output } = notebook(...openNotebook(exported).notebook.cells)
+    await expect(session.run()).rejects.toThrow(/Versions SQL à relier/)
+    expect(run).not.toHaveBeenCalled()
+    expect(session.registry.history()).toEqual([])
+    await session.run(table.id)
+    session.sqlHistory.reconnect(read)
+    await session.refresh()
+    expect(output(table).value).toHaveLength(2)
+    expect(output(read).value).toEqual([{ prix: 10 }])
   }, 10000)
 
   it('explique comment lire une table vidée ou publier une écriture depuis SQLite', async () => {

@@ -31,6 +31,12 @@ describe('Messages de calcul', () => {
     ['sql', 'Binder Error: Can only update base table', 'lecture seule', 'DuckDB'],
     ['sql', 'Les versions historiques sont en lecture seule.', 'lecture seule', 'numéro'],
     ['sql', 'Sélectionnez DuckDB dans cette cellule SQL', 'DuckDB requis', 'réglages'],
+    [
+      'sql',
+      'Cet historique a été effacé ou appartient à une autre session.',
+      'Versions SQL à relier',
+      'Relier à cette session',
+    ],
     ['typescript', 'Durée maximale dépassée (30 s).', 'Délai', 'volume'],
     ['javascript', 'erreur inconnue', 'JavaScript', 'Édition'],
   ] as const)('explique %s sans publier de données du moteur (%s)', (type, detail, title, hint) => {

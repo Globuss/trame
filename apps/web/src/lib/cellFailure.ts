@@ -111,6 +111,16 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
       hint: 'Vérifiez les entrées du calcul et les valeurs attendues par votre code.',
     }
   if (cell.type === 'sql') {
+    if (detail.startsWith('Cette écriture pourrait modifier deux fois'))
+      return {
+        title: 'Table déjà modifiée',
+        hint: 'Utilisez « Tout exécuter » pour repartir des données d’origine ou lancez directement la cellule d’écriture.',
+      }
+    if (detail.startsWith('Cet historique a été effacé ou appartient à une autre session'))
+      return {
+        title: 'Versions SQL à relier',
+        hint: 'En mode Édition, ouvrez « Versions des sources ». Vérifiez les données de cette session avant de choisir « Relier à cette session ».',
+      }
     if (detail.startsWith('Sélectionnez DuckDB pour retrouver les colonnes'))
       return {
         title: 'Table vide après suppression',
