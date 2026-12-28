@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fixture, textFixture } from './module-fixture.mjs'
@@ -37,6 +39,36 @@ function request(input, python = false) {
 
 function run(source, fields = {}) {
   return request(JSON.stringify({ ...cell, source, ...fields }), !!fields.pythonBindings)
+}
+
+// Le serveur ne ferme pas stdin entre les appels. Un résultat complet se
+// termine par LF et le conteneur doit encore être joignable à cet instant.
+async function live(fields, answer) {
+  const child = spawn('python3', ['-B', 'bridge.py', process.execPath, ...flags, runner], {
+    cwd: new URL('.', import.meta.url),
+    env: { PATH: process.env.PATH },
+    timeout: 10000,
+  })
+  const closed = once(child, 'close')
+  const lines = createInterface({ input: child.stdout })
+  const send = (payload) => child.stdin.write(JSON.stringify(payload) + '\n')
+  try {
+    send({ ...cell, pythonAliases: ['calculer'], ...fields })
+    for await (const line of lines) {
+      const message = JSON.parse(line)
+      if (Object.hasOwn(message, 'invoke')) {
+        send(answer(message))
+        continue
+      }
+      assert.equal(child.exitCode, null)
+      return message
+    }
+    assert.fail('Le runner a fermé le canal avant la réponse finale.')
+  } finally {
+    child.stdin.end()
+    const [status] = await closed
+    assert.equal(status, 0)
+  }
 }
 
 test('démarre sans PATH sous l’identité prévue avec les options des tests', () => {
@@ -126,6 +158,70 @@ def privee(): return 42`,
     names: { tarif: 'total', echo: 'echo' },
   },
 ]
+
+test('relaie les appels TypeScript vers Python et compose le résultat avec Rust', async () => {
+  const calls = []
+  const result = await live(
+    {
+      language: 'typescript',
+      source: 'const x: number = calculer([2,4]); console.log(calculer("Été")); calcul.add(x, 2)',
+      rustModules: [rust],
+    },
+    (message) => {
+      calls.push(message)
+      return { value: calls.length === 1 ? 40 : 'Nîmes' }
+    },
+  )
+  assert.deepEqual(calls, [
+    { invoke: 'calculer', args: [[2, 4]] },
+    { invoke: 'calculer', args: ['Été'] },
+  ])
+  assert.deepEqual(result, {
+    value: 42,
+    stdout: 'Nîmes\n',
+    calls: [
+      { alias: 'calcul.add', count: 1, arguments: ['number', 'number'], result: 'number' },
+      { alias: 'calculer', count: 2, arguments: ['string'], result: 'string' },
+    ],
+  })
+})
+
+test('contrôle le budget UTF-8 et les réponses de session sans compter les erreurs', async () => {
+  let count = 0
+  const source = `
+    try { calculer(undefined) } catch {}
+    try { calculer("é".repeat(1048576)) } catch {}
+    try { calculer(0) } catch (e) { console.log(e.message) }
+    calculer("é".repeat(300000)).length`
+  const result = await live({ source }, ({ args }) => {
+    if (++count === 1) return { error: 'Fonction expirée.' }
+    return { value: args[0] }
+  })
+  assert.equal(count, 2)
+  assert.deepEqual(result, {
+    value: 300000,
+    stdout: 'Erreur dans la fonction Python « calculer ». Fonction expirée.\n',
+    calls: [{ alias: 'calculer', count: 1, arguments: ['string'], result: 'string' }],
+  })
+  const invalid = await live({ source: 'calculer(1)' }, () => ({ value: 42, secret: 'privé' }))
+  assert.match(invalid.error, /calculer.*interrompu/)
+  assert.doesNotMatch(invalid.error, /privé/)
+})
+
+test('refuse les liaisons de session ambiguës ou dépourvues de canal', async () => {
+  for (const fields of [
+    { pythonBindings },
+    { pythonAliases: ['calculer', 'calculer'] },
+    { pythonAliases: ['calcul'], rustModules: [rust] },
+    { pythonAliases: ['process'] },
+    { inputs: { calculer: 1 } },
+  ]) {
+    const response = await live({ source: '42', ...fields })
+    assert.match(response.error, /invalide/)
+  }
+  assert.match(run('42', { pythonAliases: ['calculer'] }).error, /invalide/)
+  assert.deepEqual(request(JSON.stringify({ ...cell, source: '4' }, null, 2)), { value: 4, stdout: '' })
+})
 
 test('appelle les alias Python depuis TypeScript sans rejouer la cellule source', () => {
   const result = run(

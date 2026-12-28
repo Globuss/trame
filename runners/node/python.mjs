@@ -2,17 +2,57 @@ import { readSync, writeSync } from 'node:fs'
 
 const limit = 2 * 1024 * 1024
 
+// Podman livre les lignes en fragments arbitraires. Décoder une fois la ligne
+// complète pour ne jamais couper un caractère UTF-8 entre deux lectures.
+export function readFrame(maxBytes, initial = false) {
+  let bytes = Buffer.allocUnsafe(8192)
+  let size = 0
+  let multiline = false
+  for (;;) {
+    if (size === bytes.length) {
+      const larger = Buffer.allocUnsafe(Math.min(bytes.length * 2, maxBytes + 1))
+      bytes.copy(larger)
+      bytes = larger
+    }
+    const n = readSync(0, bytes, size, bytes.length - size)
+    const lf = bytes.subarray(size, size + n).indexOf(10)
+    size += n
+    const line = lf !== -1 && lf === n - 1
+    if (size > maxBytes && !line) throw new Error('Message trop volumineux.')
+    if (initial && !multiline && line) {
+      // Une requête autonome peut être indentée. Elle reste délimitée par EOF.
+      try {
+        const data = JSON.parse(
+          new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)),
+        )
+        if (data && Object.hasOwn(data, 'pythonAliases')) return { data, live: true }
+      } catch {
+        // Si le JSON est incomplet, attendre la fin de la requête.
+      }
+    }
+    multiline ||= lf !== -1
+    if (n && (initial || lf === -1)) continue
+    if (!initial && !line) throw new Error('Une seule ligne JSON est attendue.')
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size))
+    return { text, data: JSON.parse(text), live: false }
+  }
+}
+
+function writeAll(fd, frame) {
+  for (let at = 0; at < frame.length;) {
+    const n = writeSync(fd, frame, at, frame.length - at)
+    if (!n) throw new Error('Canal Python fermé.')
+    at += n
+  }
+}
+
 // Les lectures sur le canal privé peuvent couper une chaîne UTF-8 ou son en-tête.
 function exchange(fd, message) {
   const size = Buffer.byteLength(message)
   const frame = Buffer.allocUnsafe(4 + size)
   frame.writeUInt32BE(size)
   frame.write(message, 4)
-  for (let at = 0; at < frame.length;) {
-    const n = writeSync(fd, frame, at, frame.length - at)
-    if (!n) throw new Error('Canal Python fermé.')
-    at += n
-  }
+  writeAll(fd, frame)
   function read(length) {
     const bytes = Buffer.allocUnsafe(length)
     for (let at = 0; at < length;) {
@@ -25,6 +65,49 @@ function exchange(fd, message) {
   const length = read(4).readUInt32BE()
   if (!length || length > limit + 64) throw new Error('Réponse Python invalide.')
   return read(length).toString('utf8')
+}
+
+function addAlias(names, alias) {
+  if (
+    typeof alias !== 'string' ||
+    !/^[a-z][A-Za-z0-9_]{0,159}$/.test(alias) ||
+    names.has(alias) ||
+    [
+      'constructor',
+      'prototype',
+      'process',
+      'console',
+      'globalThis',
+      'eval',
+      'require',
+      'undefined',
+    ].includes(alias)
+  )
+    throw new Error('Nom de fonction Python invalide ou déjà utilisé.')
+  names.add(alias)
+}
+
+// Le serveur garde la session et la correspondance avec les fonctions publiées.
+// Dans la cellule, seuls les alias autorisés sont appelables.
+export function linkKernel(aliases, inputs, modules = []) {
+  if (!Array.isArray(aliases) || !aliases.length || aliases.length > 64)
+    throw new Error('Liaisons Python invalides.')
+  const names = new Set([...Object.keys(inputs), ...modules.map((m) => m.namespace)])
+  for (const alias of aliases) addAlias(names, alias)
+  return bridge(aliases, (alias, args) => {
+    writeAll(1, Buffer.from('{"invoke":' + JSON.stringify(alias) + ',"args":' + args + '}\n'))
+    const { text, data: reply } = readFrame(limit + 64)
+    if (
+      !reply ||
+      typeof reply !== 'object' ||
+      Object.keys(reply).length !== 1 ||
+      !(Object.hasOwn(reply, 'value') || (typeof reply.error === 'string' && reply.error.length))
+    )
+      throw new Error('Réponse Python invalide.')
+    if (Object.hasOwn(reply, 'value') && Buffer.byteLength(JSON.stringify(reply.value)) > limit)
+      return '{"error":"Résultat Python trop volumineux (2 Mio maximum)."}'
+    return text
+  })
 }
 
 export function linkPython(groups, inputs, modules = []) {
@@ -49,37 +132,25 @@ export function linkPython(groups, inputs, modules = []) {
     total += Buffer.byteLength(source)
     if (total > 4 * limit) throw new Error('Sources Python trop volumineuses.')
     for (const [alias, name] of Object.entries(aliases)) {
-      if (
-        ++count > 64 ||
-        !/^[a-z][A-Za-z0-9_]{0,159}$/.test(alias) ||
-        names.has(alias) ||
-        [
-          'constructor',
-          'prototype',
-          'process',
-          'console',
-          'globalThis',
-          'eval',
-          'require',
-          'undefined',
-        ].includes(alias) ||
-        typeof name !== 'string' ||
-        !/^[a-z][A-Za-z0-9_]{0,63}$/.test(name)
-      )
+      if (++count > 64 || typeof name !== 'string' || !/^[a-z][A-Za-z0-9_]{0,63}$/.test(name))
         throw new Error('Nom de fonction Python invalide ou déjà utilisé.')
-      names.add(alias)
+      addAlias(names, alias)
     }
   }
   const { value, error } = JSON.parse(exchange(fd, JSON.stringify(groups)))
   if (error) throw new Error(error)
+  return bridge(value, (alias, args) => exchange(fd, '[' + JSON.stringify(alias) + ',' + args + ']'))
+}
+
+function bridge(aliases, call) {
   return {
-    aliases: JSON.stringify(value),
+    aliases: JSON.stringify(aliases),
     invoke(alias, args) {
       // Ne laisser ni objet ni exception Node traverser le contexte de la cellule.
       if (typeof args !== 'string' || Buffer.byteLength(args) > limit)
         return '{"error":"Arguments Python invalides ou trop volumineux (2 Mio maximum)."}'
       try {
-        return exchange(fd, '[' + JSON.stringify(alias) + ',' + args + ']')
+        return call(alias, args)
       } catch {
         return '{"error":"La fonction Python a interrompu le calcul."}'
       }

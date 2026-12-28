@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import { types } from 'node:util'
 import { createContext, runInContext, Script } from 'node:vm'
 import { attachRust, encodeRustModules } from './rust.mjs'
-import { attachPython, linkPython } from './python.mjs'
+import { attachPython, linkKernel, linkPython, readFrame } from './python.mjs'
 
 const MiB = 1024 * 1024
 const logLimit = 64 * 1024
@@ -15,17 +14,19 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function request() {
-  let data
-  try {
-    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(0)))
-  } catch {
-    throw new Error('Une seule requête JSON est attendue.')
-  }
+function request(data, live) {
   if (
     !isRecord(data) ||
     Object.keys(data).some(
-      (key) => !['language', 'source', 'inputs', 'files', 'rustModules', 'pythonBindings'].includes(key),
+      (key) =>
+        ![
+          'language',
+          'source',
+          'inputs',
+          'files',
+          'rustModules',
+          live ? 'pythonAliases' : 'pythonBindings',
+        ].includes(key),
     )
   )
     throw new Error('Requête invalide.')
@@ -49,8 +50,9 @@ function request() {
   if (Buffer.byteLength(source) > 2 * MiB || Buffer.byteLength(encoded) > 8 * MiB)
     throw new Error('Code ou entrées de cellule trop volumineux.')
   const rust = rustModules === undefined ? undefined : encodeRustModules(rustModules, inputs)
-  const python =
-    pythonBindings === undefined ? undefined : linkPython(pythonBindings, inputs, rustModules)
+  let python
+  if (live) python = linkKernel(data.pythonAliases, inputs, rustModules)
+  else if (pythonBindings !== undefined) python = linkPython(pythonBindings, inputs, rustModules)
   return { language, source, encoded, rust, python }
 }
 
@@ -140,11 +142,24 @@ let rejected = false
 process.on('unhandledRejection', () => {
   rejected = true
 })
+
+let live = false
+let response
 try {
-  const response = run(request())
+  let data
+  try {
+    const frame = readFrame(12 * MiB, true)
+    data = frame.data
+    live = frame.live
+  } catch {
+    throw new Error('Une seule requête JSON est attendue.')
+  }
+  response = run(request(data, live))
   await setImmediate()
   if (rejected) throw new Error(promiseError)
-  process.stdout.write(response)
 } catch (error) {
-  process.stdout.write(JSON.stringify({ error: message(error) }))
+  response = JSON.stringify({ error: message(error) })
 }
+process.stdout.write(live ? response + '\n' : response)
+// Le canal se ferme à l'initiative du serveur après lecture du résultat final.
+if (live) process.stdin.resume()
