@@ -14,6 +14,9 @@ import { SqlHistory } from './sqlHistory'
 describe('Reconnaître le contenu d’une nouvelle note', () => {
   it.each([
     ['SELECT mois, ca FROM ventes', 'sql'],
+    ['UPDATE ventes SET prix = 3', 'sql'],
+    ['INSERT INTO ventes VALUES (42)', 'sql'],
+    ['DELETE FROM ventes WHERE prix < 0', 'sql'],
     ['-- synthèse\nwith total as (select 42) select * from total', 'sql'],
     ['def total(lignes):\n    return len(lignes)', 'python'],
     ['from math import sqrt', 'python'],
@@ -444,6 +447,38 @@ function salesVersions({ doc, sqlVersions }: ReturnType<typeof fixture>) {
 }
 
 describe('Choisir une version SQL après le nom de la table', () => {
+  it.each(['UPDATE ', 'INSERT INTO ', 'DELETE FROM '])(
+    'lie une cible modifiable après %s',
+    async (prefix) => {
+      const editor = await complete('sql', prefix + '@', undefined, ({ doc }) => {
+        doc.cells.push({
+          id: 'csv',
+          name: 'fichier',
+          type: 'data',
+          source: '',
+          delimited: 'csv',
+          dependsOn: [],
+        })
+      })
+      expect(editor.labels).toEqual(['@ventes'])
+      expect(editor.choose('@ventes')).toBe(prefix + 'ventes')
+      expect(editor.onReference).toHaveBeenCalledWith('prices')
+    },
+  )
+  it('propose les colonnes à modifier et les versions en lecture seule', async () => {
+    const target = await complete('sql', 'DELETE FROM ventes@', undefined, salesVersions)
+    expect(target.labels).not.toContain('@v1')
+    const copy = await complete(
+      'sql',
+      'INSERT INTO ventes SELECT * FROM ventes@',
+      undefined,
+      salesVersions,
+    )
+    expect(copy.labels).toEqual(['@v2', '@v1'])
+    const update = await complete('sql', 'UPDATE ventes SET ', undefined, linkedTable)
+    expect(update.labels).toContain('Prix TTC')
+    expect(update.choose('Prix TTC')).toBe('UPDATE ventes SET "Prix TTC"')
+  })
   it('propose les versions récentes en premier et lie seulement au choix, sans exécuter', async () => {
     const editor = await complete('sql', 'SELECT * FROM ventes@', undefined, salesVersions)
     expect(editor.labels).toEqual(['@v2', '@v1'])

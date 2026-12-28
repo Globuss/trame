@@ -22,7 +22,14 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import { tags as t } from '@lezer/highlight'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, Table2, X } from 'lucide-react'
-import { linkedLabel, type Cell, type CellType, type Notebook } from '@trame/domain'
+import {
+  linkedLabel,
+  sqlMutationTarget,
+  writableTable,
+  type Cell,
+  type CellType,
+  type Notebook,
+} from '@trame/domain'
 import { isKernelLanguage } from '@trame/execution-contract'
 import {
   detectContent,
@@ -179,23 +186,37 @@ function sqlCompletions(
   const to = quoted ? node.to : ctx.pos
   const query = ref?.query ?? ctx.state.sliceDoc(from + Number(quoted), ctx.pos).toLowerCase()
   const left = ctx.state.sliceDoc(Math.max(0, from - 150), from)
-  if (/\b(?:FROM|JOIN)\s+$/i.test(left)) {
+  const writing = /\b(?:UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+$/i.test(left)
+  if (writing || /\b(?:FROM|JOIN)\s+$/i.test(left)) {
     const options = referenceCandidates(doc, cell)
-      .filter(
-        (target) =>
-          target.name.startsWith(query) &&
-          (['data', 'sql', 'chart'].includes(target.type) ||
-            tableColumns(outputs?.[target.id]) !== null),
-      )
+      .filter((target) => {
+        if (!target.name.startsWith(query)) return false
+        const receipt = outputs?.[target.id]?.mutation?.writerId === target.id
+        if (writing) return writableTable(target) && !target.disabled && !receipt
+        return (
+          !receipt &&
+          (['data', 'sql', 'chart'].includes(target.type) || tableColumns(outputs?.[target.id]) !== null)
+        )
+      })
       .map((target) => referenceOption(current, target, Boolean(ref)))
-    return options.length ? { from, to, options, filter: false } : null
+    return writing || options.length ? { from, to, options, filter: false } : null
   }
   if (ref) return null
   const qualifier = /"?([a-z]\w*)"?\.$/i.exec(left)?.[1].toLowerCase()
-  if (!query && !ctx.explicit && !qualifier && !quoted && !/\b(?:select|where|by|on)\s+$/i.test(left))
+  const assignment = /\bSET\s+$/i.test(left) && sqlMutationTarget(ctx.state.sliceDoc(0, from))
+  if (
+    !assignment &&
+    !query &&
+    !ctx.explicit &&
+    !qualifier &&
+    !quoted &&
+    !/\b(?:select|where|by|on)\s+$/i.test(left)
+  )
     return null
   const aliases = sqlAliases(ctx)
-  const tables = doc.cells.filter((target) => cell.dependsOn.includes(target.id))
+  const tables = doc.cells.filter(
+    (target) => cell.dependsOn.includes(target.id) && (!assignment || target.name === assignment.name),
+  )
   const fields: { name: string; table: Cell; alias: string }[] = []
   const counts = new Map<string, number>()
   for (const table of tables) {
@@ -218,7 +239,7 @@ function sqlCompletions(
       apply: prefix + sqlIdentifier(name),
     }
   })
-  if (!qualifier && !quoted) {
+  if (!assignment && !qualifier && !quoted) {
     for (const target of tables) {
       if (target.name.startsWith(query)) options.push(referenceOption(current, target, false))
     }

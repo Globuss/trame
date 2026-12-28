@@ -92,7 +92,11 @@ export function detectContent(source: string): Suggestion | null {
 
   const code = (...languages: Language[]): Suggestion => ({ kind: 'code', languages, source })
   const query = text.replace(/^(?:--[^\n]*\n\s*)+/, '')
-  if (/^(?:select\s+\S|with\s+(?:recursive\s+)?\w+\s+as\s*\(|values\s*\()/i.test(query))
+  if (
+    /^(?:select\s+\S|with\s+(?:recursive\s+)?\w+\s+as\s*\(|values\s*\(|update\s+\S+\s+set\s+\S|insert\s+into\s+\S|delete\s+from\s+\S)/i.test(
+      query,
+    )
+  )
     return code('sql')
 
   const body = text.replace(/^(?:(?:#|\/\/)[^\n]*\n\s*)+/, '')
@@ -179,6 +183,7 @@ const schemas = new WeakMap<unknown[], string[] | null>()
 
 export function tableColumns(output?: Output): string[] | null {
   if (!output || output.stale || output.error || !Array.isArray(output.value)) return null
+  if (output.emptySchema) return output.emptySchema.map((column) => column.name)
   const rows: unknown[] = output.value
   const known = schemas.get(rows)
   if (known !== undefined) return known

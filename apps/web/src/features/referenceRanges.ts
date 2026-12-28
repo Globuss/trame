@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import { sqlTables, type CellType } from '@trame/domain'
+import { sqlMutationTarget, sqlTables, type CellType } from '@trame/domain'
 import { noteReference } from '@/lib/noteValue'
 
 export type LinkedSymbol = { token: string; cellId: string; kind: 'function' | 'value' }
@@ -72,8 +72,11 @@ export function referenceRanges(
     const first = tree.resolveInner(start, 1)
     if (first.from < start && /String|Comment/.test(first.name)) start = first.to
     if (start >= to) return ranges
-    for (const ref of sqlTables(state.sliceDoc(start, to + 256)))
-      add(ref.name, start + ref.from, start + ref.to, ref.revision)
+    const source = state.sliceDoc(start, to + 256)
+    const target = start === 0 ? sqlMutationTarget(source) : undefined
+    if (target) add(target.name, target.from, target.to, target.revision)
+    for (const ref of sqlTables(source))
+      if (ref.from !== target?.from) add(ref.name, start + ref.from, start + ref.to, ref.revision)
     return ranges
   }
 

@@ -99,6 +99,14 @@ describe('Repérage des entrées liées dans le texte visible', () => {
     expect(ranges.map((r) => r.text)).toEqual(['"VENTES" VERSION AS OF 2', 'ventes@v1', '[prix]'])
     expect(ranges.map((r) => r.revision)).toEqual([2, 1, undefined])
   })
+  it('distingue la table modifiée des versions utilisées en lecture', () => {
+    expect(matches('sql', 'INSERT INTO "ventes" SELECT * FROM ventes@v4').map((r) => r.text)).toEqual([
+      '"ventes"',
+      'ventes@v4',
+    ])
+    expect(matches('sql', 'DELETE FROM ventes')).toHaveLength(1)
+    expect(matches('sql', 'UPDATE ventes SET prix = 10')).toMatchObject([{ text: 'ventes' }])
+  })
   it('emploie la grammaire des notes et ignore le code Markdown', () => {
     const doc = [
       '{{prix}} et {{ ventes[0]["Prix TTC"] }}',

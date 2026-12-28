@@ -4,7 +4,7 @@ import {
   type Completion,
   type CompletionContext,
 } from '@codemirror/autocomplete'
-import { linkedFormat, sqlTables, type Cell, type Notebook } from '@trame/domain'
+import { linkedFormat, sqlMutationTarget, sqlTables, type Cell, type Notebook } from '@trame/domain'
 import { referenceCandidates } from '@/lib/detection'
 import type { Session } from '@/lib/session'
 import { isQueryVersion, sqlVersionDate } from '@/lib/sql-query'
@@ -28,8 +28,10 @@ export function sqlVersionPrefix(ctx: CompletionContext) {
 export function sqlVersionCompletions(ctx: CompletionContext, prefix: string, current: Current) {
   const { cell, doc, sqlVersions } = current()
   if (!sqlVersions) return null
-  const table = sqlTables(ctx.state.sliceDoc(0, ctx.pos)).at(-1)
+  const source = ctx.state.sliceDoc(0, ctx.pos)
+  const table = sqlTables(source).at(-1)
   if (!table || table.to !== ctx.pos || table.revision === undefined) return null
+  if (sqlMutationTarget(source)?.from === table.from) return null
   const target = referenceCandidates(doc, cell).find((c) => c.name === table.name)
   if (!target || target.type === 'parameter' || linkedFormat(target)) return null
 
@@ -43,7 +45,8 @@ export function sqlVersionCompletions(ctx: CompletionContext, prefix: string, cu
     const label = '@v' + entry.revision
     if (!label.startsWith(prefix) || !isQueryVersion(entry)) continue
     const detached = sqlHistory.detachedVersion(cell.id, target.name, entry.revision)
-    const detail = entry.summary + ', ' + sqlVersionDate.format(new Date(entry.at))
+    const operation = entry.mutation ? entry.mutation.operation + ', ' : ''
+    const detail = operation + entry.summary + ', ' + sqlVersionDate.format(new Date(entry.at))
     const option: Completion = {
       label,
       type: 'constant',

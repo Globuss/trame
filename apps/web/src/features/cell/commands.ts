@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { linkedFormat, type Cell, type Command } from '@trame/domain'
+import { linkedFormat, sqlMutationTarget, type Cell, type Command } from '@trame/domain'
 import { asError, type Session } from '@/lib/session'
 import { readConfig, type ChartConfig } from './settings'
 
@@ -58,12 +58,18 @@ export function cellCommands(
     if (name && !current.bindings?.some((b) => b.cellId === id && b.name === name)) {
       const bindings = [...(current.bindings ?? []), { cellId: id, name, alias: alias ?? name }]
       send({ type: 'update', id: cell.id, patch: { dependsOn, bindings } })
-    } else if (dependsOn !== current.dependsOn) {
-      const file = linkedFormat(doc.cells.find((c) => c.id === id))
+    } else if (!name) {
+      const input = doc.cells.find((c) => c.id === id)
+      const duckdb =
+        current.type === 'sql' &&
+        current.engine !== 'duckdb' &&
+        input &&
+        (linkedFormat(input) || sqlMutationTarget(current.source)?.name === input.name)
+      if (!duckdb && dependsOn === current.dependsOn) return
       send({
         type: 'update',
         id: cell.id,
-        patch: { dependsOn, ...(file && current.type === 'sql' && { engine: 'duckdb' }) },
+        patch: { dependsOn, ...(duckdb && { engine: 'duckdb' }) },
       })
     }
   }

@@ -1,7 +1,8 @@
-import { linkedFormat } from '@trame/domain'
 import {
   affectedCells,
   defaultParameter,
+  linkedFormat,
+  sqlMutationTarget,
   type Cell,
   type CellType,
   type Command,
@@ -86,7 +87,10 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
     sources[type],
     sourceDoc && ['chart', 'sql'].includes(type) ? [sourceDoc.id] : [],
   )
-  if (type === 'sql' && (linkedFormat(sourceDoc) || sourceDoc?.engine === 'duckdb'))
+  if (
+    type === 'sql' &&
+    (linkedFormat(sourceDoc) || sourceDoc?.engine === 'duckdb' || output?.emptySchema)
+  )
     cell.engine = 'duckdb'
   return { cell, preview: type === 'chart' && !!graph.x && !!graph.y }
 }
@@ -138,7 +142,12 @@ export function planConversion(
   const name = isNewNote(cell) && focus === id ? freshName(current.doc, outputName(to)) : undefined
   const engine =
     to === 'sql' &&
-    current.doc.cells.some((c) => dependsOn.includes(c.id) && (linkedFormat(c) || c.engine === 'duckdb'))
+    (sqlMutationTarget(text) ||
+      current.doc.cells.some(
+        (c) =>
+          dependsOn.includes(c.id) &&
+          (linkedFormat(c) || c.engine === 'duckdb' || current.results[c.id]?.emptySchema),
+      ))
       ? 'duckdb'
       : undefined
   const command: Extract<Command, { type: 'convert' }> = {

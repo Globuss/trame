@@ -14,6 +14,14 @@ function setup(...cells: Cell[]) {
 }
 
 describe('Relier les entrées du carnet', () => {
+  it('choisit DuckDB quand une complétion lie la cible d’un UPDATE', () => {
+    const table = makeCell('data', 'ventes', '[]')
+    const { cell, commands, kernel } = setup(makeCell('sql', 'corriger', 'UPDATE ventes'), table)
+    commands().reference(table.id)
+    expect(cell()).toMatchObject({ dependsOn: [table.id], engine: 'duckdb' })
+    expect(kernel.run).not.toHaveBeenCalled()
+  })
+
   it('conserve les fonctions Python ajoutées successivement et délie uniquement la dernière référence', () => {
     const source = makeCell('python', 'tarifs', '')
     const { cell, commands, kernel } = setup(makeCell('typescript', 'bilan', ''), source)

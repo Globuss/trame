@@ -9,6 +9,13 @@ const table = makeCell('data', 'ventes', JSON.stringify(rows))
 const parquet = { ...makeCell('data', 'archive', ''), parquet: true as const }
 
 describe('Préparation des cellules dans le carnet', () => {
+  it('propose DuckDB pour une écriture collée sans élargir les entrées autorisées', () => {
+    const note = makeCell('markdown', 'note', 'UPDATE ventes SET total = 3')
+    const state = { doc: blank('Analyse', [table, note]), results: {} }
+    const { command } = planConversion(state, note, 'sql', note.source)
+    expect(command).toMatchObject({ engine: 'duckdb', dependsOn: [] })
+  })
+
   it('ajoute Rust sans parcourir ni lier automatiquement les résultats précédents', () => {
     const source = makeCell('python', 'donnees', '[]')
     const note = makeCell('markdown', 'note', '')
