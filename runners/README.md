@@ -32,13 +32,22 @@ npm run runners:smoke
 npm run start:podman
 ```
 
-La construction nécessite l’accès aux images de base et aux paquets Python. Les contextes de construction sont limités par les fichiers `.containerignore`. Les étiquettes des bases Python 3.13 et Node 24 peuvent évoluer. Les versions des paquets Python figurent dans [requirements.txt](python/requirements.txt). Pour verrouiller aussi la chaîne de construction, utiliser ses propres bases contrôlées par digest et vérifier les paquets avant publication.
+La construction nécessite l’accès aux images de base, aux paquets Python, à la cible Rust et aux bibliothèques du fichier [Cargo.lock](rust/Cargo.lock). Pour conserver un profil plus léger, choisir `npm run runners:build -- --without-rust`. Les contextes de construction sont limités par les fichiers `.containerignore`. Les étiquettes des bases Python 3.13 et Node 24 peuvent évoluer. Les versions des paquets Python figurent dans [requirements.txt](python/requirements.txt). Pour verrouiller aussi la chaîne de construction, utiliser ses propres bases contrôlées par digest et vérifier les paquets avant publication.
 
 Le script écrit les **identifiants locaux** des images construites dans `.runners.generated.local`, ignoré par Git. Une reconstruction remplace ce fichier. Le service utilise les identifiants en mémoire au démarrage et interdit le téléchargement d’images pendant les calculs. Relancer le serveur après un changement. Sans profil personnalisé, `npm start` garde le mode navigateur, même si ce fichier existe.
 
-Le profil **Analyse** propose Python, SQLite, DuckDB, JavaScript et TypeScript. Les scripts Node sont synchrones et TypeScript est transformé sans contrôle de types. Laisser une expression à la fin de la cellule pour transmettre son résultat. En Python, la dernière expression peut notamment être un DataFrame pandas. Chaque moteur reçoit les entrées nommées par le graphe. Les paramètres SQL sont des tables à une colonne `value`.
+Le profil **Analyse** propose Python, SQLite, DuckDB, JavaScript, TypeScript et Rust. Les scripts Node sont synchrones et TypeScript est transformé sans contrôle de types. Laisser une expression à la fin de la cellule pour transmettre son résultat. En Python, la dernière expression peut notamment être un DataFrame pandas. Chaque moteur reçoit les entrées nommées par le graphe. Les paramètres SQL sont des tables à une colonne `value`.
 
 Dans **Environnement**, sélectionner un profil et autoriser son utilisation pour le carnet ouvert. Le changement vide les résultats courants et la référence de comparaison. Les révisions déjà enregistrées gardent leur provenance. Le choix n’est ni exporté avec le document ni réactivé lors d’une restauration. Les appels de fonctions Python depuis TypeScript et les sessions interactives restent réservés au navigateur. Les plans incompatibles sont refusés avant le premier calcul, sans repli automatique.
+
+## Cellules Rust
+
+Dans **Simulation Rust**, choisir un profil qui inclut Python, Rust et TypeScript. Un premier calcul à 80 unités doit donner 50 % au septième jour. Le serveur lit le profil au démarrage. Après mise à niveau, relancer `npm run build`, `npm run runners:build` puis `npm run start:podman`. Vérifier que `/api/runners` répond sur la même origine que le carnet. Un statut 404 indique une API absente de cette instance. Une réponse avec `enabled: false` indique un serveur démarré sans profil.
+
+- Écrire le corps du calcul Rust sans `fn main`. Taper `@` pour lier une entrée et insérer par exemple `inputs["ventes"]`. Les entrées sont des `serde_json::Value`. Terminer par une expression sans point-virgule convertible en `Value`, ou utiliser `json!` pour construire un objet ou un tableau. Convertir en texte les entiers hors de la plage exacte de JavaScript avant publication.
+- Le [runner](rust/runner.mjs) invoque Rust 1.91.1, édition 2021, avec optimisations, dans le conteneur. Le [pont JSON](rust/bridge.rs) et ses dépendances sont compilés à la construction de l’image. Aucune installation Cargo en cours de calcul. Le module WebAssembly cible `wasm32-wasip1` et s’exécute dans le même conteneur via WASI, sans dossier préouvert. Le programme est mono-thread et ne dispose pas des extensions natives de l’hôte. La limite du profil couvre la compilation et le calcul.
+- L’onglet peut réutiliser jusqu’à quatre modules par carnet et profil. Le serveur authentifie chaque module en le liant à la version du profil et à la source. Il conserve uniquement une clé éphémère. Le cache exclut les entrées du calcul, qui sont relues à chaque exécution. Le binaire peut contenir des constantes du code. Un arrêt en cours de calcul, un changement de profil ou l’effacement des résultats vide ce cache. Les modules restent absents des sauvegardes et du registre.
+- Le protocole Rust permet au runner de renvoyer le module dans `wasm`. L’API remet à l’onglet un champ facultatif `ticket`, qui contient le module authentifié. Seule l’API peut le réinjecter dans le conteneur après vérification. Un redémarrage du serveur invalide le cache et provoque une nouvelle compilation. Les modules dépassant 384 Kio ne sont pas mis en cache. Les limites JSON restent inchangées.
 
 ## Profils personnalisés
 
@@ -58,7 +67,7 @@ TRAME_RUNNERS="$(cat .runners.custom.local)" npm start
 | Clé | Règle |
 | --- | --- |
 | `id`, `label` | Identifiant unique en minuscules, chiffres et tirets commençant par une lettre. Libellé public de 60 caractères maximum. |
-| `images` | Un identifiant local `sha256:` suivi de 64 chiffres hexadécimaux par moteur autorisé. Noms possibles `python`, `sql`, `duckdb`, `javascript`, `typescript`. |
+| `images` | Un identifiant local `sha256:` suivi de 64 chiffres hexadécimaux par moteur autorisé. Noms possibles `python`, `sql`, `duckdb`, `javascript`, `typescript`, `rust`. |
 | `cpus` | 1 à 8, par défaut 1 |
 | `memoryMiB` | 128 à 8 192, par défaut 512. Analyse utilise 768 Mio. |
 | `timeoutMs` | 1 000 à 300 000, par défaut 30 000. Ce délai inclut la création du conteneur après le transfert. |

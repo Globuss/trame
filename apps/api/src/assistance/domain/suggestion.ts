@@ -1,5 +1,7 @@
+import { kernelLanguages } from '@trame/execution-contract'
+
 export type Provider = 'ollama' | 'openrouter'
-const languages = ['python', 'sql', 'duckdb', 'javascript', 'typescript', 'markdown'] as const
+const languages = [...kernelLanguages, 'markdown'] as const
 export type SuggestionRequest = {
   provider: Provider
   instruction: string

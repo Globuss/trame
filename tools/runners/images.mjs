@@ -17,7 +17,7 @@ export function localConnection() {
   return ['--url=unix://' + socket]
 }
 
-export function buildAnalysisProfile({ noPull = false } = {}) {
+export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
   const connection = localConnection()
   const run = (args, verbose = false) =>
     execFileSync('podman', [...connection, ...args], {
@@ -49,7 +49,14 @@ export function buildAnalysisProfile({ noPull = false } = {}) {
   return {
     id: 'analyse',
     label: 'Analyse',
-    images: { python, sql: python, duckdb: python, javascript, typescript: javascript },
+    images: {
+      python,
+      sql: python,
+      duckdb: python,
+      javascript,
+      typescript: javascript,
+      ...(rust && { rust: image('rust') }),
+    },
     cpus: 1,
     memoryMiB: 768,
     timeoutMs: 30000,

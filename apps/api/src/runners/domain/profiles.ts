@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
+import { isKernelLanguage, type KernelLanguage as Language } from '@trame/execution-contract'
 import { exact, record, reject } from './errors'
 
-export const languages = ['python', 'sql', 'duckdb', 'javascript', 'typescript'] as const
-export type Language = (typeof languages)[number]
-export const MiB = 1024 * 1024
+export { kernelLanguages as languages, MiB } from '@trame/execution-contract'
+export type { Language }
+
 export interface Profile {
   id: string
   label: string
@@ -32,13 +33,9 @@ function profile(raw: unknown): Profile {
     reject('invalid')
   const images: Profile['images'] = {}
   for (const [key, value] of Object.entries(record(p.images))) {
-    if (
-      !languages.includes(key as Language) ||
-      typeof value !== 'string' ||
-      !/^sha256:[a-f0-9]{64}$/.test(value)
-    )
+    if (!isKernelLanguage(key) || typeof value !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(value))
       reject('invalid')
-    images[key as Language] = value
+    images[key] = value
   }
   if (!Object.keys(images).length) reject('invalid')
   const settings = {

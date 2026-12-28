@@ -127,8 +127,8 @@ Le champ de réponse `source` contient alors du texte JSON. Un modèle doit pren
 }
 ```
 
-- Une proposition comporte de 1 à 10 cellules. Les types acceptés sont `markdown`, `python`, `javascript`, `typescript`, `sql`, `data`, `parameter` et `chart`. Un paramètre possède un libellé, un type de contrôle et une valeur, sans dépendance. Les données sont une liste d’objets simples. Un graphique exige une entrée et un objet de configuration avec `x`, `y` et `kind` égal à `bar` ou `line`.
-- `provider` vaut `ollama` ou `openrouter`. Pour une cellule, `language` vaut `markdown`, `sql` (SQLite), `duckdb`, `python`, `javascript` ou `typescript`. Le dialecte SQL suit le moteur choisi. Les tables liées et les fichiers sont exclus de la demande. Les propositions de carnets entiers utilisent SQLite par défaut.
+- Une proposition comporte de 1 à 10 cellules. Les types acceptés sont `markdown`, `python`, `javascript`, `typescript`, `rust`, `sql`, `data`, `parameter` et `chart`. Un paramètre possède un libellé, un type de contrôle et une valeur, sans dépendance. Les données sont une liste d’objets simples. Un graphique exige une entrée et un objet de configuration avec `x`, `y` et `kind` égal à `bar` ou `line`.
+- `provider` vaut `ollama` ou `openrouter`. Pour une cellule, `language` vaut `markdown`, `sql` (SQLite), `duckdb`, `python`, `javascript`, `typescript` ou `rust`. Le dialecte SQL suit le moteur choisi. Les tables liées et les fichiers sont exclus de la demande. Les propositions de carnets entiers utilisent SQLite par défaut.
 - La consigne est obligatoire. Limites de 4 000 caractères pour la consigne et 24 000 pour la source facultative, comptés en unités UTF-16. Le corps JSON entier doit tenir dans 64 Kio.
 - Le serveur accepte deux générations simultanées par processus, avec un délai de 60 secondes. Il demande au modèle au plus 2 048 jetons de sortie. Il refuse les réponses de plus de 512 Kio après décompression, les propositions vides ou dépassant 24 000 unités UTF-16 et les demandes d’appel d’outils.
 

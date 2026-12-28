@@ -1,0 +1,6 @@
+**
+!Containerfile
+!Cargo.toml
+!Cargo.lock
+!bridge.rs
+!runner.mjs

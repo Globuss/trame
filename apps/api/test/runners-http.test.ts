@@ -179,6 +179,37 @@ test('transmet au moteur le contrat de cellule, sans les détails du profil dans
   ])
 })
 
+test('Rust reçoit les données nommées uniquement avec une image configurée dans le profil', async (t) => {
+  const rust = 'sha256:' + 'c'.repeat(64)
+  const env = {
+    TRAME_RUNNERS: JSON.stringify([{ ...configuration, images: { ...configuration.images, rust } }]),
+  }
+  const [enabled] = profiles(env)
+  const job = {
+    language: 'rust',
+    source: 'inputs["seuil"].as_u64().unwrap() * 2',
+    inputs: { seuil: 21 },
+    files: [],
+  }
+  const absent = await listen(t)
+  assert.equal((await absent.post(frame(job))).status, 409)
+  assert.equal(absent.jobs.length, 0)
+
+  const api = await listen(t, { env })
+  const request = { ...job, version: enabled.version }
+  assert.equal((await api.post(frame({ ...request, interactive: true }))).status, 400)
+  assert.equal((await api.post(frame({ ...request, bindings: [] }))).status, 400)
+  const file = Buffer.from('PAR1prixPAR1')
+  assert.equal(
+    (await api.post(frame({ ...request, files: [{ name: 'prix', size: file.length }] }, [file]))).status,
+    400,
+  )
+  assert.equal((await api.post(frame(request))).status, 200)
+  assert.equal(api.jobs.length, 1)
+  assert.equal(api.jobs[0].image, rust)
+  assert.deepEqual(api.jobs[0].stdin, json(job))
+})
+
 test('distingue une erreur de cellule des sorties invalides sans en recopier le contenu', async (t) => {
   const problem = { error: 'Colonne manquante.' }
   const invalid = [
@@ -294,4 +325,49 @@ test('au délai du profil le moteur reçoit une annulation et sa sortie tardive 
   assert.equal(interrupted, true)
   assert.equal(res.status, 504)
   assert.doesNotMatch(await res.text(), /tardif/)
+})
+
+test('réutiliser une compilation Rust uniquement pour son code et son profil, indépendamment des entrées', async (t) => {
+  const wasm = 'AGFzbQEAAAA='
+  const env = {
+    TRAME_RUNNERS: JSON.stringify([
+      { ...configuration, images: { rust: image } },
+      { ...configuration, id: 'autre', images: { rust: image } },
+    ]),
+  }
+  const [first, other] = profiles(env)
+  const api = await listen(t, {
+    env,
+    execute: async (job) => {
+      const data = JSON.parse(job.stdin.toString())
+      return json({ ...success, ...(!data.wasm && { wasm }) })
+    },
+  })
+  const fields = {
+    version: first.version,
+    language: 'rust',
+    source: 'inputs["seuil"].clone()',
+    inputs: { seuil: 6 },
+  }
+  const response = await api.post(frame(fields))
+  assert.equal(response.status, 200)
+  const { ticket } = await response.json()
+  assert.ok(ticket)
+  const invoke = async (patch: Record<string, unknown>) => {
+    const result = await api.post(frame({ ...fields, ticket, ...patch }))
+    assert.equal(result.status, 200)
+    return JSON.parse(api.jobs.at(-1)!.stdin.toString())
+  }
+  assert.deepEqual(await invoke({ inputs: { seuil: 18 } }), {
+    language: 'rust',
+    source: fields.source,
+    inputs: { seuil: 18 },
+    files: [],
+    wasm,
+  })
+  assert.equal((await invoke({ source: '42' })).wasm, undefined)
+  assert.equal((await invoke({ profile: other.id, version: other.version })).wasm, undefined)
+  assert.equal((await invoke({ ticket: ticket.slice(0, -2) + 'xx' })).wasm, undefined)
+  assert.equal((await api.post(frame({ ...fields, wasm }))).status, 400)
+  assert.equal((await api.post(frame({ ...fields, ticket: 42 }))).status, 400)
 })

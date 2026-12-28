@@ -35,7 +35,9 @@ try {
   async function run(language, source, inputs = {}, options = {}) {
     const { id, version } = catalog.profiles[options.short ? 1 : 0]
     const files = options.parquet ? [{ name: 'essai', size: options.parquet.length }] : []
-    const meta = Buffer.from(JSON.stringify({ profile: id, version, language, source, inputs, files }))
+    const meta = Buffer.from(
+      JSON.stringify({ profile: id, version, language, source, inputs, files, ticket: options.ticket }),
+    )
     const length = Buffer.alloc(4)
     length.writeUInt32BE(meta.length)
     const response = await fetch(url + '/run', {
@@ -53,7 +55,7 @@ try {
       return
     }
     assert.equal(data.error, undefined)
-    return data.value
+    return options.details ? data : data.value
   }
   const limits = await run(
     'python',
@@ -82,6 +84,30 @@ status=dict(line.strip().split(':',1) for line in open('/proc/self/status'))
   const total = await run('sql', 'SELECT sum(n) AS n FROM lignes', { lignes })
   const double = await run('javascript', 'total[0].n * 2', { total })
   assert.equal(await run('typescript', 'const n: number = double; n', { double }), 42)
+  if (profile.images.rust) {
+    const source = `let total: u64 = inputs["lignes"].as_array().unwrap().iter()
+    .map(|r| r["n"].as_u64().unwrap()).sum();
+println!("{} lignes", inputs["lignes"].as_array().unwrap().len());
+json!({"total":total})`
+    const first = await run('rust', source, { lignes }, { details: true })
+    assert.deepEqual(first.value, { total: 21 })
+    assert.equal(first.stdout, '2 lignes\n')
+    assert.ok(first.ticket)
+    const second = await run(
+      'rust',
+      source,
+      { lignes: [{ n: 2 }, { n: 3 }] },
+      { details: true, ticket: first.ticket },
+    )
+    assert.deepEqual(second, { value: { total: 5 }, stdout: '2 lignes\n' })
+    const ts = await run('typescript', 'const n: number = calcul.total; n * 2', { calcul: first.value })
+    assert.equal(ts, 42)
+    await run('rust', 'let x = ;', {}, { error: /ligne 1/ })
+    await run('rust', '1u64 << 60', {}, { error: /entiers/ })
+    console.log(
+      'Python, Rust et TypeScript vérifiés avec recompilation évitée après modification des entrées.',
+    )
+  }
   await run('python', 'print("a"*65537)', {}, { error: /64 Kio/ })
   await run(
     'duckdb',

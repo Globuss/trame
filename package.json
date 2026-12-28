@@ -16,7 +16,7 @@
     "runners:smoke": "node tools/runners/smoke.mjs",
     "start:podman": "node tools/start.mjs --production --podman",
     "start": "node tools/start.mjs --production",
-    "test": "nx run-many -t test --projects=api,web,domain,kernels",
+    "test": "nx run-many -t test --projects=api,web,domain,kernels,execution-contract",
     "nx": "nx"
   },
   "dependencies": {
@@ -24,6 +24,7 @@
     "@codemirror/lang-javascript": "^6",
     "@codemirror/lang-markdown": "^6",
     "@codemirror/lang-python": "^6",
+    "@codemirror/lang-rust": "^6.0.2",
     "@codemirror/lang-sql": "^6",
     "@codemirror/language": "^6",
     "@codemirror/state": "^6.7.6",

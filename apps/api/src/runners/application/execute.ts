@@ -47,7 +47,7 @@ export class Execution {
     try {
       const frame = new Frame(body, signal)
       const { raw, metadata } = await frame.header()
-      const { job, size, attachments } = plan(raw, this.profiles)
+      const { job, size, attachments, cache } = plan(raw, this.profiles)
       if (length !== metadata + size) reject('invalid')
       if (!(await this.ready())) reject('unavailable')
       signal.throwIfAborted()
@@ -57,7 +57,7 @@ export class Execution {
         try {
           const output = await this.runner.execute({ ...job, files }, deadline)
           deadline.throwIfAborted()
-          return result(output)
+          return result(output, cache)
         } catch {
           return reject(deadline.aborted ? 'timeout' : 'failure')
         }

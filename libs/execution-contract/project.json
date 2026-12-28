@@ -1,0 +1,10 @@
+{
+  "name": "execution-contract",
+  "sourceRoot": "libs/execution-contract/src",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "command": "vitest run libs/execution-contract"
+    }
+  }
+}

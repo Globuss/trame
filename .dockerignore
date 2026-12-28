@@ -7,6 +7,7 @@
 !tools/assets.mjs
 !apps/api/project.json
 !apps/api/tsconfig.json
+!apps/api/tsconfig.build.json
 !apps/api/src/**
 !apps/web/project.json
 !apps/web/tsconfig.json
@@ -16,6 +17,9 @@
 !apps/web/src/**
 !libs/domain/project.json
 !libs/domain/src/**
+!libs/execution-contract/project.json
+!libs/execution-contract/tsconfig.json
+!libs/execution-contract/src/**
 !libs/kernels/project.json
 !libs/kernels/src/**
 **/.env*

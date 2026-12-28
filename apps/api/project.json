@@ -2,9 +2,10 @@
   "name": "api",
   "sourceRoot": "apps/api/src",
   "projectType": "application",
+  "implicitDependencies": ["execution-contract"],
   "targets": {
     "build": {
-      "command": "tsc -p apps/api/tsconfig.json",
+      "command": "tsc --build apps/api/tsconfig.build.json",
       "outputs": ["{workspaceRoot}/dist/apps/api"]
     },
     "serve": {

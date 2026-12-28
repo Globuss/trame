@@ -5,8 +5,10 @@
     "moduleResolution": "Node16",
     "experimentalDecorators": true,
     "types": ["node"],
-    "rootDir": "./src",
-    "outDir": "../../dist/apps/api"
+    "paths": {
+      "@trame/execution-contract": ["../../libs/execution-contract/src/index.ts"]
+    },
+    "noEmit": true
   },
   "include": ["src/**/*.ts"]
 }

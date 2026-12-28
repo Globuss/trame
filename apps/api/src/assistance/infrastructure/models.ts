@@ -4,6 +4,9 @@ import { AssistanceError, isRecord, type SuggestionRequest } from '../domain/sug
 const ollama = 'http://127.0.0.1:11434'
 const openrouter = 'https://openrouter.ai/api/v1/chat/completions'
 
+const rust =
+  'Pour Rust (Podman uniquement), écris le corps du calcul sans fn main. Lis les entrées dans inputs["nom"] (Value). Termine par une expression sans point-virgule, par exemple json!({"total": 42}). Bibliothèque standard, Value et json! uniquement.'
+
 function messages(request: SuggestionRequest) {
   if (request.kind === 'notebook') {
     return [
@@ -17,6 +20,7 @@ function messages(request: SuggestionRequest) {
           'Types markdown (texte explicatif sans HTML) et data (tableau JSON d’objets simples, données fictives signalées) sans dépendance.',
           'Type parameter sans dépendance pour les réglages, par exemple {"kind":"range","label":"Seuil","value":48,"min":0,"max":120,"step":1} en source. Mentionne le paramètre seuil avec {{seuil}} en Markdown, (SELECT value FROM seuil) en SQL ou son nom en code. Déclare-le dans dependsOn du code ou du SQL.',
           'Types sql (SQLite), python (bibliothèque standard), javascript et typescript synchrones. Source textuelle sans délimiteurs Markdown. Termine les scripts par une expression sérialisable en JSON, sans return global.',
+          'Type rust uniquement sur demande explicite. ' + rust,
           'Type chart avec une seule dépendance tabulaire et un objet source de la forme {"kind":"bar","title":"Ventes","x":"mois","y":"total","compare":"","unit":"€"}. Utilise bar ou line.',
           'Aucun autre champ. Aucune sortie. Pas de réseau, d’accès aux fichiers ni d’installation. Ne prétends jamais avoir exécuté le code.',
         ].join(' '),
@@ -30,6 +34,7 @@ function messages(request: SuggestionRequest) {
     sql: 'Écris une requête SQLite. Les entrées tabulaires portent le nom de leur bloc. Donne un nom unique à chaque colonne.',
     duckdb:
       'Écris une requête DuckDB sur les tables liées en mémoire, sans extension externe. Les tables portent le nom de leur bloc. Donne un nom unique à chaque colonne.',
+    rust,
     python:
       'Écris en Python standard, sans paquets tiers. Termine par une expression sérialisable en JSON.',
     javascript:
