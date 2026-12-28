@@ -1,3 +1,7 @@
+# Polices de l’interface
+
+IBM Plex Sans (copyright 2019 IBM Corp.) et JetBrains Mono (copyright 2020 The JetBrains Mono Project Authors) sont distribuées sous licence SIL Open Font License 1.1. Les textes complets et les mentions de copyright sont fournis avec les paquets Fontsource dans `node_modules/@fontsource-variable/ibm-plex-sans/LICENSE` et `node_modules/@fontsource-variable/jetbrains-mono/LICENSE`.
+
 # Moteur analytique
 
 - [DuckDB-Wasm](https://github.com/duckdb/duckdb-wasm) et [DuckDB avec son extension Parquet](https://github.com/duckdb/duckdb) sont distribués sous licence MIT.

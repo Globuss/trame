@@ -25,7 +25,7 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
       <div
         role="group"
         aria-label="Vue du carnet"
-        className="flex items-center gap-0.5 max-[1000px]:hidden"
+        className="flex items-center gap-0.5 rounded-lg bg-paper p-1 max-[1000px]:hidden"
       >
         {modes.map((k) => {
           const { icon: Icon, title } = views[k]
@@ -35,7 +35,7 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
               size="sm"
               variant="ghost"
               aria-pressed={mode === k}
-              className="text-subtle aria-pressed:bg-secondary aria-pressed:font-semibold aria-pressed:text-heading aria-pressed:[&_svg]:text-primary"
+              className="h-7.5 text-cell text-subtle aria-pressed:bg-background aria-pressed:font-semibold aria-pressed:text-heading aria-pressed:shadow-sm aria-pressed:[&_svg]:text-primary"
               onClick={() => change(k)}
             >
               <Icon />
@@ -72,18 +72,6 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
         </DropdownMenuContent>
       </DropdownMenu>
     </>
-  )
-}
-
-// La reliure identifie le carnet même si son titre est tronqué.
-export function Binding({ index }: { index: number }) {
-  const inks = ['text-chart', 'text-comparison', 'text-warning', 'text-keyword']
-  return (
-    <svg viewBox="0 0 16 18" className={inks[index % inks.length]} aria-hidden="true" fill="none">
-      <rect x="1.75" y="1" width="12.5" height="16" stroke="currentColor" strokeWidth="1.2" rx="1.5" />
-      <path d="M3 1h2.5v16H3q-1 0-1-1V2q0-1 1-1" fill="currentColor" />
-      <path d="M7.5 5h4.5" stroke="currentColor" strokeWidth="1.2" />
-    </svg>
   )
 }
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { chartConfig } from '@/lib/session'
 import { examples, makeCell } from '@/lib/templates'
 import { Plot } from './Plot'
+import { buildPlot } from './plot/model'
 
 const config = {
   title: 'Prix',
@@ -87,6 +88,17 @@ describe('Choisir l’indicateur principal du graphique', () => {
 })
 
 describe('Lire le graphique et ses valeurs', () => {
+  it('garde la référence lisible et réserve les annotations aux points séparés', () => {
+    const html = render('sum', rows, config.compare, 'line')
+    expect(html).toContain('par rapport à précédent (40 €)')
+    const line = { ...config, kind: 'line' as const, indicator: 'sum' as const }
+    const model = (width: number, values = rows) => buildPlot({ config: line, rows: values }, width)
+    expect(model(850).showEnds).toBe(true)
+    expect(model(850).lastLabels).toEqual(['30 €', '10 €'])
+    expect(model(300).showEnds).toBe(false)
+    expect(model(850, [rows[0], { ...rows[2], précédent: 29.9 }]).showEnds).toBe(false)
+    expect(model(850, rows.slice(0, 1)).showEnds).toBe(false)
+  })
   it('distingue la série principale hachurée de la comparaison en pointillés', () => {
     const html = render('last', rows, config.compare, 'line')
     const pattern = html.match(/<pattern id="([^"]+)"/)?.[1]

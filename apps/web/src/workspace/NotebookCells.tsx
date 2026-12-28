@@ -109,7 +109,7 @@ export function NotebookCells({ navigation, workspace, files, commands }: Props)
               />
             </section>
             {!reading && i < doc.cells.length - 1 && (
-              <div className="group/insert relative flex h-9 items-center justify-center gap-2 before:h-px before:flex-1 before:bg-input before:opacity-0 before:transition-opacity after:h-px after:flex-1 after:bg-input after:opacity-0 after:transition-opacity hover:before:opacity-100 hover:after:opacity-100 focus-within:before:opacity-100 focus-within:after:opacity-100">
+              <div className="group/insert relative flex h-8 items-center justify-center gap-2 before:h-px before:flex-1 before:bg-input before:opacity-0 before:transition-opacity after:h-px after:flex-1 after:bg-input after:opacity-0 after:transition-opacity hover:before:opacity-100 hover:after:opacity-100 focus-within:before:opacity-100 focus-within:after:opacity-100">
                 <AddBlock small onPick={(t) => add(t, i + 1)} />
               </div>
             )}

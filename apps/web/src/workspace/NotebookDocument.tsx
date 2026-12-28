@@ -21,7 +21,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
   const [dropping, showDrop] = useState(false)
   return (
     <div
-      className="@container min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain scroll-pt-4"
+      className="@container min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain scroll-pt-4 bg-canvas"
       ref={notebook}
       onDragOverCapture={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
@@ -58,9 +58,9 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
         key={doc.id}
         data-application={appMode ? '' : undefined}
         data-reading={reading ? '' : undefined}
-        className="group/doc mx-auto w-[min(57rem,89%)] animate-in fade-in duration-200 ease-paper focus:outline-none pt-[clamp(1.375rem,3.4vh,2.75rem)] pb-24 @max-[720px]:w-[calc(100%-2.375rem)] @max-[720px]:pt-6 @max-[545px]:w-[calc(100%-1.625rem)] data-reading:[&>section]:mb-6"
+        className="group/doc mx-auto w-[min(66rem,90%)] animate-in fade-in duration-200 ease-paper focus-visible:-outline-offset-2 pt-[clamp(1.25rem,3.6vh,2.5rem)] pb-24 @max-[720px]:w-[calc(100%-2.375rem)] @max-[720px]:pt-6 @max-[545px]:w-[calc(100%-1.625rem)] data-reading:[&>section]:mb-6"
       >
-        <div className="mb-1.5 flex items-center justify-between gap-4 @max-[545px]:items-start @max-[545px]:gap-2 [&_h1]:min-w-0 [&_h1]:text-[clamp(2rem,5cqi,2.875rem)] [&_h1]:leading-tight [&_h1]:font-[680] [&_h1]:tracking-[-0.045em] [&_h1]:wrap-anywhere [&_h1]:text-heading @max-[545px]:[&_h1]:text-[clamp(1.625rem,8cqi,2rem)] [&_h1_button]:max-w-full [&_h1_button]:text-left [&_h1_svg]:ml-3 [&_h1_svg]:inline-block [&_h1_svg]:size-4 [&_h1_svg]:align-middle [&_h1_svg]:text-muted-foreground [&_h1_svg]:opacity-0 [&_h1_svg]:transition-opacity [&_h1_button:is(:hover,:focus-visible)_svg]:opacity-100 @max-[545px]:[&_h1_svg]:hidden">
+        <div className="mb-1.5 flex items-center justify-between gap-4 @max-[545px]:items-start @max-[545px]:gap-2 [&_h1]:min-w-0 [&_h1]:text-document [&_h1]:leading-tight [&_h1]:font-semibold [&_h1]:tracking-[-0.035em] [&_h1]:wrap-anywhere [&_h1]:text-heading [&_h1_button]:max-w-full [&_h1_button]:text-left [&_h1_svg]:ml-3 [&_h1_svg]:inline-block [&_h1_svg]:size-4 [&_h1_svg]:align-middle [&_h1_svg]:text-muted-foreground [&_h1_svg]:opacity-0 [&_h1_svg]:transition-opacity [&_h1_button:is(:hover,:focus-visible)_svg]:opacity-100 @max-[545px]:[&_h1_svg]:hidden">
           <h1>
             {reading ? (
               doc.title
@@ -131,7 +131,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
           </div>
         )}
         {!doc.cells.length && !reading && (
-          <div className="mt-8 rounded-xl border border-dashed border-input px-5 py-14 text-center [&>svg]:mx-auto [&>svg]:mb-4 [&>svg]:size-8 [&>svg]:text-primary [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:tracking-tight [&_p]:mt-2 [&_p]:mb-5 [&_p]:text-muted-foreground">
+          <div className="mt-8 rounded-xl border border-dashed border-input bg-background px-5 py-14 text-center [&>svg]:mx-auto [&>svg]:mb-4 [&>svg]:size-8 [&>svg]:text-primary [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:tracking-tight [&_p]:mt-2 [&_p]:mb-5 [&_p]:text-muted-foreground">
             <Layers3 />
             <h2>Un carnet à composer</h2>
             <p>Ajoutez une note, un calcul ou vos propres données.</p>

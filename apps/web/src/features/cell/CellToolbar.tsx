@@ -40,10 +40,10 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
   const isParam = cell.type === 'parameter'
   const kind = isChart ? readConfig(cell).kind : undefined
   return (
-    <div className="flex h-11 items-center gap-1.5 border-b bg-muted/70 animate-in fade-in duration-150 ease-paper px-2.5 text-xs last:border-0 @max-[545px]:gap-1 @max-[545px]:px-1.5">
+    <div className="flex h-11 items-center gap-1.5 border-b bg-muted/80 animate-in fade-in duration-150 ease-paper px-2.5 text-xs last:border-0 @max-[545px]:gap-1 @max-[545px]:px-1.5">
       {!isMd && !isParam && (
         <IconButton
-          className="size-7 rounded-md border border-border bg-background text-foreground hover:border-ring/60 hover:bg-active hover:text-primary [&>svg]:size-3.5!"
+          className="size-7 rounded-md text-primary hover:bg-active hover:text-primary [&>svg]:size-3.5!"
           disabled={!!running && !executing}
           label={executing ? 'Arrêter' : 'Exécuter ' + cell.name + ' (Maj + Entrée)'}
           onClick={executing ? stop : run}
@@ -52,7 +52,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         </IconButton>
       )}
       <button
-        className="group/settings flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-ui font-semibold whitespace-nowrap text-heading transition-colors hover:bg-paper focus-visible:bg-paper @max-[545px]:gap-1 @max-[545px]:px-1 @max-[545px]:text-xs @max-[375px]:[&>svg:first-child]:hidden"
+        className="group/settings flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-cell font-semibold whitespace-nowrap text-heading transition-colors hover:bg-paper focus-visible:bg-paper @max-[545px]:gap-1 @max-[545px]:px-1 @max-[545px]:text-xs @max-[375px]:[&>svg:first-child]:hidden"
         onClick={configure}
         aria-label={'Configurer ' + cell.name}
         aria-description={
@@ -136,10 +136,18 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         )}
         {isChart && (
           <IconButton
+            className={
+              inputs ? '@min-[720px]:w-auto! @min-[720px]:gap-1.5 @min-[720px]:px-1.5' : undefined
+            }
             label={inputs ? 'Données du graphique, source ' + inputs : 'Voir les dépendances'}
             onClick={trace}
           >
             <GitFork />
+            {inputs && (
+              <span className="max-w-28 truncate pr-1 font-mono text-xs @max-[720px]:hidden">
+                {inputs}
+              </span>
+            )}
           </IconButton>
         )}
         {isMd ? (

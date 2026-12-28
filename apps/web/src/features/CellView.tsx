@@ -1,3 +1,4 @@
+import { readable } from './labels'
 import { Disclosure } from '@/components/ui/disclosure'
 import { types } from '@/lib/templates'
 import { ParameterField, ParameterSettings } from './Parameter'
@@ -39,13 +40,13 @@ export function CellView(props: CellViewProps) {
   return (
     <article
       aria-busy={executing}
-      className="overflow-clip rounded-lg border transition-[border-color,box-shadow] duration-150 hover:border-input focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-active aria-busy:border-ring"
+      className="overflow-clip rounded-lg border bg-background shadow-cell transition-[border-color,box-shadow] duration-150 hover:border-input focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-active aria-busy:border-ring"
       aria-label={types[cell.type] + ' ' + cell.name}
     >
       {!reading && <CellToolbar view={view}>{menu}</CellToolbar>}
       {reading && !isParam && !isChart && (
-        <div className="animate-in fade-in duration-150 px-4 pt-3.5 pb-1 text-sm font-medium wrap-anywhere first-letter:uppercase">
-          {cell.name.replace(/^a_/, 'à_').replaceAll('_', ' ')}
+        <div className="animate-in fade-in duration-150 px-4 pt-3.5 pb-2 text-[0.96875rem] font-semibold text-heading wrap-anywhere">
+          {readable(cell.name)}
         </div>
       )}
       <Disclosure open={reading || !collapsed}>

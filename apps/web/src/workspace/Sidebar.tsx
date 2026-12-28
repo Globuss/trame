@@ -1,3 +1,4 @@
+import { readable } from '@/features/labels'
 import { CircleHelp, Clock3, FileUp, LoaderCircle, PanelLeft, Plus, ShieldCheck } from 'lucide-react'
 import * as ui from '@/components/ui/notebook'
 import { Button } from '@/components/ui/button'
@@ -33,24 +34,24 @@ export function Sidebar({ navigation, workspace, files }: Props) {
         className="group/nav relative w-0 shrink-0 overflow-hidden transition-[width] duration-200 ease-paper [--nav:15.5rem] data-open:w-(--nav) max-[1181px]:[--nav:14rem] max-[861px]:fixed max-[861px]:inset-y-0 max-[861px]:left-0 max-[861px]:z-40 max-[861px]:[--nav:min(17rem,85vw)]"
       >
         <aside
-          className="absolute inset-y-0 right-0 flex w-(--nav) flex-col overflow-y-auto overscroll-contain border-r bg-paper px-3 text-ui text-subtle opacity-0 transition-opacity duration-200 ease-paper group-data-open/nav:opacity-100 max-[1181px]:px-2.5 [&_h2]:mx-2.5 [&_h2]:mb-2 [&_h2]:flex [&_h2]:items-center [&_h2]:justify-between [&_h2]:font-mono [&_h2]:text-[0.6875rem] [&_h2]:font-medium [&_h2]:tracking-[0.09em] [&_h2]:text-muted-foreground [&_h2]:uppercase"
+          className="absolute inset-y-0 right-0 flex w-(--nav) flex-col overflow-y-auto overscroll-contain bg-sidebar px-3 text-ui text-sidebar-foreground opacity-0 transition-opacity duration-200 ease-paper group-data-open/nav:opacity-100 max-[1181px]:px-2.5 [&_button:focus-visible]:outline-sidebar-accent [&_h2]:mx-2.5 [&_h2]:mb-2 [&_h2]:flex [&_h2]:items-center [&_h2]:justify-between [&_h2]:text-[0.6875rem] [&_h2]:font-semibold [&_h2]:tracking-[0.1em] [&_h2]:text-sidebar-label [&_h2]:uppercase [&_h2_span]:tabular-nums [&_h2_span]:font-medium"
           aria-label="Espace de travail"
         >
-          <div className="flex h-16 shrink-0 items-center gap-2 pr-1 pl-2 text-[1.625rem] font-[760] tracking-[-0.06em] text-heading">
-            <img src="/trame.svg" width="29" height="29" alt="" />
+          <div className="flex h-15 shrink-0 items-center gap-2.5 pr-1 pl-2 text-2xl font-[650] tracking-[-0.035em] text-background">
+            <img src="/trame.svg" width="28" height="28" alt="" />
             Trame
             <IconButton
-              className="ml-auto"
+              className={ui.navIcon + ' ml-auto'}
               label="Réduire la navigation"
               onClick={() => toggleSide(false)}
             >
               <PanelLeft />
             </IconButton>
           </div>
-          <div className="px-0.5 pt-1.5">
+          <div className="px-0.5 pt-2">
             <Button
               variant="outline"
-              className="mb-1 w-full justify-start gap-2.5 border-input bg-background text-heading [&_svg]:text-primary"
+              className="mb-1 w-full justify-start gap-2.5 border-sidebar-line bg-sidebar-hover text-background hover:border-sidebar-label/40 hover:bg-sidebar-line [&_svg]:text-sidebar-accent"
               onClick={() => setOverlay('new')}
             >
               <Plus size={18} />
@@ -60,10 +61,10 @@ export function Sidebar({ navigation, workspace, files }: Props) {
               {busy ? <LoaderCircle className="animate-spin" /> : <FileUp />}Importer un fichier
             </button>
           </div>
-          <div className="mt-4 mb-2 -mx-1 min-h-24 flex-1 overflow-auto overscroll-contain px-1 [scrollbar-width:thin]">
+          <div className="mt-5 mb-2 -mx-1 min-h-24 flex-1 overflow-auto overscroll-contain px-1 [scrollbar-width:thin]">
             <BookList workspace={workspace} rename={() => setOverlay('rename')} />
             <nav
-              className="mt-3 border-t pt-3 [&_button]:min-h-7.5 [&_button]:py-1 [&_button]:font-mono [&_button]:text-xs [&_button]:font-normal"
+              className="mt-4 border-t border-sidebar-line pt-4 [&_button]:min-h-8 [&_button]:py-1 [&_button]:text-cell [&_button]:font-normal"
               aria-label="Cellules du carnet"
             >
               <h2>
@@ -77,16 +78,20 @@ export function Sidebar({ navigation, workspace, files }: Props) {
                   onClick={() => jump(c.id)}
                 >
                   <span
-                    className="text-[0.6875rem] tabular-nums text-muted-foreground"
+                    className="font-mono text-[0.6875rem] tabular-nums text-sidebar-label"
                     aria-hidden="true"
                   >
                     {String(i + 1).padStart(2, '0')}
                   </span>
-                  <Glyph type={c.type} />
-                  <span className="truncate">{c.name}</span>
+                  <Glyph type={c.type} inSidebar />
+                  <span className="truncate" title={c.name}>
+                    {readable(c.name)}
+                  </span>
                   {state.results[c.id]?.stale ? (
                     <span
-                      className="ml-auto size-2 shrink-0 rounded-full bg-warning"
+                      className="ml-auto size-2 shrink-0 rotate-45 rounded-xs bg-sidebar-warning"
+                      role="img"
+                      aria-label="À relancer"
                       title="À relancer"
                     />
                   ) : state.running === c.id ? (
@@ -94,10 +99,10 @@ export function Sidebar({ navigation, workspace, files }: Props) {
                   ) : null}
                 </button>
               ))}
-              {!doc.cells.length && <p className={ui.muted + ' ' + 'pl-2'}>Aucune cellule</p>}
+              {!doc.cells.length && <p className="pl-2 text-sidebar-label">Aucune cellule</p>}
             </nav>
           </div>
-          <footer className="border-t pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <footer className="border-t border-sidebar-line pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
             {!appMode && <RunnerControl session={session} />}
             <button
               onClick={() => togglePanel('journal')}
@@ -116,7 +121,7 @@ export function Sidebar({ navigation, workspace, files }: Props) {
                 <ShieldCheck />
                 Session locale
               </button>
-              <IconButton label="Guide rapide" onClick={() => setOverlay('help')}>
+              <IconButton className={ui.navIcon} label="Guide rapide" onClick={() => setOverlay('help')}>
                 <CircleHelp />
               </IconButton>
             </div>

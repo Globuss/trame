@@ -32,7 +32,7 @@ export function Toolbar({ navigation, workspace }: Props) {
         ? 'Non exporté'
         : 'Fichier local'
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b px-5 max-[1181px]:px-3 max-[861px]:h-14 max-[861px]:gap-2 max-[690px]:gap-1 max-[690px]:px-1.5">
+    <header className="flex h-15 shrink-0 items-center gap-2.5 border-b bg-background px-5 max-[1181px]:px-3 max-[861px]:h-14 max-[861px]:gap-2 max-[690px]:gap-1 max-[690px]:px-1.5">
       {!side && (
         <IconButton label="Afficher la navigation" onClick={() => toggleSide(true)}>
           <PanelLeft />
@@ -69,7 +69,7 @@ export function Toolbar({ navigation, workspace }: Props) {
             aria-label="Explorer les variables et fonctions"
             aria-pressed={panel?.type === 'explore'}
             title="Variables, tableaux et fonctions"
-            className="text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[550px]:w-8 max-[550px]:px-0!"
+            className="text-cell text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[550px]:w-8 max-[550px]:px-0!"
             onClick={() => togglePanel('explore')}
           >
             <Database />
@@ -81,7 +81,7 @@ export function Toolbar({ navigation, workspace }: Props) {
           variant="ghost"
           aria-label="Partager et exporter le carnet"
           title="Partager et exporter le carnet"
-          className="text-subtle max-[1250px]:w-8 max-[1250px]:px-0!"
+          className="text-cell text-subtle max-[1250px]:w-8 max-[1250px]:px-0!"
           onClick={() => setOverlay('export')}
         >
           <Share2 />
@@ -108,7 +108,7 @@ export function Toolbar({ navigation, workspace }: Props) {
               size="sm"
               variant="ghost"
               aria-pressed={panel?.type === 'ai'}
-              className="h-8.5 text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[1270px]:w-8 max-[1270px]:px-0! max-[1270px]:[&_span]:hidden"
+              className="h-8.5 text-cell text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[1270px]:w-8 max-[1270px]:px-0! max-[1270px]:[&_span]:hidden"
               onClick={() => togglePanel('ai')}
               aria-label="Assistant"
             >
@@ -119,7 +119,7 @@ export function Toolbar({ navigation, workspace }: Props) {
         )}
         <Button
           size="sm"
-          className="ml-1 h-8.5 min-w-32 gap-2 bg-heading font-semibold hover:bg-foreground/90 max-[690px]:min-w-0 max-[690px]:gap-1 max-[690px]:text-xs max-[420px]:px-2! max-[370px]:[&_svg]:hidden [&_svg]:size-3.5!"
+          className="ml-1 h-9 min-w-32 gap-2 font-semibold shadow-cell hover:bg-primary/90 max-[690px]:min-w-0 max-[690px]:gap-1 max-[690px]:text-xs max-[420px]:px-2! max-[370px]:[&_svg]:hidden [&_svg]:size-3.5!"
           disabled={!running && !doc.cells.some((c) => c.type !== 'markdown')}
           onClick={() => (running ? session.stop() : run(undefined, appMode))}
         >

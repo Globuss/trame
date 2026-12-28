@@ -23,19 +23,31 @@ function contrast(ink: string, surface: string, minimum: number) {
 }
 
 describe('Contraste des tokens de Trame', () => {
-  it.each(['background', 'paper', 'active', 'accent'])('préserve la lecture sur %s', (surface) => {
-    for (const ink of [
-      'foreground',
-      'heading',
-      'subtle',
-      'muted-foreground',
-      'primary',
-      'warning',
-      'destructive',
-    ])
-      contrast(ink, surface, 4.5)
-    for (const ink of ['ring', 'chart', 'comparison']) contrast(ink, surface, 3)
-  })
+  it.each(['background', 'paper', 'active', 'accent', 'canvas', 'muted'])(
+    'préserve la lecture sur %s',
+    (surface) => {
+      for (const ink of [
+        'foreground',
+        'heading',
+        'subtle',
+        'muted-foreground',
+        'primary',
+        'warning',
+        'destructive',
+      ])
+        contrast(ink, surface, 4.5)
+      for (const ink of ['ring', 'chart', 'comparison']) contrast(ink, surface, 3)
+    },
+  )
+  it.each(['sidebar', 'sidebar-active', 'sidebar-hover'])(
+    'préserve les libellés et les repères sur %s',
+    (surface) => {
+      for (const token of ['foreground', 'accent', 'code', 'query', 'warning'])
+        contrast('sidebar-' + token, surface, 4.5)
+      contrast('background', surface, 4.5)
+      contrast('sidebar-label', surface, 4.5)
+    },
+  )
   it('conserve les contrastes des boutons et du texte sélectionné', () => {
     for (const surface of ['primary', 'destructive', 'heading'])
       contrast('primary-foreground', surface, 4.5)

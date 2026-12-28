@@ -35,13 +35,13 @@ import { types } from '../lib/templates'
 import { useNoteTools } from './NoteToolbar'
 
 const theme = EditorView.theme({
-  '&': { background: 'transparent', color: 'var(--color-heading)', fontSize: '13px' },
-  '.cm-content': { padding: '11px 6px', caretColor: 'var(--color-primary)' },
+  '&': { background: 'transparent', color: 'var(--color-heading)', fontSize: 'var(--text-cell)' },
+  '.cm-content': { padding: '12px 10px', caretColor: 'var(--color-primary)' },
   '.cm-gutters': {
     background: 'transparent',
-    borderRight: '0',
+    borderRight: '1px solid var(--color-border)',
     color: 'var(--color-muted-foreground)',
-    padding: '0 4px 0 7px',
+    padding: '0 9px',
   },
   '.cm-lineNumbers .cm-gutterElement': { minWidth: '18px' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.7' },

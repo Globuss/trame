@@ -43,7 +43,7 @@ export function RunnerControl({ session }: { session: Session }) {
           <span className="truncate">
             {environment ? 'Podman (' + environment.label + ')' : 'Environnement'}
           </span>
-          <ChevronRight className="ml-auto text-muted-foreground" />
+          <ChevronRight className="ml-auto text-sidebar-label" />
         </button>
       </DialogTrigger>
       <DialogContent className={ui.modal}>

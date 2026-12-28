@@ -1,3 +1,4 @@
+import { readable } from './labels'
 import { FileSpreadsheet, SlidersHorizontal, Upload } from 'lucide-react'
 import type { Cell } from '@trame/domain'
 import type { Session } from '@/lib/session'
@@ -26,8 +27,11 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
         </p>
       )}
       {!!(fields.length + files.length) && (
-        <section className="overflow-hidden rounded-lg border" aria-label="Entrées de l’application">
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-paper px-4 py-3">
+        <section
+          className="overflow-hidden rounded-lg border bg-background shadow-cell"
+          aria-label="Entrées de l’application"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted px-4 py-3">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-heading">
               <SlidersHorizontal className="size-4 text-primary" />
               Entrées
@@ -41,7 +45,7 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
                     ? missing + ' fichiers à fournir'
                     : stale
                       ? 'Les valeurs ont changé. Cliquez sur « Actualiser ».'
-                      : 'Ajustez les valeurs puis cliquez sur « Actualiser ».'}
+                      : 'Modifiez les entrées, puis actualisez les résultats.'}
             </p>
           </div>
           <div className="divide-y">
@@ -72,7 +76,7 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
                   className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-ui"
                 >
                   <FileSpreadsheet className="size-4 text-muted-foreground" />
-                  <strong className="font-medium wrap-anywhere">{cell.name.replaceAll('_', ' ')}</strong>
+                  <strong className="font-medium wrap-anywhere">{readable(cell.name)}</strong>
                   <span className="text-xs text-muted-foreground">{result?.error || label}</span>
                   <Button
                     size="sm"

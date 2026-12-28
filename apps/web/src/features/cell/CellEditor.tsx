@@ -54,7 +54,7 @@ export function NotePreview({
   return (
     <article
       data-note=""
-      className="group/note relative py-1 text-[1rem] leading-relaxed wrap-anywhere text-subtle @max-[545px]:text-sm [&:has(>div:last-child>button)]:pr-16 pointer-coarse:pr-0 pointer-coarse:has-[button]:pb-7"
+      className="group/note relative py-1 text-[0.96875rem] leading-relaxed wrap-anywhere text-subtle @max-[545px]:text-sm [&:has(>div:last-child>button)]:pr-16 pointer-coarse:pr-0 pointer-coarse:has-[button]:pb-7"
       aria-label={'Note ' + cell.name}
       onDoubleClick={(e) => {
         if (!reading && !(e.target as Element).closest('a,button')) actions.startEditing()
@@ -62,7 +62,7 @@ export function NotePreview({
     >
       <Note source={cell.source} doc={doc} results={results} />
       {!reading && (
-        <div className="absolute right-0 top-0 flex rounded-md bg-background opacity-0 transition-opacity group-hover/note:opacity-100 group-focus-within/note:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:top-auto pointer-coarse:-bottom-1 pointer-coarse:opacity-100">
+        <div className="absolute right-0 top-0 flex rounded-md bg-canvas opacity-0 transition-opacity group-hover/note:opacity-100 group-focus-within/note:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:top-auto pointer-coarse:-bottom-1 pointer-coarse:opacity-100">
           <IconButton label="Modifier le Markdown" onClick={actions.startEditing}>
             <Pencil />
           </IconButton>

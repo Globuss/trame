@@ -1,0 +1,217 @@
+import { useState, useMemo } from 'react'
+import {
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Pencil,
+  Database,
+  ChartNoAxesCombined,
+} from 'lucide-react'
+import * as ui from '@/components/ui/notebook'
+import { Button } from '@/components/ui/button'
+import { columnLabels } from '../labels'
+import { IconButton, download } from '../Common'
+import { EntryDialog, type Edit } from './EntryDialog'
+import { toCsv } from '@/lib/tabular'
+import { columnsOf, type Column } from '@/lib/sql-query'
+import { sortRows, tableNumber, tableSize, tableValue, type Order } from './presentation'
+import { cn } from '@/lib/utils'
+
+export function DataTable({
+  rows,
+  name,
+  columns,
+  reading = false,
+  preview,
+  onSql,
+  onChart,
+  onEdit,
+}: {
+  rows: Record<string, unknown>[]
+  name: string
+  columns?: Column[]
+  reading?: boolean
+  preview?: boolean
+  onSql?: () => void
+  onChart?: () => void
+  onEdit?: (source: string) => void
+}) {
+  const [edit, setEdit] = useState<Edit>()
+  const [offset, setOffset] = useState(0)
+  const [order, sort] = useState<Order>()
+  const fields = useMemo(() => columns ?? columnsOf(rows), [columns, rows])
+  const labels = useMemo(() => (reading ? columnLabels(fields) : undefined), [reading, fields])
+  const sorted = useMemo(() => sortRows(rows, order), [rows, order])
+  const count = 6
+  const page = Math.min(offset, Math.max(0, Math.ceil(rows.length / count) - 1))
+  const start = page * count
+  const show = sorted.slice(start, start + count)
+  if (order && !fields.some((field) => field.name === order.field)) {
+    sort(undefined)
+    setOffset(0)
+  }
+  if (!rows.length) return <p className={ui.muted + ' ' + 'p-4'}>Aucune ligne dans le résultat.</p>
+  return (
+    <div className="tabular-nums">
+      <div className="overflow-auto">
+        <table
+          aria-label={'Données de ' + name}
+          className="w-full text-left text-ui [&_:is(th,td)]:max-w-80 [&_:is(th,td)]:truncate [&_:is(th,td)]:border-b [&_:is(th,td)]:px-3.5 @max-[545px]:[&_:is(th,td)]:px-2.5"
+        >
+          <thead className="bg-muted text-xs text-subtle [&_th]:py-1 [&_th]:font-semibold [&_th]:transition-colors [&_th:is(:hover,:focus-within)]:bg-accent [&_svg]:size-3.5 [&_svg]:text-primary [&_svg]:transition-opacity [&_th[aria-sort=none]_button:not(:hover,:focus-visible)_svg]:opacity-0">
+            <tr>
+              {fields.map(({ name: k, kind }, index) => (
+                <th
+                  key={k}
+                  scope="col"
+                  aria-sort={
+                    order?.field === k ? (order.dir === 1 ? 'ascending' : 'descending') : 'none'
+                  }
+                >
+                  <button
+                    type="button"
+                    title={k}
+                    className={cn(
+                      'flex min-h-7 w-full items-center gap-1.5 rounded-sm -outline-offset-1',
+                      kind === 'Nombre' && 'flex-row-reverse',
+                    )}
+                    onClick={() => {
+                      sort({ field: k, dir: order?.field === k && order.dir === 1 ? -1 : 1 })
+                      setOffset(0)
+                    }}
+                  >
+                    <span className="truncate">{labels?.[index] ?? k}</span>
+                    {order?.field === k ? (
+                      order.dir === 1 ? (
+                        <ArrowUp />
+                      ) : (
+                        <ArrowDown />
+                      )
+                    ) : (
+                      <ArrowUpDown />
+                    )}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="[&_tr]:transition-colors [&_tr:hover]:bg-editor [&_td]:h-9 [&_td]:py-1">
+            {show.map((r, i) => (
+              <tr key={i}>
+                {fields.map(({ name: k, kind }) => {
+                  const v = Object.hasOwn(r, k) ? r[k] : null
+                  const value = tableValue(v)
+                  const numeric = kind === 'Nombre'
+                  return (
+                    <td
+                      key={k}
+                      className={cn(
+                        numeric && 'text-right',
+                        (v == null || v === '') && 'text-xs text-muted-foreground italic',
+                      )}
+                      title={value.length > 32 ? value : undefined}
+                    >
+                      {onEdit && (typeof v === 'string' || typeof v === 'number') ? (
+                        <button
+                          type="button"
+                          className={cn(
+                            'flex min-h-6 min-w-10 max-w-full items-center gap-1.5 rounded py-0.5 hover:bg-active hover:ring-4 hover:ring-active focus-visible:bg-active [&_svg]:text-primary [&_svg]:opacity-0 [&_svg]:transition-opacity [&:is(:hover,:focus-visible)_svg]:opacity-100',
+                            numeric && 'ml-auto flex-row-reverse',
+                          )}
+                          aria-label={'Modifier ' + k + ', valeur ' + (v === '' ? 'vide' : value)}
+                          onClick={() => setEdit({ row: rows.indexOf(r), column: k, initial: v })}
+                        >
+                          <span className="truncate">{value}</span>
+                          <Pencil size={12} />
+                        </button>
+                      ) : (
+                        value
+                      )}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {onEdit && edit && (
+        <EntryDialog
+          edit={edit}
+          close={() => setEdit(undefined)}
+          apply={(v) =>
+            onEdit(JSON.stringify(rows.map((r, i) => (i === edit.row ? { ...r, [edit.column]: v } : r))))
+          }
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-x-2 px-2 py-1 text-xs text-subtle @max-[385px]:px-1.5">
+        <div className="flex flex-wrap items-center">
+          {onSql && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={ui.visualizeBtn}
+              aria-label="Interroger en SQL"
+              onClick={onSql}
+            >
+              <Database />
+              <span>
+                <span className="@max-[525px]:hidden">Interroger en </span>SQL
+              </span>
+            </Button>
+          )}
+          {onChart && rows.length <= 1000 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={ui.visualizeBtn}
+              aria-label="Créer un graphique"
+              onClick={onChart}
+            >
+              <ChartNoAxesCombined />
+              <span className="@max-[525px]:hidden">Créer un graphique</span>
+              <span className="@min-[525px]:hidden">Graphique</span>
+            </Button>
+          )}
+        </div>
+        <div className="ml-auto flex items-center">
+          {rows.length > count ? (
+            <>
+              <span className="mr-2 whitespace-nowrap" aria-live="polite">
+                {tableNumber(start + 1)} à {tableNumber(start + show.length)} sur{' '}
+                {tableNumber(rows.length)}
+              </span>
+              <IconButton
+                label="Page précédente"
+                disabled={page === 0}
+                onClick={() => setOffset(page - 1)}
+              >
+                <ChevronLeft />
+              </IconButton>
+              <IconButton
+                label="Page suivante"
+                disabled={start + count >= rows.length}
+                onClick={() => setOffset(page + 1)}
+              >
+                <ChevronRight />
+              </IconButton>
+            </>
+          ) : (
+            !columns && <span className="mr-2">{tableSize(rows.length, fields.length)}</span>
+          )}
+          <IconButton
+            label={
+              preview ? 'Télécharger le tableau CSV (aperçu Parquet)' : 'Télécharger le tableau CSV'
+            }
+            onClick={() => download(toCsv(rows), name + '.csv', 'text/csv;charset=utf-8')}
+          >
+            <Download />
+          </IconButton>
+        </div>
+      </div>
+    </div>
+  )
+}

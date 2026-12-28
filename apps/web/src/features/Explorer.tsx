@@ -17,7 +17,8 @@ import { ColumnProfile } from './ColumnProfile'
 import { exportRegistry } from '@/lib/registry-export'
 import { types } from '@/lib/templates'
 import { asTable } from '@/lib/tabular'
-import { DataTable, Glyph, IconButton, download } from './Common'
+import { DataTable } from './table/DataTable'
+import { Glyph, IconButton, download } from './Common'
 
 type Selection = { cellId: string; revision?: number }
 function date(iso: string) {

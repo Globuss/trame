@@ -1,3 +1,6 @@
+import { readable, columnLabels } from './labels'
+import { tableNumber } from './table/presentation'
+import { columnsOf } from '@/lib/sql-query'
 import { useState } from 'react'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { parseParameter, type Cell, type Notebook } from '@trame/domain'
@@ -17,7 +20,8 @@ function reportable(cell: Cell, results: Outputs) {
 }
 
 function displayText(v: unknown) {
-  if (typeof v === 'number' || typeof v === 'boolean' || v == null) return describeValue(v)
+  if (typeof v === 'number') return tableNumber(v)
+  if (typeof v === 'boolean' || v == null) return describeValue(v)
   const text = typeof v === 'string' ? v : JSON.stringify(v)
   return text.length > 3000 ? text.slice(0, 3000) + '… (extrait)' : text
 }
@@ -40,13 +44,12 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
         <Plot config={chartConfig(cell)} rows={rows} />
       </div>
     )
-  const keys = rows ? [...new Set(rows.flatMap((r) => Object.keys(r)))] : []
+  const keys = rows ? columnsOf(rows) : []
   const columns = keys.slice(0, 8)
+  const labels = columnLabels(columns)
   return (
     <div className="space-y-2">
-      <h2 className="break-after-avoid font-semibold first-letter:uppercase">
-        {cell.name.replaceAll('_', ' ')}
-      </h2>
+      <h2 className="break-after-avoid font-semibold first-letter:uppercase">{readable(cell.name)}</h2>
       {!rows ? (
         <p className="whitespace-pre-wrap">{displayText(value)}</p>
       ) : !rows.length ? (
@@ -62,16 +65,20 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
           <table className="w-full table-fixed text-left text-xs tabular-nums [&_tr]:break-inside-avoid [&_:is(td,th)]:border-b [&_:is(td,th)]:p-2 [&_:is(td,th)]:align-top">
             <thead className="bg-paper">
               <tr>
-                {columns.map((k) => (
-                  <th key={k}>{k}</th>
+                {columns.map(({ name, kind }, index) => (
+                  <th key={name} scope="col" className={kind === 'Nombre' ? 'text-right' : undefined}>
+                    {labels[index]}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.slice(0, 50).map((r, i) => (
                 <tr key={i}>
-                  {columns.map((k) => (
-                    <td key={k}>{displayText(Object.hasOwn(r, k) ? r[k] : null)}</td>
+                  {columns.map(({ name, kind }) => (
+                    <td key={name} className={kind === 'Nombre' ? 'text-right' : undefined}>
+                      {displayText(Object.hasOwn(r, name) ? r[name] : null)}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -116,7 +123,9 @@ export function Report({ doc, results, close }: { doc: Notebook; results: Output
         {!cells.length && <p>Ajoutez une note ou exécutez un calcul pour créer votre rapport.</p>}
       </div>
       <main className="mx-auto mb-12 max-w-3xl space-y-6 bg-background p-6 wrap-anywhere shadow-sm sm:p-12 print:m-0 print:max-w-none print:p-0 print:shadow-none">
-        <p className="border-b pb-4 font-serif text-3xl tracking-tight">{doc.title || 'Sans titre'}</p>
+        <p className="border-b pb-4 font-semibold text-3xl tracking-tight">
+          {doc.title || 'Sans titre'}
+        </p>
         {cells.map((c) => (
           <section key={c.id} className={excluded.has(c.id) ? 'print:hidden' : ''}>
             <label className="mb-2 flex w-fit cursor-pointer items-center gap-2 font-mono text-xs text-muted-foreground print:hidden">

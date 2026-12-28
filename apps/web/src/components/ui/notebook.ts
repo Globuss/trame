@@ -29,7 +29,10 @@ export const plotTotal =
   'text-[1.9375rem] leading-snug font-semibold tracking-tighter wrap-anywhere @max-[545px]:text-[1.625rem]'
 
 export const navAction =
-  'flex min-h-8.5 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left font-medium transition-colors hover:bg-accent aria-pressed:bg-active aria-pressed:text-primary aria-[current=location]:bg-accent aria-[current=location]:text-heading [&_svg]:size-4'
+  'flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-hover hover:text-background aria-pressed:bg-sidebar-active aria-pressed:text-sidebar-accent aria-[current=location]:bg-sidebar-hover aria-[current=location]:text-background [&_svg]:size-4 [&_svg]:text-sidebar-label'
+
+export const navIcon =
+  'text-sidebar-label hover:bg-sidebar-hover hover:text-background focus-visible:ring-sidebar-accent focus-visible:ring-offset-sidebar data-[state=open]:bg-sidebar-hover data-[state=open]:text-background'
 
 export const tool =
   'text-subtle hover:bg-active hover:text-primary aria-pressed:bg-active aria-pressed:text-primary'

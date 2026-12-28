@@ -44,6 +44,7 @@ export function CellOutput({ view }: { view: CellViewState }) {
         )}
         <OutputView
           output={out}
+          reading={reading}
           cell={cell}
           onEdit={isData && !cell.parquet && ready && !reading ? updateTable : undefined}
           onSql={reading || !ready || running ? undefined : onSql}

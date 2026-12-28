@@ -1,19 +1,21 @@
 import * as ui from '@/components/ui/notebook'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowUpRight } from 'lucide-react'
 import type { Cell, Notebook } from '@trame/domain'
 import { asTable } from '@/lib/tabular'
+import { columnsOf } from '@/lib/sql-query'
 import { chartConfig, type Output } from '@/lib/session'
 import { interpolate, type Outputs, describeValue } from '@/lib/dynamic'
 import { suggestChart } from '@/lib/templates'
-import { DataTable } from './Common'
+import { DataTable } from './table/DataTable'
 import { Plot } from './Plot'
+import { tableNumber, tableSize } from './table/presentation'
 
 export function Note({ source, doc, results }: { source: string; doc?: Notebook; results?: Outputs }) {
   return (
-    <div className="overflow-auto print:overflow-visible [&>*+*]:mt-[0.65em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-serif [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:leading-tight [&_:is(h1,h2,h3,h4,h5,h6)]:tracking-tight [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground [&_h1]:text-[1.9em] [&_h2]:text-[1.55em] [&_:is(h3,h4,h5,h6)]:text-[1.3em] [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-6 [&_a]:rounded [&_a]:font-medium [&_a]:text-primary [&_a:hover]:bg-active [&_a:focus-visible]:bg-active [&_a_svg]:inline-block [&_a_svg]:size-[0.94em] [&_a_svg]:align-middle [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.9em] [&_code]:text-accent-foreground [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_blockquote]:border-l-3 [&_blockquote]:border-ring/60 [&_blockquote]:pl-4 [&_:is(th,td)]:border [&_:is(th,td)]:px-2.5 [&_:is(th,td)]:py-1.5">
+    <div className="overflow-auto print:overflow-visible [&>*+*]:mt-[0.65em] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:leading-tight [&_:is(h1,h2,h3,h4,h5,h6)]:tracking-tight [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground [&_h1]:text-[1.9em] [&_h2]:text-[1.55em] [&_:is(h3,h4,h5,h6)]:text-[1.3em] [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-6 [&_a]:rounded [&_a]:font-medium [&_a]:text-primary [&_a:hover]:bg-active [&_a:focus-visible]:bg-active [&_a_svg]:inline-block [&_a_svg]:size-[0.94em] [&_a_svg]:align-middle [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.9em] [&_code]:text-accent-foreground [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_blockquote]:border-l-3 [&_blockquote]:border-ring/60 [&_blockquote]:pl-4 [&_:is(th,td)]:border [&_:is(th,td)]:px-2.5 [&_:is(th,td)]:py-1.5">
       <Markdown
         remarkPlugins={doc && results ? [remarkGfm, interpolate(doc, results)] : [remarkGfm]}
         components={{
@@ -90,17 +92,23 @@ function Coordinates({ rows, lat, lon }: { rows: Rows; lat: string; lon: string 
 export function OutputView({
   output,
   cell,
+  reading = false,
   onSql,
   onChart,
   onEdit,
 }: {
   output: Output
+  reading?: boolean
   cell: Cell
   onSql?: () => void
   onChart?: () => void
   onEdit?: (source: string) => void
 }) {
   const [selected, select] = useState('')
+  const { value, error } = output
+  const isChart = cell.type === 'chart'
+  const rows = useMemo(() => (error ? null : asTable(value)), [value, error])
+  const columns = useMemo(() => (rows && !isChart ? columnsOf(rows) : []), [rows, isChart])
   if (output.error)
     return (
       <pre
@@ -110,9 +118,6 @@ export function OutputView({
         {output.error}
       </pre>
     )
-  const { value } = output
-  const rows = asTable(value)
-  const isChart = cell.type === 'chart'
   if (isChart && output.stale)
     return (
       <p className={ui.muted + ' ' + 'p-5'}>
@@ -160,21 +165,39 @@ export function OutputView({
     <div className="text-ui [&_pre]:max-h-88 [&_pre]:overflow-auto [&_pre]:px-4 [&_pre]:py-3.5 [&_pre]:font-mono [&_pre]:leading-relaxed [&_pre]:wrap-anywhere [&_pre]:whitespace-pre-wrap">
       {output.stdout && <pre>{output.stdout}</pre>}
       {view && (
-        <div
-          className="flex flex-wrap items-center gap-0.5 px-2.5 py-2 text-xs font-medium text-muted-foreground [&_button]:rounded-md [&_button]:px-2 [&_button]:py-1 [&_button:hover]:bg-paper [&_button:hover]:text-primary [&_[aria-pressed=true]]:bg-active [&_[aria-pressed=true]]:text-primary group-data-[application]/doc:hidden"
-          role="group"
-          aria-label={'Affichage de ' + cell.name}
-        >
-          {options.map((v) => (
-            <button key={v} aria-pressed={view === v} onClick={() => select(v)}>
-              {v}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 text-xs text-muted-foreground group-data-[application]/doc:hidden">
+          <div
+            className="flex flex-wrap items-center gap-0.5 rounded-lg bg-paper p-0.5 font-medium"
+            role="group"
+            aria-label={'Affichage de ' + cell.name}
+          >
+            {options.map((v) => (
+              <button
+                type="button"
+                key={v}
+                className="min-h-6 rounded-md px-2.5 text-subtle hover:text-heading focus-visible:z-1 aria-pressed:bg-background aria-pressed:text-heading aria-pressed:shadow-xs @max-[545px]:px-2"
+                aria-pressed={view === v}
+                onClick={() => select(v)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          {!!rows?.length && (
+            <span className="px-0.5 tabular-nums">
+              {cell.parquet
+                ? 'Aperçu Parquet (' + tableSize(rows.length, columns.length) + ')'
+                : tableSize(rows.length, columns.length)}
+            </span>
+          )}
         </div>
       )}
       {view === 'Tableau' && rows ? (
         <DataTable
           rows={rows}
+          columns={columns}
+          reading={reading}
+          preview={cell.parquet}
           name={cell.parquet ? cell.name + '_apercu' : cell.name}
           onSql={onSql}
           onChart={onChart}
@@ -188,10 +211,10 @@ export function OutputView({
         <div className="max-h-88 overflow-auto px-4 py-2 font-mono text-xs leading-loose wrap-anywhere [&_details>*:not(summary)]:pl-4 [&_:is(summary,b)]:font-medium [&_:is(summary,b)]:text-primary">
           <Tree value={value} />
         </div>
-      ) : view === 'Indicateur' ? (
+      ) : view === 'Indicateur' && simple ? (
         <div className="px-5 py-3">
           <span className={ui.muted}>{cell.name}</span>
-          <div className={ui.plotTotal}>{describeValue(value)}</div>
+          <div className={ui.plotTotal + ' font-sans tabular-nums'}>{tableNumber(value)}</div>
         </div>
       ) : view === 'Markdown' && text ? (
         <div className="p-4">
@@ -199,13 +222,19 @@ export function OutputView({
         </div>
       ) : view === 'Image' && text ? (
         <img src={value} alt={'Image de ' + cell.name} className="max-h-96 object-contain" />
+      ) : view === 'Valeur' && simple && reading ? (
+        <div className="px-4 pb-4 text-2xl font-semibold tracking-tight text-heading tabular-nums">
+          {tableNumber(value)}
+        </div>
       ) : view ? (
         <pre>
           {view === 'Texte'
             ? String(value)
-            : view === 'Valeur' && typeof value === 'boolean'
-              ? describeValue(value)
-              : JSON.stringify(value, null, 2)}
+            : view === 'Valeur' && simple
+              ? tableNumber(value)
+              : view === 'Valeur' && typeof value === 'boolean'
+                ? describeValue(value)
+                : JSON.stringify(value, null, 2)}
         </pre>
       ) : (
         !output.stdout &&
