@@ -20,6 +20,7 @@ export interface Profile {
   csvFiles?: true
   rustFunctions?: true
   pythonFunctions?: true
+  pythonSessionFunctions?: true
   memoryMiB: number
   timeoutMs: number
   cpus: number
@@ -40,6 +41,7 @@ function profile(raw: unknown): Profile {
     'csvFiles',
     'rustFunctions',
     'pythonFunctions',
+    'pythonSessionFunctions',
     'memoryMiB',
     'timeoutMs',
     'cpus',
@@ -90,6 +92,11 @@ function profile(raw: unknown): Profile {
       }
     }
   }
+  if (
+    p.pythonSessionFunctions !== undefined &&
+    (p.pythonSessionFunctions !== true || !p.pythonFunctions || !capabilities.python?.interactive)
+  )
+    reject('invalid')
   const settings = {
     id,
     label,
@@ -98,6 +105,7 @@ function profile(raw: unknown): Profile {
     ...(p.csvFiles && { csvFiles: true as const }),
     ...(p.rustFunctions === true && { rustFunctions: true as const }),
     ...(p.pythonFunctions === true && { pythonFunctions: true as const }),
+    ...(p.pythonSessionFunctions === true && { pythonSessionFunctions: true as const }),
     ...(p.jupyter && { capabilities }),
     cpus: bounded(p.cpus ?? 1, 1, 8),
     memoryMiB: bounded(p.memoryMiB ?? 512, 128, 8192),

@@ -5,6 +5,8 @@ import {
   type KernelSessionRequest,
 } from '@trame/execution-contract'
 import { reject, RunnerError } from '../domain/errors'
+import type { PythonSession } from '../domain/python-bindings'
+import { runWithPython } from './python-calls'
 import { result } from '../domain/protocol'
 import type { KernelChannel, RunnerJob, RunnerPort } from './ports'
 
@@ -59,6 +61,47 @@ export class KernelSessions {
   }
 
   async handle(request: Request, job: RunnerJob, signal: AbortSignal) {
+    const { action } = request
+    return this.withChannel(request, job, signal, async (channel, deadline) => {
+      const bytes = await channel.request(job.stdin, deadline)
+      deadline.throwIfAborted()
+      const response = result(bytes, { pythonFunctions: request.pythonFunctions })
+      if (!('error' in response)) {
+        const { value } = response
+        if (action === 'inspect' && typeof value !== 'string') reject('failure')
+        if (
+          action === 'complete' &&
+          (!Array.isArray(value) ||
+            value.length > 512 ||
+            value.some((label) => typeof label !== 'string' || label.length > 512))
+        )
+          reject('failure')
+      }
+      return response
+    })
+  }
+
+  async call(live: PythonSession, job: RunnerJob, aliases: ReadonlySet<string>, signal: AbortSignal) {
+    const { id, version, targets } = live
+    return this.withChannel(
+      { id, version, action: 'run', language: 'python' },
+      job,
+      signal,
+      async (python, deadline) => {
+        if (!this.runner.open) reject('unavailable')
+        const caller = await this.runner.open(job, deadline, 'caller')
+        return runWithPython(caller, python, job.stdin, targets, aliases, deadline)
+      },
+    )
+  }
+
+  // Réserver le kernel pour toute la cellule, y compris entre deux appels JS.
+  private async withChannel(
+    request: Request,
+    job: RunnerJob,
+    signal: AbortSignal,
+    exchange: (channel: KernelChannel, deadline: AbortSignal) => Promise<ReturnType<typeof result>>,
+  ) {
     if (this.stopped || !this.runner.open) reject('unavailable')
     const { id, version, language, action } = request
     const current = this.active.get(id)
@@ -84,20 +127,8 @@ export class KernelSessions {
         }
         session.channel = channel
       }
-      const bytes = await session.channel.request(job.stdin, deadline)
+      const response = await exchange(session.channel, deadline)
       deadline.throwIfAborted()
-      const response = result(bytes, { pythonFunctions: request.pythonFunctions })
-      if (!('error' in response)) {
-        const { value } = response
-        if (action === 'inspect' && typeof value !== 'string') reject('failure')
-        if (
-          action === 'complete' &&
-          (!Array.isArray(value) ||
-            value.length > 512 ||
-            value.some((label) => typeof label !== 'string' || label.length > 512))
-        )
-          reject('failure')
-      }
       session.idle = setTimeout(() => void this.drop(id, session), KERNEL_IDLE_MS).unref()
       return response
     } catch (error) {

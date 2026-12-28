@@ -1,5 +1,5 @@
 import { compilation } from './compilation'
-import { resolvePythonBindings } from './python-bindings'
+import { resolvePythonBindings, resolvePythonSession } from './python-bindings'
 import { resolveRustModules } from './rust-modules'
 import {
   isKernelLanguage,
@@ -48,6 +48,8 @@ export function plan(raw: unknown, profiles: Profile[]) {
     session,
     parquet,
     pythonBindings: bindings,
+    pythonSession,
+    publication,
     rustModules: links,
   } = exact(raw, [
     'profile',
@@ -58,6 +60,8 @@ export function plan(raw: unknown, profiles: Profile[]) {
     'files',
     'ticket',
     'pythonBindings',
+    'pythonSession',
+    'publication',
     'rustModules',
     'session',
     'parquet',
@@ -117,9 +121,19 @@ export function plan(raw: unknown, profiles: Profile[]) {
     language === 'python' && (!control || control.action === 'open' || control.action === 'run')
       ? env.pythonFunctions
       : undefined
+  if (
+    publication !== undefined &&
+    (!env.pythonSessionFunctions ||
+      !pythonFunctions ||
+      !control ||
+      sessionId(publication) === control.id)
+  )
+    reject('invalid')
+  if (pythonSession !== undefined && bindings !== undefined) reject('invalid')
+  const live = resolvePythonSession(pythonSession, env, language, names)
   const python = resolvePythonBindings(bindings, env, language, names)
-  const rustModules = resolveRustModules(links, env, language, names, python?.aliases)
-  const callAliases = new Set(python?.aliases)
+  const callAliases = new Set(live ? live.targets.keys() : python?.aliases)
+  const rustModules = resolveRustModules(links, env, language, names, callAliases)
   for (const module of rustModules ?? [])
     for (const fn of module.functions) callAliases.add(module.namespace + '.' + fn.name)
   const stdin = Buffer.from(
@@ -133,6 +147,8 @@ export function plan(raw: unknown, profiles: Profile[]) {
             wasm,
             rustModules,
             pythonBindings: python?.groups,
+            pythonAliases: live && [...live.targets.keys()],
+            publication,
             pythonFunctions,
             files: attachments.map((a) => a.name),
             fileFormats: fileFormats.size ? Object.fromEntries(fileFormats) : undefined,
@@ -142,6 +158,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
   return {
     attachments,
     group,
+    live,
     session: control && { ...control, version: env.version, language, pythonFunctions },
     pythonFunctions,
     cache,

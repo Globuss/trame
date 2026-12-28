@@ -13,7 +13,7 @@ export interface KernelChannel {
 }
 
 export interface RunnerPort {
-  open?(job: RunnerJob, signal: AbortSignal): Promise<KernelChannel>
+  open?(job: RunnerJob, signal: AbortSignal, purpose?: 'caller'): Promise<KernelChannel>
   ready(signal: AbortSignal): Promise<boolean>
   execute(job: RunnerJob, signal: AbortSignal): Promise<Buffer>
 }

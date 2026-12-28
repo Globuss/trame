@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { parseArgs } from 'node:util'
 import { sample } from './sample.mjs'
 import { verifyCsv } from './verify-csv.mjs'
+import { verifyLivePython } from './verify-live-python.mjs'
 import { verifyKernels } from './verify-kernels.mjs'
 import { verifyRustFunctions } from './verify-rust-functions.mjs'
 import { verifyPythonFunctions } from './verify-python-functions.mjs'
@@ -53,6 +54,8 @@ try {
         ticket: options.ticket,
         rustModules: options.rustModules,
         pythonBindings: options.pythonBindings,
+        publication: options.publication,
+        pythonSession: options.pythonSession,
         session: options.session,
         parquet: options.group,
       }),
@@ -80,6 +83,8 @@ try {
     assert.equal(data.error, undefined)
     return options.details ? data : data.value
   }
+  for (const available of catalog.profiles.filter((p) => p.pythonSessionFunctions))
+    await verifyLivePython(run, available)
   const limits = await run(
     'python',
     `import os

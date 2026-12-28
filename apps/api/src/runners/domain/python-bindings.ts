@@ -5,10 +5,45 @@ import {
   MAX_PYTHON_FUNCTIONS,
   MAX_SOURCE,
   type KernelLanguage,
+  type LivePythonBinding,
   type PythonBindingGroup,
 } from '@trame/execution-contract'
 import { exact, record, reject } from './errors'
 import type { Profile } from './profiles'
+import { sessionId } from './session'
+
+// Le conteneur Node ne reçoit que les alias. L'API garde la correspondance
+// avec la session et la définition choisies par le carnet.
+export function resolvePythonSession(
+  raw: unknown,
+  profile: Profile,
+  language: KernelLanguage,
+  inputs: ReadonlySet<string>,
+) {
+  if (raw === undefined) return
+  if (!profile.pythonSessionFunctions || (language !== 'javascript' && language !== 'typescript'))
+    reject('invalid')
+  const { id, bindings } = exact(raw, ['id', 'bindings'])
+  const kernel = sessionId(id)
+  if (!Array.isArray(bindings) || !bindings.length) reject('invalid')
+  if (bindings.length > MAX_PYTHON_FUNCTIONS) reject('limit')
+  const targets = new Map<string, LivePythonBinding>()
+  for (const binding of bindings) {
+    const { name, alias, publication } = exact(binding, ['name', 'alias', 'publication'])
+    if (
+      !isPythonAlias(alias) ||
+      !isPythonFunctionName(name) ||
+      inputs.has(alias) ||
+      targets.has(alias) ||
+      publication === kernel
+    )
+      reject('invalid')
+    targets.set(alias, { name, alias, publication: sessionId(publication) })
+  }
+  return { id: kernel, version: profile.version, targets }
+}
+
+export type PythonSession = NonNullable<ReturnType<typeof resolvePythonSession>>
 
 // Les alias partagent le même espace que les entrées et les modules Rust.
 // Les sources restent des chaînes opaques jusqu’au conteneur de la cellule.

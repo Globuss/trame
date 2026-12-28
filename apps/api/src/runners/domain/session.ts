@@ -1,12 +1,12 @@
-import type { KernelCapabilities, KernelSessionRequest } from '@trame/execution-contract'
+import {
+  isSessionId,
+  type KernelCapabilities,
+  type KernelSessionRequest,
+} from '@trame/execution-contract'
 import { exact, reject } from './errors'
 
 export function sessionId(value: unknown): string {
-  if (
-    typeof value !== 'string' ||
-    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)
-  )
-    reject('invalid')
+  if (!isSessionId(value)) reject('invalid')
   return value
 }
 

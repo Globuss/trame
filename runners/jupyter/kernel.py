@@ -8,6 +8,7 @@ import sys
 from IPython import get_ipython
 
 describe = runpy.run_path("/opt/trame/standalone.py")["describe"]
+live = runpy.run_path("/opt/trame/live.py")["LiveFunctions"]()
 
 
 def convert(value):
@@ -41,8 +42,8 @@ def result_bundle(value):
     return {"application/vnd.trame.value": text}, {}
 
 
-def bind(encoded):
-    inputs, files, formats = json.loads(encoded)
+def bind():
+    inputs, files, formats = json.loads(input())
     if files:
         import duckdb
         tables = runpy.run_path("/opt/trame/tables.py")
@@ -51,10 +52,20 @@ def bind(encoded):
     get_ipython().user_ns.update(inputs)
 
 
-def describe_cell(source):
+def describe_cell():
     # Publier sans changer la dernière valeur de la session IPython.
-    functions = describe(source, shell.user_ns)
+    source, publication = json.loads(input())
+    if publication is None:
+        functions = describe(source, shell.user_ns)
+    else:
+        functions = live.describe(source, shell.user_ns, publication)
     shell.display_pub.publish(data=result_bundle(functions)[0])
+
+
+def invoke():
+    publication, name, args = json.loads(input())
+    result = live.invoke(publication, name, args)
+    shell.display_pub.publish(data=result_bundle(result)[0])
 
 
 # Restituer la valeur complète de la dernière expression, même lorsque le
@@ -63,3 +74,4 @@ shell = get_ipython()
 shell.displayhook.compute_format_data = result_bundle
 shell.user_ns["_trame_bind"] = bind
 shell.user_ns["_trame_describe"] = describe_cell
+shell.user_ns["_trame_invoke"] = invoke

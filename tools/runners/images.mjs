@@ -13,8 +13,10 @@ function withContext(kind, build) {
   try {
     cpSync(source, context, { recursive: true })
     copyFileSync(resolve(root, 'libs/kernels/src/standalone.py'), resolve(context, 'standalone.py'))
-    if (kind === 'jupyter')
+    if (kind === 'jupyter') {
+      copyFileSync(resolve(root, 'libs/kernels/src/live.py'), resolve(context, 'live.py'))
       copyFileSync(resolve(root, 'runners/python/tables.py'), resolve(context, 'tables.py'))
+    }
     return build(context)
   } finally {
     rmSync(context, { recursive: true, force: true })
@@ -100,6 +102,7 @@ export function buildJupyterProfile(native, noPull = false) {
     label: 'Jupyter',
     images: { ...native.images, python: image('jupyter', 'python'), r: image('jupyter', 'r') },
     jupyter: ['python', 'r'],
+    pythonSessionFunctions: true,
     reuseParquet: true,
   }
 }

@@ -204,11 +204,11 @@ export class Podman implements RunnerPort {
     }
   }
 
-  async open(request: RunnerJob, signal: AbortSignal): Promise<KernelChannel> {
+  async open(request: RunnerJob, signal: AbortSignal, purpose?: 'caller'): Promise<KernelChannel> {
     try {
       const job = checkedJob(request, true)
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(job.timeoutMs)])
-      const { args, remove } = await this.create(job, deadline, true)
+      const { args, remove } = await this.create(job, deadline, purpose !== 'caller')
       try {
         deadline.throwIfAborted()
         return new PodmanChannel(launchClient(this.host, args), remove, stdoutLimit)

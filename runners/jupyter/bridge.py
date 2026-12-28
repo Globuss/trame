@@ -17,6 +17,7 @@ MIME = "application/vnd.trame.value"
 LOG_LIMIT = 64 * 1024
 RESULT_LIMIT = 2 * 1024 * 1024
 MAX_LINE = 12 * 1024 * 1024 + 1
+PUBLICATION = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")
 INIT = {
     "python": 'exec(open("/opt/trame/kernel.py", encoding="utf-8").read(), {})',
     "r": 'source("/opt/trame/kernel.R", encoding="UTF-8")',
@@ -75,10 +76,18 @@ class Output:
             self.error = diagnostic(content)
 
 
-def execute(client, source):
+def execute(client, source, payload=None):
+    # IPython conserve les commandes dans linecache, même sans historique.
+    # Transmettre les données une seule fois sur le canal stdin du kernel.
+    def provide(_request):
+        nonlocal payload
+        client.input(payload if payload is not None else "\x04")
+        payload = None
+
     output = Output()
     reply = client.execute_interactive(
-        source, store_history=False, allow_stdin=False, output_hook=output.receive
+        source, store_history=False, allow_stdin=payload is not None,
+        stdin_hook=provide, output_hook=output.receive,
     )["content"]
     if output.error:
         raise CellError(output.error)
@@ -102,10 +111,25 @@ def assistance(client, op, source, cursor):
 
 
 def run(client, language, request):
-    source = request.get("source")
-    if request.get("language") != language or not isinstance(source, str):
-        raise CellError("Langage ou source incompatible avec ce kernel.")
+    if request.get("language") != language:
+        raise CellError("Langage incompatible avec ce kernel.")
+    publication = request.get("publication")
+    if "publication" in request and (
+        language != "python" or not isinstance(publication, str) or not PUBLICATION.fullmatch(publication)
+    ):
+        raise CellError("Référence de publication Python invalide.")
     op = request.get("op", "execute")
+    if op == "invoke":
+        name, args = request.get("name"), request.get("args")
+        if (not publication or not isinstance(name, str) or not re.fullmatch("[a-z][A-Za-z0-9_]{0,63}", name)
+                or not isinstance(args, list)):
+            raise CellError("Appel de fonction Python invalide.")
+        if len(encode(args).encode()) > RESULT_LIMIT:
+            raise CellError("Arguments Python trop volumineux (2 Mio maximum).")
+        return execute(client, "_trame_invoke()", encode([publication, name, args]))
+    source = request.get("source")
+    if not isinstance(source, str):
+        raise CellError("Langage ou source incompatible avec ce kernel.")
     if op in ("complete", "inspect"):
         return assistance(client, op, source, request.get("cursor"))
     inputs, files = request.get("inputs"), request.get("files")
@@ -125,11 +149,13 @@ def run(client, language, request):
     if language == "python":
         if inputs or files:
             bindings = encode([inputs, files, request.get("fileFormats", {})])
-            execute(client, "_trame_bind(" + repr(bindings) + ")")
+            execute(client, "_trame_bind()", bindings)
         result = execute(client, source)
         if request.get("pythonFunctions") is True and re.search(r"^def\s", source, re.MULTILINE):
-            # La source est passée comme littéral à l'analyseur, sans seconde exécution.
-            functions = execute(client, "_trame_describe(" + repr(source) + ")")["value"]
+            # IPython retire les lignes blanches initiales avant de numéroter les définitions.
+            declaration = re.sub(r"\A(?:[ \t]*\r?\n)+", "", source)
+            payload = encode([declaration, publication])
+            functions = execute(client, "_trame_describe()", payload)["value"]
             if functions:
                 result["functions"] = functions
         return result

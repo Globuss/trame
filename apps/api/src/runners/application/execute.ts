@@ -59,7 +59,7 @@ export class Execution {
     try {
       const frame = new Frame(body, signal)
       const { raw, metadata } = await frame.header(length)
-      const { job, size, attachments, cache, pythonFunctions, callAliases, session, group } = plan(
+      const { job, size, attachments, cache, pythonFunctions, callAliases, session, group, live } = plan(
         raw,
         this.profiles,
       )
@@ -81,6 +81,10 @@ export class Execution {
       if (this.running) reject('busy')
       reserved = true
       this.running = true
+      if (live) {
+        await frame.end()
+        return await this.sessions.call(live, { ...job, files: [] }, callAliases, signal)
+      }
       if (!(await this.ready())) reject('unavailable')
       signal.throwIfAborted()
       return await this.staging.withFiles(
