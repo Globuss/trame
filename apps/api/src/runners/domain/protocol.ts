@@ -3,6 +3,7 @@ import { resolvePythonBindings } from './python-bindings'
 import { resolveRustModules } from './rust-modules'
 import {
   isKernelLanguage,
+  isCallReport,
   readPythonManifest,
   type ParquetRequest,
   MAX_FILES as maxFiles,
@@ -111,6 +112,9 @@ export function plan(raw: unknown, profiles: Profile[]) {
       : undefined
   const python = resolvePythonBindings(bindings, env, language, names)
   const rustModules = resolveRustModules(links, env, language, names, python?.aliases)
+  const callAliases = new Set(python?.aliases)
+  for (const module of rustModules ?? [])
+    for (const fn of module.functions) callAliases.add(module.namespace + '.' + fn.name)
   const stdin = Buffer.from(
     JSON.stringify(
       control?.cursor !== undefined
@@ -133,14 +137,19 @@ export function plan(raw: unknown, profiles: Profile[]) {
     session: control && { ...control, version: env.version, language, pythonFunctions },
     pythonFunctions,
     cache,
+    callAliases,
     size: group?.action === 'read' ? 0 : size,
     job: { image, stdin, cpus: env.cpus, memoryMiB: env.memoryMiB, timeoutMs: env.timeoutMs },
   }
 }
 
-type ResultPolicy = { cache?: ReturnType<typeof compilation>; pythonFunctions?: true }
+type ResultPolicy = {
+  callAliases?: ReadonlySet<string>
+  cache?: ReturnType<typeof compilation>
+  pythonFunctions?: true
+}
 
-export function result(bytes: Buffer, { cache, pythonFunctions }: ResultPolicy = {}) {
+export function result(bytes: Buffer, { cache, pythonFunctions, callAliases }: ResultPolicy = {}) {
   try {
     if (bytes.length > MAX_RESULT + 128 * 1024) reject('limit')
     const data = exact(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)), [
@@ -149,6 +158,7 @@ export function result(bytes: Buffer, { cache, pythonFunctions }: ResultPolicy =
       'error',
       'wasm',
       'functions',
+      'calls',
     ])
     if (
       typeof data.error === 'string' &&
@@ -173,6 +183,16 @@ export function result(bytes: Buffer, { cache, pythonFunctions }: ResultPolicy =
       return entry
     })
     if (Buffer.byteLength(encoded) > MAX_RESULT) reject('limit')
+    if (data.calls !== undefined) {
+      if (
+        !callAliases ||
+        !isCallReport(data.calls, callAliases) ||
+        data.functions !== undefined ||
+        data.wasm !== undefined
+      )
+        reject('failure')
+      return { value: data.value, stdout: data.stdout, calls: data.calls }
+    }
     if (Object.hasOwn(data, 'functions') && !Object.hasOwn(data, 'wasm')) {
       if (!pythonFunctions) reject('failure')
       const functions = readPythonManifest(data.functions)

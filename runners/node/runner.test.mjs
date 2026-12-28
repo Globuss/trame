@@ -137,12 +137,24 @@ test('appelle les alias Python depuis TypeScript sans rejouer la cellule source'
   assert.deepEqual(result, {
     value: [600, { ville: 'Évreux', frais: [null, 0, false] }, 'undefined', 'undefined', 'undefined'],
     stdout: '42\n',
+    calls: [
+      { alias: 'tarif', count: 2, arguments: ['number'], result: 'number' },
+      { alias: 'echo', count: 1, arguments: ['object'], result: 'object' },
+    ],
   })
 })
 
 test('compose les fonctions Python et Rust et protège les noms des entrées', () => {
   const options = { pythonBindings, rustModules: [rust] }
-  assert.equal(run('calcul.add(tarif(8, 5), echo(2))', options).value, 42)
+  assert.deepEqual(run('calcul.add(tarif(8, 5), echo(2))', options), {
+    value: 42,
+    stdout: '',
+    calls: [
+      { alias: 'calcul.add', count: 1, arguments: ['number', 'number'], result: 'number' },
+      { alias: 'tarif', count: 1, arguments: ['number', 'number'], result: 'number' },
+      { alias: 'echo', count: 1, arguments: ['number'], result: 'number' },
+    ],
+  })
   assert.match(run('1', { ...options, inputs: { tarif: 2 } }).error, /déjà utilisé/)
   assert.match(
     run('1', {
@@ -151,6 +163,65 @@ test('compose les fonctions Python et Rust et protège les noms des entrées', (
     }).error,
     /déjà utilisé/,
   )
+})
+
+test('distingue les liaisons inutilisées et les appels en échec des calculs réussis', () => {
+  const options = { pythonBindings, rustModules: [rust] }
+  assert.deepEqual(run('42', options), { value: 42, stdout: '', calls: [] })
+  const result = run(
+    `echo([1]); echo(null)
+    try { echo(undefined) } catch {}
+    try { tarif(9007199254740991, 2) } catch {}
+    try { calcul.add(1) } catch {}
+    42`,
+    options,
+  )
+  assert.deepEqual(result.calls, [{ alias: 'echo', count: 2, arguments: ['null'], result: 'null' }])
+})
+
+test('borne les types Python transmis et ne divulgue ni valeurs ni noms de champs', () => {
+  const params = Array.from({ length: 18 }, (_, i) => 'p' + i).join(', ')
+  const result = run(
+    `test(null, true, 7, {toJSON: () => 'confidentiel'}, [1], {prive: 9}, ...Array(12).fill(5)); 42`,
+    {
+      pythonBindings: [{ source: 'def f(' + params + '): return p4', names: { test: 'f' } }],
+    },
+  )
+  assert.deepEqual(result, {
+    value: 42,
+    stdout: '',
+    calls: [
+      {
+        alias: 'test',
+        count: 1,
+        arguments: [
+          'null',
+          'boolean',
+          'number',
+          'string',
+          'array',
+          'object',
+          ...Array(10).fill('number'),
+          'more',
+        ],
+        result: 'array',
+      },
+    ],
+  })
+})
+
+test('un prototype de cellule ne peut pas modifier le relevé privé lors de sa sérialisation', () => {
+  const result = run(
+    `echo(true)
+    Object.prototype.toJSON = () => 'confidentiel'
+    Array.prototype.filter = () => []
+    Array.prototype.toJSON = () => ['confidentiel']
+    1`,
+    { pythonBindings },
+  )
+  assert.deepEqual(result.calls, [
+    { alias: 'echo', count: 1, arguments: ['boolean'], result: 'boolean' },
+  ])
 })
 
 test('interdit les dépendances globales et signale la fonction en erreur', () => {
@@ -181,7 +252,23 @@ test('appelle les seules fonctions Rust liées depuis TypeScript dans un context
   assert.deepEqual(result, {
     value: [42, 1.25, 2.5, 'undefined', 'undefined', 'undefined', 'undefined'],
     stdout: '["add","first"]\n',
+    calls: [
+      { alias: 'calcul.add', count: 1, arguments: ['number', 'number'], result: 'number' },
+      { alias: 'calcul.first', count: 2, arguments: ['array'], result: 'number' },
+    ],
   })
+})
+
+test('agrège une boucle Rust en un seul compteur de réussites', () => {
+  const result = run(
+    `for (let i = 0; i < 100000; i++) calcul.add(1, i)
+    try { calcul.add('invalide', 2) } catch {}
+    1`,
+    { rustModules: [rust] },
+  )
+  assert.deepEqual(result.calls, [
+    { alias: 'calcul.add', count: 100000, arguments: ['number', 'number'], result: 'number' },
+  ])
 })
 
 test('conserve les types bool et u32 entre deux modules dans la même cellule JavaScript', () => {
@@ -193,7 +280,14 @@ test('conserve les types bool et u32 entre deux modules dans la même cellule Ja
   const result = run('[naturel.id(4294967295), test.id(false), test.id(true)]', {
     rustModules: [identity('naturel', 'u32'), identity('test', 'bool')],
   })
-  assert.deepEqual(result, { value: [4294967295, false, true], stdout: '' })
+  assert.deepEqual(result, {
+    value: [4294967295, false, true],
+    stdout: '',
+    calls: [
+      { alias: 'naturel.id', count: 1, arguments: ['number'], result: 'number' },
+      { alias: 'test.id', count: 2, arguments: ['boolean'], result: 'boolean' },
+    ],
+  })
 })
 
 test('explique les erreurs d’appel avec la fonction Rust et la position de l’argument', () => {
@@ -226,7 +320,14 @@ test('renvoie le texte UTF-8 de main et libère seulement les chaînes Rust poss
   const module = textFixture(Buffer.from(text))
   const source = 'const msg: string = rust.main(); [msg, rust.freed()]'
   assert.deepEqual(run(source, textFields(module, 'str')).value, [text, false])
-  assert.deepEqual(run(source, textFields(module)).value, [text, true])
+  assert.deepEqual(run(source, textFields(module)), {
+    value: [text, true],
+    stdout: '',
+    calls: [
+      { alias: 'rust.main', count: 1, arguments: [], result: 'string' },
+      { alias: 'rust.freed', count: 1, arguments: [], result: 'boolean' },
+    ],
+  })
   assert.deepEqual(run(source, textFields(textFixture([]))).value, ['', true])
 })
 
@@ -240,5 +341,6 @@ test('libère aussi les String lors d’un échec de décodage ou de validation'
     const result = run(source, textFields(module))
     assert.match(result.value[0], expected)
     assert.equal(result.value[1], true)
+    assert.deepEqual(result.calls, [{ alias: 'rust.freed', count: 1, arguments: [], result: 'boolean' }])
   }
 })

@@ -29,7 +29,14 @@ main()`
     { montants: [3, 4] },
     { ...use('main', 'risque'), details: true },
   )
-  assert.deepEqual(value, { value: [42, 5, 'undefined'], stdout: '' })
+  assert.deepEqual(value, {
+    value: [42, 5, 'undefined'],
+    stdout: '',
+    calls: [
+      { alias: 'finance.main', count: 1, arguments: [], result: 'number' },
+      { alias: 'finance.risque', count: 1, arguments: ['array'], result: 'number' },
+    ],
+  })
   assert.equal(
     await run(
       'javascript',

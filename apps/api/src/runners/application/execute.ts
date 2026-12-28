@@ -59,7 +59,10 @@ export class Execution {
     try {
       const frame = new Frame(body, signal)
       const { raw, metadata } = await frame.header(length)
-      const { job, size, attachments, cache, pythonFunctions, session, group } = plan(raw, this.profiles)
+      const { job, size, attachments, cache, pythonFunctions, callAliases, session, group } = plan(
+        raw,
+        this.profiles,
+      )
       if (length !== metadata + size) reject('invalid')
       if (session) {
         await frame.end()
@@ -90,7 +93,7 @@ export class Execution {
           try {
             const output = await this.runner.execute({ ...job, files }, deadline)
             deadline.throwIfAborted()
-            return result(output, { cache, pythonFunctions })
+            return result(output, { cache, pythonFunctions, callAliases })
           } catch {
             return reject(deadline.aborted ? 'timeout' : 'failure')
           }

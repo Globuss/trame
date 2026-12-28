@@ -137,3 +137,16 @@ test('les sessions Jupyter publient les fonctions lors du calcul, jamais lors de
     else assert.deepEqual(await response, { ...data, value: [] })
   }
 })
+
+test('n’accepte les résumés d’appels que pour les fonctions liées à la requête', () => {
+  const job = plan({ ...request, pythonBindings: [binding] }, [profile])
+  const call = { alias: 'total', count: 2, arguments: ['number'], result: 'number' }
+  const response = { value: 12, stdout: '', calls: [call] }
+  assert.deepEqual(result(json(response), job), response)
+  assert.throws(() => result(json(response), plan(request, [profile])), { problem: 'failure' })
+  for (const patch of [{ arguments: [12] }, { source: 'code' }, { alias: 'absent' }, { count: -1 }]) {
+    assert.throws(() => result(json({ ...response, calls: [{ ...call, ...patch }] }), job), {
+      problem: 'failure',
+    })
+  }
+})

@@ -55,7 +55,16 @@ export function encodeRustModules(modules, inputs) {
 
 // Cette fonction est compilée dans le contexte de la cellule, avant son code.
 // Le programme principal et ses entrées ne sont jamais exécutés ici.
-export function attachRust(encoded) {
+export function attachRust(encoded, register) {
+  const maxCalls = Number.MAX_SAFE_INTEGER
+
+  function jsonType(type) {
+    if (type === 'bool') return 'boolean'
+    if (type === '&[f64]') return 'array'
+    if (type === 'str' || type === 'String') return 'string'
+    return 'number'
+  }
+
   function load(binary) {
     const bytes = new Uint8Array(binary.length)
     for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i)
@@ -186,6 +195,8 @@ export function attachRust(encoded) {
         (returns === 'String' && typeof wasm.trame_free_str !== 'function'))
     )
       throw new Error(label + 'Module Rust incompatible avec les retours texte.')
+    // Rust impose les types de la signature. Seul le compteur change dans la boucle chaude.
+    const call = register(namespace + '.' + name, params.map(jsonType), jsonType(returns))
     return (...args) => {
       if (args.length !== params.length)
         throw new Error(
@@ -203,10 +214,11 @@ export function attachRust(encoded) {
           for (let i = 0; i < params.length; i++) args[i] = scalar(args[i], params[i], i)
           value = fn(...args)
         }
-        if (text) return readText(wasm, value, returns === 'String')
-        if (!Number.isFinite(value)) throw new Error('Le résultat doit être un nombre fini.')
-        if (returns === 'bool') return value !== 0
-        if (returns === 'u32') return value >>> 0
+        if (text) value = readText(wasm, value, returns === 'String')
+        else if (!Number.isFinite(value)) throw new Error('Le résultat doit être un nombre fini.')
+        else if (returns === 'bool') value = value !== 0
+        else if (returns === 'u32') value = value >>> 0
+        if (call.count < maxCalls) call.count++
         return value
       } catch (error) {
         if (error instanceof WebAssembly.RuntimeError)

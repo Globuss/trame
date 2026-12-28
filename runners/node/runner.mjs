@@ -66,7 +66,19 @@ function prepare(encoded, limit) {
     if (stdout.length > limit) throw new Error('Affichage trop long (64 Kio maximum).')
   }
   globalThis.console = { log, info: log, warn: log, error: log }
-  return () => stdout
+  const calls = []
+  function register(alias, args = [], result = 'null') {
+    if (calls.length >= 64) throw new Error('Une cellule accepte au maximum 64 liaisons de fonctions.')
+    // Sans prototype, aucun toJSON ou accesseur de la cellule ne verra le relevé privé.
+    const call = Object.create(null)
+    call.alias = alias
+    call.count = 0
+    call.arguments = Object.setPrototypeOf(args, null)
+    call.result = result
+    calls.push(call)
+    return call
+  }
+  return { readLog: () => stdout, calls, register }
 }
 
 function jsonValue(_key, item) {
@@ -86,7 +98,7 @@ function run({ language, source, encoded, rust, python }) {
   // Podman assure l’isolation. Le contexte V8 donne la valeur de la dernière
   // expression et sépare les variables de la cellule du protocole d’échange.
   const context = createContext(Object.create(null), { microtaskMode: 'afterEvaluate' })
-  const readLog = runInContext(`(${prepare})`, context)(encoded, logLimit)
+  const { readLog, calls, register } = runInContext(`(${prepare})`, context)(encoded, logLimit)
   let script
   try {
     script = new Script(code, { filename: 'cellule.js' })
@@ -95,15 +107,20 @@ function run({ language, source, encoded, rust, python }) {
       throw new Error('Les fonctions Rust sont synchrones. Retirez « await » devant l’appel.')
     throw error
   }
-  if (rust) runInContext(`(${attachRust})`, context)(rust)
-  if (python) runInContext(`(${attachPython})`, context)(python.aliases, python.invoke)
+  if (rust) runInContext(`(${attachRust})`, context)(rust, register)
+  if (python) runInContext(`(${attachPython})`, context)(python.aliases, python.invoke, register)
+  // Copier les références avant que le code puisse modifier les prototypes du contexte.
+  const bindings = [...calls]
   const value = script.runInContext(context)
   const stdout = readLog()
   if (Buffer.byteLength(stdout) > logLimit) throw new Error('Affichage trop long (64 Kio maximum).')
   const result = JSON.stringify(value === undefined ? null : value, jsonValue)
   if (Buffer.byteLength(result) > valueLimit)
     throw new Error('Résultat trop volumineux (2 Mio maximum).')
-  const response = `{"value":${result},"stdout":${JSON.stringify(stdout)}}`
+  const summary = bindings.length
+    ? ',"calls":' + JSON.stringify(bindings.filter((call) => call.count > 0))
+    : ''
+  const response = `{"value":${result},"stdout":${JSON.stringify(stdout)}${summary}}`
   if (Buffer.byteLength(response) > valueLimit + 128 * 1024)
     throw new Error('Résultat et affichage trop volumineux.')
   return response

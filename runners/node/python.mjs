@@ -88,9 +88,16 @@ export function linkPython(groups, inputs, modules = []) {
 }
 
 // Exécuté dans le contexte V8. Chaque fonction ferme sur son propre alias.
-export function attachPython(encoded, invoke) {
+export function attachPython(encoded, invoke, register) {
   'use strict'
   const { parse, stringify } = JSON
+  const { isArray } = Array
+  const maxCalls = Number.MAX_SAFE_INTEGER
+  function jsonType(value) {
+    if (value === null) return 'null'
+    if (isArray(value)) return 'array'
+    return typeof value
+  }
   function checked(_, value) {
     if (Number.isInteger(value) && !Number.isSafeInteger(value))
       throw new Error('Entier trop grand pour JavaScript. Utilisez une chaîne.')
@@ -103,10 +110,20 @@ export function attachPython(encoded, invoke) {
     return value
   }
   for (const alias of parse(encoded)) {
+    const call = register(alias)
     globalThis[alias] = (...args) => {
-      const response = parse(invoke(alias, stringify(args, checked)), checked)
+      const sent = stringify(args, checked)
+      const response = parse(invoke(alias, sent), checked)
       if (response.error)
         throw new Error('Erreur dans la fonction Python « ' + alias + ' ». ' + response.error)
+      // Relever les types réellement envoyés, même si un argument définit toJSON.
+      const values = parse(sent)
+      const types = call.arguments
+      types.length = 0
+      for (let i = 0; i < values.length && i < 16; i++) types[i] = jsonType(values[i])
+      if (values.length > 16) types[16] = 'more'
+      call.result = jsonType(response.value)
+      if (call.count < maxCalls) call.count++
       return response.value
     }
   }
