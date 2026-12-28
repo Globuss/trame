@@ -54,6 +54,7 @@ export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
   return {
     id: 'analyse',
     label: 'Analyse',
+    ...(rust && { rustFunctions: true }),
     images: {
       python,
       sql: python,

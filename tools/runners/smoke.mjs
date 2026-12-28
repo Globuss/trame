@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { parseArgs } from 'node:util'
 import { sample } from './sample.mjs'
 import { verifyKernels } from './verify-kernels.mjs'
+import { verifyRustFunctions } from './verify-rust-functions.mjs'
 
 const { values } = parseArgs({ options: { large: { type: 'boolean' } } })
 const require = createRequire(import.meta.url)
@@ -48,6 +49,7 @@ try {
         inputs,
         files,
         ticket: options.ticket,
+        rustModules: options.rustModules,
         session: options.session,
         parquet: options.group,
       }),
@@ -137,6 +139,7 @@ json!({"total":total})`
     console.log(
       'Python, Rust et TypeScript vérifiés avec recompilation évitée après modification des entrées.',
     )
+    if (profile.rustFunctions) await verifyRustFunctions(run)
   }
   await run('python', 'print("a"*65537)', {}, { error: /64 Kio/ })
   await run(

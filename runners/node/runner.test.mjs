@@ -3,14 +3,21 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { fixture, textFixture } from './module-fixture.mjs'
 
 // Exclusivement des exemples fixes de test. L’application lance l’image Podman.
 const runner = fileURLToPath(new URL('./runner.mjs', import.meta.url))
-const flags = ['--no-addons', '--permission', '--disable-warning=ExperimentalWarning']
+const flags = [
+  '--no-addons',
+  '--permission',
+  '--allow-fs-read=./rust.mjs',
+  '--disable-warning=ExperimentalWarning',
+]
 const cell = { language: 'javascript', source: '', inputs: {}, files: [] }
 
 function request(input) {
   const child = spawnSync(process.execPath, [...flags, runner], {
+    cwd: new URL('.', import.meta.url),
     env: {},
     input,
     encoding: 'utf8',
@@ -83,10 +90,88 @@ test('mesure la valeur JSON en octets UTF-8, guillemets inclus', () => {
   assert.match(run('"é".repeat(1048576)').error, /2 Mio/)
 })
 
-test('accepte une requête unique sans fichier, liaison de fonction ni langage externe', () => {
+test('accepte une requête unique sans fichier ni liaison Python ni langage externe', () => {
   assert.match(request('{}{}').error, /JSON/)
   assert.match(run('1', { files: ['source'] }).error, /fichiers/)
   assert.match(run('1', { bindings: [] }).error, /invalide/)
   assert.match(run('1', { language: 'python' }).error, /JavaScript/)
   assert.match(run('1', { inputs: [] }).error, /Entrées/)
+})
+
+const wasm = fixture()
+const add = { name: 'add', params: ['i32', 'i32'], returns: 'i32' }
+const first = { name: 'first', params: ['&[f64]'], returns: 'f64' }
+const rust = { namespace: 'calcul', wasm, functions: [add, first] }
+
+test('appelle les seules fonctions Rust liées depuis TypeScript dans un contexte sans objet Node', () => {
+  const result = run(
+    `const n: number = calcul.add(x, 2)
+    console.log(Object.keys(calcul))
+    ;[n, calcul.first([1.25, 2.5]), calcul.first(new Float64Array([2.5])),
+      typeof calcul.id, typeof calcul.memory, typeof process, typeof Buffer]`,
+    { language: 'typescript', rustModules: [rust], inputs: { x: 40 } },
+  )
+  assert.deepEqual(result, {
+    value: [42, 1.25, 2.5, 'undefined', 'undefined', 'undefined', 'undefined'],
+    stdout: '["add","first"]\n',
+  })
+})
+
+test('conserve les types bool et u32 entre deux modules dans la même cellule JavaScript', () => {
+  const identity = (namespace, type) => ({
+    namespace,
+    wasm,
+    functions: [{ name: 'id', params: [type], returns: type }],
+  })
+  const result = run('[naturel.id(4294967295), test.id(false), test.id(true)]', {
+    rustModules: [identity('naturel', 'u32'), identity('test', 'bool')],
+  })
+  assert.deepEqual(result, { value: [4294967295, false, true], stdout: '' })
+})
+
+test('explique les erreurs d’appel avec la fonction Rust et la position de l’argument', () => {
+  const fields = { rustModules: [rust] }
+  assert.match(run('calcul.add(1)', fields).error, /calcul\.add.*arguments/)
+  assert.match(run('calcul.add(2, 2147483648)', fields).error, /calcul\.add.*argument 2.*i32/)
+  assert.match(run('calcul.first([0, NaN])', fields).error, /calcul\.first.*argument 1.*indice 1/)
+  assert.match(run('calcul.first(Array(1048577))', fields).error, /8 Mio/)
+  assert.match(run('await calcul.add(1,2)', fields).error, /Retirez « await »/)
+})
+
+test('refuse les collisions, les noms ambigus et les imports WASI à l’exécution', () => {
+  assert.match(run('1', { rustModules: [rust], inputs: { calcul: 1 } }).error, /déjà utilisé/)
+  assert.match(run('1', { rustModules: [{ ...rust, functions: [add, add] }] }).error, /Signature/)
+  const log = { name: 'log', params: [], returns: 'i32' }
+  const result = run('calcul.log()', { rustModules: [{ ...rust, functions: [log] }] })
+  assert.match(result.error, /calcul\.log.*WASI/)
+})
+
+function textFields(wasm, returns = 'String') {
+  const functions = [
+    { name: 'main', params: [], returns },
+    { name: 'freed', params: [], returns: 'bool' },
+  ]
+  return { language: 'typescript', rustModules: [{ namespace: 'rust', wasm, functions }] }
+}
+
+test('renvoie le texte UTF-8 de main et libère seulement les chaînes Rust possédées', () => {
+  const text = 'Été 100% en français, 東京 🌍\0'
+  const module = textFixture(Buffer.from(text))
+  const source = 'const msg: string = rust.main(); [msg, rust.freed()]'
+  assert.deepEqual(run(source, textFields(module, 'str')).value, [text, false])
+  assert.deepEqual(run(source, textFields(module)).value, [text, true])
+  assert.deepEqual(run(source, textFields(textFixture([]))).value, ['', true])
+})
+
+test('libère aussi les String lors d’un échec de décodage ou de validation', () => {
+  const source = 'try { rust.main() } catch (e) { [e.message, rust.freed()] }'
+  for (const [module, expected] of [
+    [textFixture([0xc3, 0x28]), /UTF-8/],
+    [textFixture([], 8, 65534), /mémoire/],
+    [textFixture([], 2 * 1024 * 1024 + 1), /2 Mio/],
+  ]) {
+    const result = run(source, textFields(module))
+    assert.match(result.value[0], expected)
+    assert.equal(result.value[1], true)
+  }
 })

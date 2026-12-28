@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { closeSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { WASI } from 'node:wasi'
+import { discover, prelude } from './exports.mjs'
 
 const MiB = 1024 * 1024
 const read = (file) => readFileSync(file, 'utf8')
@@ -8,9 +9,9 @@ const maxLog = 64 * 1024
 const maxValue = 2 * MiB
 const moduleFile = '/tmp/cell.wasm'
 
-function compile(source) {
-  // Aucun nom de variable ni contenu d’entrée n’est généré dans le code.
-  const header = 'use trame_cell::{json, Value}; fn main() { trame_cell::run(|inputs: Value| {\n'
+function compile(source, functions) {
+  // Une seule ligne avant la cellule, même avec plusieurs fonctions liées.
+  const header = 'use trame_cell::{json, Value}; fn main() { trame_cell::run(|inputs: Value| {'
   const result = spawnSync(
     '/rust/bin/rustc',
     [
@@ -42,7 +43,7 @@ function compile(source) {
       '-',
     ],
     {
-      input: header + source + '\n}); }\n',
+      input: header + prelude(functions) + '\n' + source + '\n}); }\n',
       maxBuffer: maxLog,
       env: { PATH: '/rust/bin:/usr/bin', TMPDIR: '/tmp', LC_ALL: 'C' },
       encoding: 'utf8',
@@ -114,11 +115,14 @@ try {
     throw new Error('Une cellule Rust avec des entrées JSON est attendue.')
   const values = JSON.stringify(inputs)
   if (Buffer.byteLength(values) > 8 * MiB) throw new Error('Entrées trop volumineuses.')
-  const bytes = wasm ? Buffer.from(wasm, 'base64') : compile(source)
+  const functions = wasm ? [] : discover(source)
+  const bytes = wasm ? Buffer.from(wasm, 'base64') : compile(source, functions)
   let response = await run(bytes, values)
   // Les petites compilations peuvent être réutilisées par le carnet en mémoire.
-  if (!wasm && bytes.length <= 384 * 1024 && Buffer.byteLength(response) < 1.5 * MiB)
-    response = response.slice(0, -1) + ',"wasm":"' + bytes.toString('base64') + '"}'
+  if (!wasm && bytes.length <= 384 * 1024 && Buffer.byteLength(response) < 1.5 * MiB) {
+    const descriptors = functions.length ? ',"functions":' + JSON.stringify(functions) : ''
+    response = response.slice(0, -1) + descriptors + ',"wasm":"' + bytes.toString('base64') + '"}'
+  }
   process.stdout.write(response)
 } catch (error) {
   process.stdout.write(

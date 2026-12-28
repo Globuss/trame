@@ -3,4 +3,6 @@
 !Cargo.toml
 !Cargo.lock
 !bridge.rs
+!exports.rs
+!exports.mjs
 !runner.mjs

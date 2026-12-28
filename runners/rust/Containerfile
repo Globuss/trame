@@ -2,16 +2,20 @@ FROM docker.io/library/rust:1.91.1-slim-bookworm AS compiler
 RUN rustup target add wasm32-wasip1
 WORKDIR /build
 COPY Cargo.toml Cargo.lock bridge.rs ./
-RUN cargo build --locked --target wasm32-wasip1 --release && \
+RUN cargo build --locked --lib --target wasm32-wasip1 --release && \
     mkdir /bridge && cp target/wasm32-wasip1/release/deps/*.rlib /bridge && \
     cp target/wasm32-wasip1/release/libtrame_cell.rlib /bridge/ && \
     cp -a "$(rustc --print sysroot)" /rust && \
     rm -rf /rust/share/doc /rust/share/man
+COPY exports.rs ./
+RUN cargo test --locked --bin trame-exports --release && \
+    cargo build --locked --bin trame-exports --release
 
 FROM docker.io/library/node:24-bookworm-slim
 WORKDIR /opt/trame
 COPY --from=compiler /rust/ /rust/
 COPY --from=compiler /bridge/ /bridge/
-COPY --chmod=0444 runner.mjs ./
+COPY --from=compiler /build/target/release/trame-exports /opt/trame/
+COPY --chmod=0444 runner.mjs exports.mjs ./
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/node","--no-addons","--disable-warning=ExperimentalWarning","/opt/trame/runner.mjs"]

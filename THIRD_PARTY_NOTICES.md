@@ -61,7 +61,7 @@ SOFTWARE.
 
 # Cellules Rust
 
-L’éditeur utilise `@codemirror/lang-rust` et `@lezer/rust`. Le runner utilise les dépendances compilées depuis [Cargo.lock](runners/rust/Cargo.lock), dont `serde_json`. Les sources et licences des dépendances Rust se trouvent dans le registre Cargo de l’étape de construction de l’image.
+L’éditeur utilise `@codemirror/lang-rust` et `@lezer/rust`. Le runner utilise les dépendances compilées depuis [Cargo.lock](runners/rust/Cargo.lock), dont `serde_json` et `syn`. Les sources et licences des dépendances Rust se trouvent dans le registre Cargo de l’étape de construction de l’image.
 
 MIT License
 

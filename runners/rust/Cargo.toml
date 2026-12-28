@@ -7,8 +7,15 @@ publish = false
 [lib]
 path = "bridge.rs"
 
+[[bin]]
+name = "trame-exports"
+path = "exports.rs"
+
 [dependencies]
 serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+syn = { version = "2", features = ["full"] }
 
 [profile.release]
 opt-level = 2

@@ -1,6 +1,6 @@
 FROM docker.io/library/node:24-bookworm-slim
 WORKDIR /opt/trame
-COPY --chmod=0444 runner.mjs /opt/trame/runner.mjs
+COPY --chmod=0444 runner.mjs rust.mjs /opt/trame/
 USER 10001:10001
 # Podman vide l’environnement avec --unsetenv-all, y compris PATH.
-ENTRYPOINT ["/usr/local/bin/node", "--no-addons", "--permission", "--disable-warning=ExperimentalWarning", "/opt/trame/runner.mjs"]
+ENTRYPOINT ["/usr/local/bin/node", "--no-addons", "--permission", "--allow-fs-read=./rust.mjs", "--disable-warning=ExperimentalWarning", "/opt/trame/runner.mjs"]

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import { types } from 'node:util'
-import { createContext, runInContext } from 'node:vm'
+import { createContext, runInContext, Script } from 'node:vm'
+import { attachRust, encodeRustModules } from './rust.mjs'
 
 const MiB = 1024 * 1024
 const logLimit = 64 * 1024
@@ -20,8 +21,9 @@ function request() {
   } catch {
     throw new Error('Une seule requête JSON est attendue.')
   }
-  if (!isRecord(data) || Object.keys(data).length !== 4) throw new Error('Requête invalide.')
-  const { language, source, inputs, files } = data
+  if (!isRecord(data) || Object.keys(data).length !== (Object.hasOwn(data, 'rustModules') ? 5 : 4))
+    throw new Error('Requête invalide.')
+  const { language, source, inputs, files, rustModules } = data
   if (!['javascript', 'typescript'].includes(language) || typeof source !== 'string')
     throw new Error('Une cellule JavaScript ou TypeScript est attendue.')
   if (!Array.isArray(files) || files.length) throw new Error('Les fichiers ne sont pas pris en charge.')
@@ -40,7 +42,8 @@ function request() {
   const encoded = JSON.stringify(inputs)
   if (Buffer.byteLength(source) > 2 * MiB || Buffer.byteLength(encoded) > 8 * MiB)
     throw new Error('Code ou entrées de cellule trop volumineux.')
-  return { language, source, encoded }
+  const rust = rustModules === undefined ? undefined : encodeRustModules(rustModules, inputs)
+  return { language, source, encoded, rust }
 }
 
 // Cette fonction est compilée dans le contexte de la cellule. Seuls une chaîne
@@ -70,13 +73,22 @@ function jsonValue(_key, item) {
   return item
 }
 
-function run({ language, source, encoded }) {
+function run({ language, source, encoded, rust }) {
   const code = language === 'typescript' ? stripTypeScriptTypes(source, { mode: 'transform' }) : source
   // Podman assure l’isolation. Le contexte V8 donne la valeur de la dernière
   // expression et sépare les variables de la cellule du protocole d’échange.
   const context = createContext(Object.create(null), { microtaskMode: 'afterEvaluate' })
   const readLog = runInContext(`(${prepare})`, context)(encoded, logLimit)
-  const value = runInContext(code, context, { filename: 'cellule.js' })
+  let script
+  try {
+    script = new Script(code, { filename: 'cellule.js' })
+  } catch (error) {
+    if (rust && error instanceof SyntaxError && error.message.startsWith('await is only valid'))
+      throw new Error('Les fonctions Rust sont synchrones. Retirez « await » devant l’appel.')
+    throw error
+  }
+  if (rust) runInContext(`(${attachRust})`, context)(rust)
+  const value = script.runInContext(context)
   const stdout = readLog()
   if (Buffer.byteLength(stdout) > logLimit) throw new Error('Affichage trop long (64 Kio maximum).')
   const result = JSON.stringify(value === undefined ? null : value, jsonValue)
