@@ -15,6 +15,7 @@ import {
   tableToIPC,
   type Vector,
 } from 'apache-arrow'
+import { delimitedDiagnostic, linkedFileFormat } from '@trame/execution-contract'
 import { MAX_RESULT, type KernelInputs, type KernelResult } from './protocol'
 
 const assets = '/kernels/duckdb'
@@ -167,24 +168,29 @@ async function configure(db: AsyncDuckDB, conn: AsyncDuckDBConnection, files: Re
     SET autoload_known_extensions = false;
     SET allow_community_extensions = false;
   `)
-  const paths: string[] = []
-  const entries = Object.entries(files)
-  if (entries.length) {
+  const entries = Object.entries(files).map(([name, file], index) => {
+    // Seule l’extension détermine le lecteur. Le nom d’origine ne passe jamais dans le SQL.
+    const format = linkedFileFormat(file.name)
+    return { name, file, format, path: '_trame_file_' + index + '.' + format }
+  })
+  if (entries.some(({ format }) => format === 'parquet')) {
     const repository = new URL(assets, self.location.origin).href
     await conn.query('SET custom_extension_repository = ' + literal(repository) + '; LOAD parquet')
-    for (const [, file] of entries) {
-      // Un nom virtuel propre au worker. Le nom d’origine ne figure jamais dans une requête.
-      const path = '_trame_file_' + paths.length + '.parquet'
+  }
+  if (entries.length) {
+    for (const { file, path } of entries)
       await db.registerFileHandle(path, file, DuckDBDataProtocol.BROWSER_FILEREADER, true)
-      paths.push(path)
-    }
-    await conn.query('SET allowed_paths = [' + paths.map(literal).join(',') + ']')
+    const paths = entries.map(({ path }) => literal(path))
+    await conn.query('SET allowed_paths = [' + paths.join(',') + ']')
   }
   await conn.query('SET enable_external_access = false; SET lock_configuration = true')
-  for (const [i, [name]] of entries.entries()) {
-    await conn.query(
-      'CREATE VIEW ' + quote(name) + ' AS SELECT * FROM read_parquet(' + literal(paths[i]) + ')',
-    )
+  for (const { name, format, path } of entries) {
+    const delimiter = format === 'tsv' ? ", delim = '\t'" : ''
+    const reader =
+      format === 'parquet'
+        ? 'read_parquet(' + literal(path) + ')'
+        : `read_csv(${literal(path)}, header = true, auto_detect = true, parallel = false, compression = 'none', encoding = 'utf-8'${delimiter})`
+    await conn.query('CREATE VIEW ' + quote(name) + ' AS SELECT * FROM ' + reader)
   }
 }
 
@@ -213,6 +219,12 @@ export async function runDuckDB(
           await insertRows(conn, index++, name, rows)
       }
       return await query(conn, source)
+    } catch (error) {
+      if (Object.values(files).some((file) => linkedFileFormat(file.name) !== 'parquet')) {
+        const diagnostic = delimitedDiagnostic(error instanceof Error ? error.message : String(error))
+        if (diagnostic) throw new Error(diagnostic)
+      }
+      throw error
     } finally {
       await conn.close()
     }

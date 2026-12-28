@@ -1,4 +1,4 @@
-import type { Cell, Notebook } from './types'
+import { linkedFormat, linkedLabel, type Cell, type Notebook } from './types'
 
 function indexCells(doc: Notebook): Map<string, Cell> {
   const cells = new Map<string, Cell>()
@@ -40,9 +40,15 @@ function visitInOrder(doc: Notebook, targetId: string | undefined, accept: (cell
     pending.add(cell.id)
     for (const id of cell.dependsOn) {
       const input = lookup(cells, id)
-      if (input.parquet && cell.type !== 'python' && (cell.type !== 'sql' || cell.engine !== 'duckdb'))
+      if (
+        linkedFormat(input) &&
+        cell.type !== 'python' &&
+        (cell.type !== 'sql' || cell.engine !== 'duckdb')
+      )
         throw new Error(
-          'Interrogez d’abord le fichier Parquet dans une cellule SQL DuckDB puis utilisez son résultat.',
+          'Interrogez d’abord le fichier ' +
+            linkedLabel(input) +
+            ' dans une cellule SQL DuckDB puis utilisez son résultat.',
         )
       if (input.type === 'markdown') {
         throw new Error('Une note Markdown ne fournit pas de données.')

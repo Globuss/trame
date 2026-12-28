@@ -78,10 +78,10 @@ export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs)
 export function* encodeRequestInputs({ source, inputs, bindings, language, files }: KernelRequest) {
   if (files) {
     if (language !== 'duckdb' && language !== 'python')
-      throw new Error('Les fichiers Parquet nécessitent DuckDB ou Python Jupyter.')
+      throw new Error('Les fichiers liés nécessitent DuckDB ou Python Jupyter.')
     for (const [name, file] of Object.entries(files)) {
       if (!/^[a-z][a-z0-9_]{0,63}$/.test(name) || Object.hasOwn(inputs, name) || !(file instanceof File))
-        throw new Error('Source Parquet invalide ou en double.')
+        throw new Error('Source liée invalide ou en double.')
     }
   }
   checkSize(source, MAX_SOURCE, 'Code trop long (2 Mio maximum).')
@@ -103,7 +103,7 @@ export function* encodeRequestInputs({ source, inputs, bindings, language, files
 
 export function validateRequest(request: KernelRequest): void {
   if (request.files && request.language !== 'duckdb')
-    throw new Error('Dans le navigateur, les fichiers Parquet nécessitent DuckDB.')
+    throw new Error('Dans le navigateur, les fichiers liés nécessitent DuckDB.')
   const inputs = encodeRequestInputs(request)
   // Le worker reçoit les objets par postMessage. Valider sans retenir les octets.
   while (!inputs.next().done) continue

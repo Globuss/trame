@@ -14,6 +14,7 @@ type Details = {
   type: CellType
   engine?: Cell['engine']
   parquet?: true
+  delimited?: 'csv' | 'tsv'
   tabular?: true
   at: string
   ms: number
@@ -184,6 +185,7 @@ export class RevisionRegistry {
       type: cell.type,
       ...(cell.type === 'sql' ? { engine: cell.engine ?? 'sqlite' } : {}),
       ...(cell.parquet ? { parquet: true } : {}),
+      ...(cell.delimited && { delimited: cell.delimited }),
       ...(Array.isArray(output.value) &&
       output.value.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
         ? { tabular: true as const }

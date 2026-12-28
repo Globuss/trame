@@ -38,7 +38,9 @@ export function applyCommand(
       if (
         !command.cells.length ||
         command.cells.length > 500 ||
-        command.cells.some((cell) => cell.type !== 'markdown' && (cell.type !== 'data' || cell.parquet))
+        command.cells.some(
+          (cell) => cell.type !== 'markdown' && (cell.type !== 'data' || cell.parquet || cell.delimited),
+        )
       )
         throw new Error('Choisissez des tableaux, une note ou une image à importer.')
       if (command.replaceNote) {
@@ -69,6 +71,7 @@ export function applyCommand(
         ...current,
         engine: command.engine,
         parquet: command.parquet,
+        delimited: command.delimited,
         images: command.to === 'markdown' ? current.images : undefined,
         bindings: keepFunctions
           ? current.bindings?.filter((b) => command.dependsOn.includes(b.cellId))

@@ -16,6 +16,7 @@ export interface Cell {
   engine?: 'sqlite' | 'duckdb'
   /** Placeholder only. File handles belong to a live session. */
   parquet?: true
+  delimited?: 'csv' | 'tsv'
   bindings?: FunctionReference[]
 }
 
@@ -42,6 +43,7 @@ export type Command =
       name?: string
       engine?: Cell['engine']
       parquet?: true
+      delimited?: 'csv' | 'tsv'
     }
   | { type: 'replace'; changes: { id: string; source: string }[] }
   | {
@@ -60,4 +62,21 @@ export interface DomainEvent {
   cellId?: string
   invalidated: string[]
   at: string
+}
+
+type SourceFields = Pick<Cell, 'parquet' | 'delimited'>
+
+export function linkedFormat(cell?: SourceFields) {
+  return cell?.parquet ? 'parquet' : cell?.delimited
+}
+
+export function linkedLabel(cell?: SourceFields) {
+  const format = linkedFormat(cell)
+  return format === 'parquet'
+    ? 'Parquet'
+    : format === 'csv'
+      ? 'CSV'
+      : format === 'tsv'
+        ? 'TSV'
+        : undefined
 }

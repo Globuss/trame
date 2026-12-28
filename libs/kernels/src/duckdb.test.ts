@@ -107,12 +107,63 @@ describe('DuckDB-Wasm dans un worker local', () => {
     )
   }, 20_000)
 
+  it('joint un CSV point-virgule, un TSV et des entrées Arrow sans exposer les noms des fichiers', async () => {
+    const ventes = new File(
+      ['\uFEFFid;"li""bellé";quantite\r\n1;"L’été; à ""Lyon""";2\r\n2;Paris;1\r\n'],
+      "données privées ' ;.CSV",
+    )
+    const tarifs = new File(['id\tprix\tlibelle\n1\t12.5\tville, région\n2\t6\tParis\n'], 'coûts.TsV')
+    const result = await runDuckDB(
+      `SELECT "li""bellé" AS ville, libelle, prix * quantite * facteur AS total,
+        list_sort(current_setting('allowed_paths')) AS chemins
+       FROM ventes JOIN tarifs USING (id) CROSS JOIN param WHERE id = 1`,
+      { param: [{ facteur: 2 }] },
+      { ventes, tarifs },
+    )
+    expect(result.value).toEqual([
+      {
+        ville: 'L’été; à "Lyon"',
+        libelle: 'ville, région',
+        total: 50,
+        chemins: ['_trame_file_0.csv', '_trame_file_1.tsv'],
+      },
+    ])
+  }, 20_000)
+
+  it('agrège un CSV au-delà du budget d’import sans le matérialiser dans le carnet', async () => {
+    const n = 250_000
+    const file = new File(['id,prix,produit\n', '1,12.5,"produit, bleu"\n'.repeat(n)], 'grand.csv')
+    expect(file.size).toBeGreaterThan(5 * 1024 * 1024)
+    const read = vi.spyOn(file, 'arrayBuffer')
+    const result = await runDuckDB(
+      'SELECT count(*) AS n, sum(prix) AS total FROM lignes',
+      {},
+      { lignes: file },
+    )
+    expect(result.value).toEqual([{ n, total: n * 12.5 }])
+    expect(read).not.toHaveBeenCalled()
+  }, 20_000)
+
+  it('limite toujours les chemins aux seules sources autorisées en présence d’un CSV', async () => {
+    const files = { ventes: new File(['id,prix\n1,5\n'], 'privé.csv') }
+    await expect(runDuckDB("SELECT * FROM read_csv('interdit.csv')", {}, files)).rejects.toThrow(
+      /disabled/,
+    )
+  }, 20_000)
+
+  it('refuse les caractères non UTF-8 sans renvoyer le contenu de la ligne', async () => {
+    const file = new File(['id,nom\n1,confidentiel', new Uint8Array([0xff]), '\n'], 'privé.csv')
+    await expect(runDuckDB('SELECT * FROM ventes', {}, { ventes: file })).rejects.toThrow(
+      /^Encodage invalide à la ligne 2\. Enregistrez le fichier CSV ou TSV en UTF-8\.$/,
+    )
+  }, 20_000)
+
   const extension = new URL(
     '../../../apps/web/public/kernels/duckdb/v1.5.4/wasm_eh/parquet.duckdb_extension.wasm',
     import.meta.url,
   )
   it.runIf(existsSync(extension))(
-    'ouvre un Parquet avec l’extension locale préparée par npm run assets',
+    'combine un CSV et un Parquet avec l’extension locale préparée par npm run assets',
     async () => {
       vi.stubGlobal('self', { location: new URL('https://trame.invalid/') })
       // Fichier de 196 octets produit en mémoire par DuckDB 1.5.4 avec SELECT 123 AS prix.
@@ -122,11 +173,11 @@ describe('DuckDB-Wasm dans un worker local', () => {
       )
       const file = new File([bytes], "l'été.parquet")
       const result = await runDuckDB(
-        'SELECT prix * n AS total FROM achats CROSS JOIN param',
+        'SELECT prix * n * facteur AS total FROM achats CROSS JOIN param CROSS JOIN taux',
         { param: [{ n: 2 }] },
-        { achats: file },
+        { taux: new File(['facteur\n3\n'], 'taux.csv'), achats: file },
       )
-      expect(result.value).toEqual([{ total: 246 }])
+      expect(result.value).toEqual([{ total: 738 }])
     },
     20_000,
   )

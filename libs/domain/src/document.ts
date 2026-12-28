@@ -86,7 +86,7 @@ function readBindings(value: unknown, type: string, inputs: string[]) {
 }
 
 function readCell(input: unknown): Cell {
-  const { id, type, name, source, dependsOn, bindings, engine, parquet, images, disabled } =
+  const { id, type, name, source, dependsOn, bindings, engine, parquet, delimited, images, disabled } =
     record(input)
   if (disabled !== undefined && disabled !== true)
     throw new Error('État de désactivation de cellule invalide.')
@@ -94,6 +94,14 @@ function readCell(input: unknown): Cell {
     throw new Error('Moteur SQL invalide.')
   if (parquet !== undefined && (type !== 'data' || parquet !== true || source !== ''))
     throw new Error('Une source Parquet doit rester vide dans le document.')
+  if (
+    delimited !== undefined &&
+    ((delimited !== 'csv' && delimited !== 'tsv') ||
+      type !== 'data' ||
+      parquet !== undefined ||
+      source !== '')
+  )
+    throw new Error('Une source CSV ou TSV liée doit rester vide dans le document.')
   if (typeof type !== 'string' || !cellTypes.has(type)) {
     throw new Error('Type de cellule inconnu.')
   }
@@ -123,6 +131,7 @@ function readCell(input: unknown): Cell {
     ...(disabled && { disabled }),
     ...(engine === 'duckdb' || engine === 'sqlite' ? { engine } : {}),
     ...(parquet ? { parquet: true } : {}),
+    ...(delimited && { delimited }),
     ...(attached && { images: attached }),
     ...(functions.length ? { bindings: functions } : {}),
   }

@@ -1,3 +1,4 @@
+export * from './files'
 export * from './functions'
 export * from './identifiers'
 export * from './instructions'

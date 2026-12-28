@@ -11,6 +11,7 @@
   },
   "include": [
     "src/index.ts",
+    "src/files.ts",
     "src/functions.ts",
     "src/identifiers.ts",
     "src/instructions.ts",

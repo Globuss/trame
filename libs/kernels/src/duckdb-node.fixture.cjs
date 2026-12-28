@@ -17,6 +17,7 @@ globalThis.XMLHttpRequest = class {
     this.status = 200
   }
 }
+let nextFile = 0
 parentPort.on('message', async (data) => {
   if (data.type === 'INSTANTIATE') {
     if (data.data[0] !== '/kernels/duckdb/duckdb-eh.wasm') throw new Error('Binaire DuckDB inattendu.')
@@ -26,8 +27,9 @@ parentPort.on('message', async (data) => {
   // de fichiers virtuel de DuckDB après validation du protocole navigateur.
   if (data.type === 'REGISTER_FILE_HANDLE') {
     const [name, file, protocol, direct] = data.data
-    if (name !== '_trame_file_0.parquet' || protocol !== 2 || !direct)
-      throw new Error('Accès Parquet inattendu.')
+    const match = /^_trame_file_(\d+)\.(parquet|csv|tsv)$/.exec(name)
+    if (!match || match[1] !== String(nextFile++) || protocol !== 2 || !direct)
+      throw new Error('Accès au fichier lié inattendu.')
     data.type = 'REGISTER_FILE_BUFFER'
     data.data = [name, new Uint8Array(await file.arrayBuffer())]
   }
