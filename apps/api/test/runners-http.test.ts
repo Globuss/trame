@@ -413,6 +413,42 @@ test('réutiliser une compilation Rust uniquement pour son code et son profil, i
   assert.equal((await api.post(frame({ ...fields, ticket: 42 }))).status, 400)
 })
 
+test('expose les fonctions Python du profil et ne transmet au calcul TypeScript que les liaisons demandées', async (t) => {
+  const images = { python: image, typescript: image }
+  const env = {
+    TRAME_RUNNERS: JSON.stringify([{ ...configuration, images, pythonFunctions: true }]),
+  }
+  const fn = { name: 'total', signature: 'total(prix, quantite=1)', documentation: 'Montant' }
+  const api = await listen(t, {
+    env,
+    execute: async ({ stdin }) => {
+      const { pythonFunctions } = JSON.parse(stdin.toString())
+      return json(
+        pythonFunctions
+          ? {
+              value: null,
+              stdout: '',
+              functions: [fn, { ...fn, name: 'parseInt', signature: 'parseInt(x)' }],
+            }
+          : { value: 600, stdout: '' },
+      )
+    },
+  })
+  const [capability] = (await (await api.catalog()).json()).profiles
+  assert.equal(capability.pythonFunctions, true)
+  const { version } = capability
+  const source = 'def total(prix, quantite=1): return prix * quantite'
+  const python = await api.post(frame({ version, language: 'python', source }))
+  assert.deepEqual(await python.json(), { value: null, stdout: '', functions: [fn] })
+  const pythonBindings = [{ source, names: { montant: 'total' } }]
+  const script = { language: 'typescript', source: 'montant(150, 4)', pythonBindings }
+  const ts = await api.post(frame({ version, ...script }))
+  assert.deepEqual(await ts.json(), { value: 600, stdout: '' })
+  assert.deepEqual(JSON.parse(api.jobs[1].stdin.toString()), { ...script, inputs: {}, files: [] })
+  assert.equal((await api.post(frame({ version, ...script, inputs: { montant: 1 } }))).status, 400)
+  assert.equal(api.jobs.length, 2)
+})
+
 test('restreint les exports Rust au profil de compilation et aux fonctions liées', async (t) => {
   const wasm = 'AGFzbQEAAAA='
   const functions = ['risque', 'somme'].map((name) => ({

@@ -18,6 +18,7 @@ export interface Profile {
   capabilities?: Partial<Record<Language, KernelCapabilities>>
   reuseParquet?: true
   rustFunctions?: true
+  pythonFunctions?: true
   memoryMiB: number
   timeoutMs: number
   cpus: number
@@ -36,6 +37,7 @@ function profile(raw: unknown): Profile {
     'jupyter',
     'reuseParquet',
     'rustFunctions',
+    'pythonFunctions',
     'memoryMiB',
     'timeoutMs',
     'cpus',
@@ -57,11 +59,14 @@ function profile(raw: unknown): Profile {
     images[key] = value
   }
   if (!Object.keys(images).length) reject('invalid')
-  if (
-    p.rustFunctions !== undefined &&
-    (p.rustFunctions !== true || !images.rust || !(images.javascript || images.typescript))
-  )
-    reject('invalid')
+  for (const language of ['rust', 'python'] as const) {
+    const enabled = p[language + 'Functions']
+    if (
+      enabled !== undefined &&
+      (enabled !== true || !images[language] || !(images.javascript || images.typescript))
+    )
+      reject('invalid')
+  }
   if (p.reuseParquet !== undefined && (p.reuseParquet !== true || !images.duckdb)) reject('invalid')
   const capabilities: Profile['capabilities'] = {}
   if (p.jupyter !== undefined) {
@@ -87,7 +92,8 @@ function profile(raw: unknown): Profile {
     label,
     images,
     ...(p.reuseParquet && { reuseParquet: true as const }),
-    ...(p.rustFunctions && { rustFunctions: true as const }),
+    ...(p.rustFunctions === true && { rustFunctions: true as const }),
+    ...(p.pythonFunctions === true && { pythonFunctions: true as const }),
     ...(p.jupyter && { capabilities }),
     cpus: bounded(p.cpus ?? 1, 1, 8),
     memoryMiB: bounded(p.memoryMiB ?? 512, 128, 8192),

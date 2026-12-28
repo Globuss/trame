@@ -1,7 +1,9 @@
 import { compilation } from './compilation'
+import { resolvePythonBindings } from './python-bindings'
 import { resolveRustModules } from './rust-modules'
 import {
   isKernelLanguage,
+  readPythonManifest,
   type ParquetRequest,
   MAX_FILES as maxFiles,
   MAX_INPUTS,
@@ -42,6 +44,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
     ticket,
     session,
     parquet,
+    pythonBindings: bindings,
     rustModules: links,
   } = exact(raw, [
     'profile',
@@ -51,6 +54,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
     'inputs',
     'files',
     'ticket',
+    'pythonBindings',
     'rustModules',
     'session',
     'parquet',
@@ -101,25 +105,42 @@ export function plan(raw: unknown, profiles: Profile[]) {
   const cache = language === 'rust' ? compilation(env.version, source, ticket) : undefined
   if (ticket !== undefined && !cache) reject('invalid')
   const wasm = cache?.cached?.wasm
-  const rustModules = resolveRustModules(links, env, language, names)
+  const pythonFunctions =
+    language === 'python' && (!control || control.action === 'open' || control.action === 'run')
+      ? env.pythonFunctions
+      : undefined
+  const python = resolvePythonBindings(bindings, env, language, names)
+  const rustModules = resolveRustModules(links, env, language, names, python?.aliases)
   const stdin = Buffer.from(
     JSON.stringify(
       control?.cursor !== undefined
         ? { language, op: control.action, source, cursor: control.cursor }
-        : { language, source, inputs, wasm, rustModules, files: attachments.map((a) => a.name) },
+        : {
+            language,
+            source,
+            inputs,
+            wasm,
+            rustModules,
+            pythonBindings: python?.groups,
+            pythonFunctions,
+            files: attachments.map((a) => a.name),
+          },
     ),
   )
   return {
     attachments,
     group,
-    session: control && { ...control, version: env.version, language },
+    session: control && { ...control, version: env.version, language, pythonFunctions },
+    pythonFunctions,
     cache,
     size: group?.action === 'read' ? 0 : size,
     job: { image, stdin, cpus: env.cpus, memoryMiB: env.memoryMiB, timeoutMs: env.timeoutMs },
   }
 }
 
-export function result(bytes: Buffer, cache?: ReturnType<typeof compilation>) {
+type ResultPolicy = { cache?: ReturnType<typeof compilation>; pythonFunctions?: true }
+
+export function result(bytes: Buffer, { cache, pythonFunctions }: ResultPolicy = {}) {
   try {
     if (bytes.length > MAX_RESULT + 128 * 1024) reject('limit')
     const data = exact(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)), [
@@ -152,7 +173,12 @@ export function result(bytes: Buffer, cache?: ReturnType<typeof compilation>) {
       return entry
     })
     if (Buffer.byteLength(encoded) > MAX_RESULT) reject('limit')
-    if (Object.hasOwn(data, 'functions') && !Object.hasOwn(data, 'wasm')) reject('failure')
+    if (Object.hasOwn(data, 'functions') && !Object.hasOwn(data, 'wasm')) {
+      if (!pythonFunctions) reject('failure')
+      const functions = readPythonManifest(data.functions)
+      if (!functions || Buffer.byteLength(JSON.stringify(data.functions)) > MAX_LOG) reject('failure')
+      return { value: data.value, stdout: data.stdout, ...(functions.length && { functions }) }
+    }
     const functions = cache?.cached?.functions ?? data.functions
     const response = {
       value: data.value,

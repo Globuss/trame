@@ -8,7 +8,11 @@ import { reject, RunnerError } from '../domain/errors'
 import { result } from '../domain/protocol'
 import type { KernelChannel, RunnerJob, RunnerPort } from './ports'
 
-type Request = KernelSessionRequest & { version: string; language: KernelLanguage }
+type Request = KernelSessionRequest & {
+  version: string
+  language: KernelLanguage
+  pythonFunctions?: true
+}
 type Session = {
   version: string
   language: KernelLanguage
@@ -82,7 +86,7 @@ export class KernelSessions {
       }
       const bytes = await session.channel.request(job.stdin, deadline)
       deadline.throwIfAborted()
-      const response = result(bytes)
+      const response = result(bytes, { pythonFunctions: request.pythonFunctions })
       if (!('error' in response)) {
         const { value } = response
         if (action === 'inspect' && typeof value !== 'string') reject('failure')

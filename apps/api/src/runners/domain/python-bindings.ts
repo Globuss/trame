@@ -1,0 +1,58 @@
+import {
+  isPythonAlias,
+  isPythonFunctionName,
+  MAX_INPUTS,
+  MAX_PYTHON_FUNCTIONS,
+  MAX_SOURCE,
+  type KernelLanguage,
+  type PythonBindingGroup,
+} from '@trame/execution-contract'
+import { exact, record, reject } from './errors'
+import type { Profile } from './profiles'
+
+// Les alias partagent le même espace que les entrées et les modules Rust.
+// Les sources restent des chaînes opaques jusqu’au conteneur de la cellule.
+export function resolvePythonBindings(
+  raw: unknown,
+  profile: Profile,
+  language: KernelLanguage,
+  inputs: ReadonlySet<string>,
+) {
+  if (raw === undefined) return
+  if (
+    !profile.pythonFunctions ||
+    (language !== 'javascript' && language !== 'typescript') ||
+    !Array.isArray(raw) ||
+    !raw.length
+  )
+    reject('invalid')
+  if (raw.length > MAX_PYTHON_FUNCTIONS) reject('limit')
+  const aliases = new Set<string>()
+  let total = 0
+  const groups = raw.map((entry: unknown): PythonBindingGroup => {
+    const { source, names } = exact(entry, ['source', 'names'])
+    if (typeof source !== 'string' || !source.length) reject('invalid')
+    const bytes = Buffer.byteLength(source)
+    total += bytes
+    if (bytes > MAX_SOURCE || total > MAX_INPUTS) reject('limit')
+    const targets = record(names)
+    const keys = Object.keys(targets)
+    if (!keys.length) reject('invalid')
+    if (aliases.size + keys.length > MAX_PYTHON_FUNCTIONS) reject('limit')
+    const bindings: Record<string, string> = {}
+    for (const alias of keys) {
+      const name = targets[alias]
+      if (
+        !isPythonAlias(alias) ||
+        !isPythonFunctionName(name) ||
+        inputs.has(alias) ||
+        aliases.has(alias)
+      )
+        reject('invalid')
+      bindings[alias] = name
+      aliases.add(alias)
+    }
+    return { source, names: bindings }
+  })
+  return { groups, aliases }
+}

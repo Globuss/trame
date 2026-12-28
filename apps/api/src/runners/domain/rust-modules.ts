@@ -15,6 +15,7 @@ export function resolveRustModules(
   profile: Profile,
   language: KernelLanguage,
   inputs: Set<string>,
+  aliases?: ReadonlySet<string>,
 ) {
   if (raw === undefined) return
   if (
@@ -26,7 +27,7 @@ export function resolveRustModules(
   )
     reject('invalid')
   const namespaces = new Set(inputs)
-  let count = 0
+  let count = aliases?.size ?? 0
   return raw.map((entry: unknown) => {
     const { namespace, ticket, names } = exact(entry, ['namespace', 'names', 'ticket'])
     if (
@@ -44,6 +45,7 @@ export function resolveRustModules(
         'eval',
       ].includes(namespace) ||
       namespaces.has(namespace) ||
+      aliases?.has(namespace) ||
       !Array.isArray(names) ||
       !names.length ||
       names.length > MAX_RUST_FUNCTIONS ||
