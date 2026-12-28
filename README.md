@@ -177,6 +177,27 @@ Le registre conserve les versions réellement utilisées. Exécuter uniquement u
 
 Les numéros commencent à 1 pour chaque cellule et chaque session. Le texte de la requête est sauvegardé, les instantanés restent en mémoire avec un budget partagé de 16 Mio. Une version absente ou évincée provoque une erreur. Après réouverture ou effacement, choisir explicitement **Versions des sources** puis **Relier à cette session** pour accepter les nouvelles données. Pour conserver un ancien tableau, utiliser **Copier dans le carnet** puis lier cette copie. L’historique d’un fichier lié contient seulement son aperçu. Pour versionner un agrégat, utiliser la sortie de sa requête DuckDB.
 
+### Modifier une table et suivre ses versions
+
+Dans une nouvelle cellule **SQL DuckDB**, saisir `UPDATE @` et choisir un résultat SQL ou un tableau de données intégré. La sélection lie la table à la cellule. Si `requete_table_csv` contient déjà les effectifs par nature de culture, exécuter cette instruction seule.
+
+```sql
+UPDATE requete_table_csv SET Nature = 'LOL' WHERE Nature = 'L';
+```
+
+Si la version courante est v4, la table passe à v5. La cellule d’écriture affiche un reçu avec le nombre **total** de lignes après modification. **Versions de la table** permet de consulter l’état avant et après, l’heure, les entrées et la cellule responsable. Pour comparer les deux versions sans rejouer le calcul, lier la table dans une autre cellule SQL.
+
+```sql
+SELECT 'avant' AS etat, Nature, nb FROM requete_table_csv@v4 WHERE Nature = 'L'
+UNION ALL
+SELECT 'après' AS etat, Nature, nb FROM requete_table_csv@v5 WHERE Nature = 'LOL';
+```
+
+- Chaque `UPDATE`, `INSERT INTO` ou `DELETE FROM` direct réussi crée une version, même si aucune ligne ne change. Utiliser une seule instruction par cellule et un nom de table simple. Les versions historiques sont en lecture seule. Les scripts qui commencent par `WITH`, `CREATE` ou `BEGIN` ne publient aucune modification des entrées.
+- Le moteur travaille sur une copie temporaire. Si le calcul échoue ou est interrompu, aucune écriture n’est publiée. Les lecteurs de la version courante sont à actualiser. Ceux qui ciblent une version précise gardent leur résultat.
+- Relancer uniquement la cellule d’écriture applique à nouveau l’opération à la dernière version. Relancer la cellule source recrée la table à partir de ses données ou de sa requête. **Tout exécuter** rejoue le carnet. Placer les lectures du résultat modifié après les écritures.
+- Les fichiers CSV, TSV et Parquet liés restent intacts. Pour les gros fichiers, commencer par un agrégat ou un extrait. La table complète après modification doit tenir dans les 2 Mio de résultat JSON du moteur et, sous Podman, dans 10 000 lignes. Les colonnes doivent contenir des valeurs simples et de type homogène. Pour relire les colonnes d’une table vidée par `DELETE`, utiliser DuckDB.
+
 ### Fonctions partagées
 
 Exécuter la cellule Python, puis choisir **Utiliser en TypeScript** ou saisir `@` dans une cellule JavaScript ou TypeScript et sélectionner la fonction. La suggestion indique la signature, la source et sa version.

@@ -20,6 +20,32 @@ function setup() {
 }
 
 describe('Version des données dans le formulaire SQL', () => {
+  it('garde le schéma DuckDB d’une table vidée, pour une lecture courante ou historique', () => {
+    const { props } = setup()
+    const { table, registry } = props
+    const writer = makeCell('sql', 'vider', 'DELETE FROM ventes', [table.id])
+    writer.engine = 'duckdb'
+    const { target } = registry.recordMutation(
+      table,
+      writer,
+      { value: [], ms: 1, emptySchema: [{ name: 'prix_actuel', type: 'DOUBLE' }] },
+      [{ cellId: table.id, revision: 2 }],
+      'DELETE',
+    )
+    const output = { value: [], revision: 3, emptySchema: target.emptySchema, ms: 1, stdout: '' }
+    const latest = renderToStaticMarkup(createElement(QueryDialog, { ...props, output }))
+    expect(latest).toContain('Suivre la dernière version (v3)')
+    expect(latest).toContain('DuckDB conserve les colonnes')
+    expect(latest).toContain('prix_actuel')
+    expect(latest).toContain('Créer et exécuter')
+    expect(latest).not.toContain('SQLite')
+    registry.record(table, { value: [{ nouveau: 42 }], ms: 0 }, [])
+    const fixed = renderToStaticMarkup(createElement(QueryDialog, { ...props, initialRevision: 3 }))
+    expect(fixed).toContain('VERSION AS OF 3 AS t')
+    expect(fixed).toContain('prix_actuel')
+    expect(fixed).not.toContain('nouveau')
+  })
+
   it('suit la dernière par défaut et peut figer cette même version', () => {
     const { props, output } = setup()
     const render = (initialRevision?: number) =>

@@ -11,6 +11,7 @@ import { chartConfig } from '@/lib/session'
 import { asTable } from '@/lib/tabular'
 import { Note } from './OutputView'
 import { Plot } from './Plot'
+import { SqlMutationSummary } from './SqlMutationSummary'
 
 function reportable(cell: Cell, results: Outputs) {
   if (cell.type === 'data') return false
@@ -38,7 +39,7 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
       </p>
     )
   }
-  const { value } = results[cell.id]
+  const { value, mutation } = results[cell.id]
   const rows = asTable(value)
   if (cell.type === 'chart' && rows?.length)
     return (
@@ -52,7 +53,9 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
   return (
     <div className="space-y-2">
       <h2 className="break-after-avoid font-semibold first-letter:uppercase">{readable(cell.name)}</h2>
-      {!rows ? (
+      {mutation?.writerId === cell.id ? (
+        <SqlMutationSummary mutation={mutation} reading />
+      ) : !rows ? (
         <p className="whitespace-pre-wrap">{displayText(value)}</p>
       ) : !rows.length ? (
         <p>Aucun résultat.</p>

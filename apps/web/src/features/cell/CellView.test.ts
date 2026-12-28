@@ -7,6 +7,7 @@ import { Session, type Output } from '@/lib/session'
 import { blank, makeCell } from '@/lib/templates'
 import { CellView } from '../CellView'
 import { CellSettings } from './CellSettings'
+import { versionedInputs } from './SqlSources'
 import { indexCells } from './useCellView'
 
 it('indexe les références dans les deux sens en conservant l’ordre du carnet', () => {
@@ -83,6 +84,15 @@ describe('Diagnostic de calcul', () => {
 })
 
 describe('Réglages dans la cellule', () => {
+  it('propose les versions d’une table lue sans modifier la cible de DELETE', () => {
+    const table = makeCell('data', 'ventes', '[]')
+    const query = 'DELETE FROM ventes WHERE id IN (SELECT id FROM ventes@v4)'
+    const writer = makeCell('sql', 'correction', query, [table.id])
+    const { refs, target } = versionedInputs(writer, [table, writer])
+    expect(target?.from).toBe(query.indexOf('ventes'))
+    expect(refs).toMatchObject([{ id: table.id, from: query.lastIndexOf('ventes'), revision: 4 }])
+  })
+
   it('ouvre le formulaire sous la barre du nouveau paramètre sans doubler la saisie', () => {
     const config = defaultParameter('number', 'Budget')
     const cell = makeCell('parameter', 'budget', JSON.stringify(config))
@@ -118,6 +128,44 @@ describe('Réglages dans la cellule', () => {
 })
 
 describe('Afficher une cellule sans exposer de code en lecture', () => {
+  it('présente le reçu SQL séparément des lignes du tableau et indique le total', () => {
+    const table = makeCell('sql', 'cultures', '')
+    const writer = makeCell('sql', 'correction', 'UPDATE cultures SET Nature = 42')
+    const mutation = {
+      operation: 'UPDATE' as const,
+      tableId: table.id,
+      tableName: table.name,
+      previousRevision: 4,
+      revision: 5,
+      writerId: writer.id,
+      writerName: writer.name,
+      writerRevision: 1,
+      rows: 28,
+    }
+    const receipt = { ms: 1, stdout: '', mutation, value: { previousRevision: 4 } }
+    const html = render(writer, false, receipt)
+    expect(html).toContain('de v4 à v5')
+    expect(html).toContain('28 lignes au total')
+    expect(html).toContain('Voir les versions de cultures')
+    expect(html).not.toMatch(/previousRevision|Arbre|28 lignes modifiées/)
+    const reading = render(writer, true, receipt)
+    expect(reading).toContain('Mise à jour dans')
+    expect(reading).not.toMatch(/Versions de la table|UPDATE|previousRevision/)
+    const output = { ...receipt, revision: 5, value: [{ Nature: 'LOL' }] }
+    const data = render(table, false, output)
+    expect(data).toContain('LOL')
+    expect(data).not.toContain('Versions de la table')
+    expect(data).toMatch(/Table modifiée par .*correction/)
+    expect(data.match(/Voir les versions de cultures/g)).toHaveLength(1)
+    const source = { ...table, type: 'data' as const, source: '[{"Nature":"L"}]' }
+    const grid = render(source, false, output)
+    expect(grid).toContain('LOL')
+    expect(grid).toContain('Voir les versions de cultures, version 5')
+    expect(grid).toContain('repartira des données d’origine')
+    expect(grid).not.toContain('Modifier Nature, valeur')
+    expect(render(source, true, output)).not.toMatch(/correction|données d’origine|Voir les versions/)
+  })
+
   it('remplace une sortie obsolète par un avis sans afficher la source ni les résultats', () => {
     const cell = makeCell('python', 'rapport', 'contenu_prive()')
     const html = render(cell, true, {

@@ -9,22 +9,14 @@ import { type Session } from '@/lib/session'
 import { ColumnProfile } from './ColumnProfile'
 import { types } from '@/lib/templates'
 import { asTable } from '@/lib/tabular'
+import { sqlVersionDate } from '@/lib/sql-query'
 import { DataTable } from './table/DataTable'
 import { Glyph, IconButton } from './Common'
 import { PanelFrame } from './PanelFrame'
 import { ExplorerList } from './ExplorerList'
 import { useExplorerNavigation } from './useExplorerNavigation'
-
-const timestamp = new Intl.DateTimeFormat('fr-FR', {
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-})
-function date(iso: string) {
-  return timestamp.format(new Date(iso))
-}
+import { versionChoice } from './SqlVersionField'
+import { SqlMutationSummary } from './SqlMutationSummary'
 
 export function Explorer({
   session,
@@ -61,16 +53,11 @@ export function Explorer({
     () => (selectedId ? registry.history(selectedId) : []),
     [registry, registry.generation, selectedId],
   )
-  const choices = useMemo(
-    () =>
-      history.map((r) => ({
-        value: String(r.revision),
-        label: 'Version ' + r.revision + ' du ' + date(r.at),
-      })),
-    [history],
-  )
+  const choices = useMemo(() => history.map(versionChoice), [history])
   const current = selected && results[selected.cellId]
   const version = selected?.revision ? history.find((r) => r.revision === selected.revision) : history[0]
+  const mutation = version?.mutation
+  const receipt = !!mutation && mutation.writerId === version?.cellId
   const valid = !!version && current?.revision === version.revision && !current.stale && !current.error
   // biome-ignore lint/correctness/useExhaustiveDependencies: lire version.value dans les dépendances décoderait le tableau à chaque rendu.
   const value = useMemo(
@@ -86,7 +73,7 @@ export function Explorer({
   const format = linkedLabel(version)
   const canQuery =
     cell && (fixed ? version?.available && version.tabular && !format && !linkedFormat(cell) : valid)
-  const showInput = (input: RevisionInput) => {
+  const showInput = (input: RevisionInput, context?: { label: string; name: string }) => {
     const source = registry.get(input.cellId, input.revision)
     return (
       <button
@@ -97,7 +84,10 @@ export function Explorer({
         onClick={(event) => visit(input, event.currentTarget)}
       >
         {source && <Glyph type={source.type} />}
-        <span>{source?.name ?? cells.find((c) => c.id === input.cellId)?.name ?? 'Entrée'}</span>
+        <span>
+          {context && <small>{context.label}</small>}
+          {source?.name ?? context?.name ?? cells.find((c) => c.id === input.cellId)?.name ?? 'Entrée'}
+        </span>
         <code>v{input.revision}</code>
         {source ? (
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -200,7 +190,7 @@ export function Explorer({
                     ? 'SQL avec DuckDB'
                     : types[version.type]}{' '}
                 <time className="ml-2" dateTime={version.at}>
-                  {date(version.at)}
+                  {sqlVersionDate.format(new Date(version.at))}
                 </time>
                 <br />
                 {version.ms} ms{' '}
@@ -220,6 +210,20 @@ export function Explorer({
                 </div>
               )}
               {version.calls && <FunctionCalls calls={version.calls} registry={registry} />}
+              {mutation && (
+                <div className="my-3 space-y-1">
+                  <SqlMutationSummary mutation={mutation} />
+                  {receipt
+                    ? showInput(
+                        { cellId: mutation.tableId, revision: mutation.revision },
+                        { label: 'Table après modification', name: mutation.tableName },
+                      )
+                    : showInput(
+                        { cellId: mutation.writerId, revision: mutation.writerRevision },
+                        { label: 'Modification par la cellule', name: mutation.writerName },
+                      )}
+                </div>
+              )}
               {!!version.functions.length && (
                 <>
                   <h3>Fonctions {types[version.type]}</h3>
@@ -259,7 +263,7 @@ export function Explorer({
                   ))}
                 </>
               )}
-              {value === undefined ? (
+              {receipt ? null : value === undefined ? (
                 <p>
                   Cette valeur a dépassé la capacité de l’historique. Seules ses métadonnées restent
                   disponibles.
@@ -267,8 +271,8 @@ export function Explorer({
               ) : (
                 (value !== null || !version.functions.length) && (
                   <>
-                    <h3>{version.summary}</h3>
-                    {!!rows?.length && (
+                    {!mutation && <h3>{version.summary}</h3>}
+                    {rows && !!(rows.length || version.emptySchema) && (
                       <div className="flex flex-wrap gap-2 mb-3">
                         {cell && canQuery && (
                           <Button
@@ -288,7 +292,7 @@ export function Explorer({
                             résultat.
                           </span>
                         )}
-                        {fixed && (
+                        {fixed && !!rows.length && (
                           <>
                             <Button
                               size="sm"
@@ -332,7 +336,7 @@ export function Explorer({
               {!!version.inputs.length && (
                 <>
                   <h3>Versions utilisées</h3>
-                  {version.inputs.map(showInput)}
+                  {version.inputs.map((input) => showInput(input))}
                 </>
               )}
               {version.interactive && (

@@ -49,9 +49,9 @@ export function SqlEngineField({
       </div>
       <p className={ui.muted} id={id} aria-live="polite">
         {requireDuckDB
-          ? 'Les fichiers liés nécessitent DuckDB. Chaque requête est isolée.'
+          ? 'Les fichiers liés restent en lecture seule. Vous pouvez modifier le résultat de cette requête dans une autre cellule DuckDB.'
           : engine === 'duckdb'
-            ? 'Analyse en mémoire avec médiane. Chaque requête reste isolée, même en mode interactif.'
+            ? 'Les écritures sur une table du carnet créent une nouvelle version dans cet onglet.'
             : 'Moteur par défaut. Dans le navigateur, le mode interactif conserve les tables créées.'}
       </p>
     </fieldset>
@@ -87,13 +87,13 @@ export function QueryDialog({
     [table.id, file, registry, registry.generation],
   )
   // Seul le tableau choisi est décodé. Les autres versions restent des métadonnées.
-  const rows = useMemo(() => {
-    if (revision === undefined) return current
-    if (file) return null
-    const entry = registry.get(table.id, revision)
-    if (!isQueryVersion(entry)) return null
-    return output?.revision === revision && current ? current : asTable(entry.value)
-  }, [table.id, file, registry, registry.generation, revision, current, output?.revision])
+  const { rows, emptySchema } = useMemo(() => {
+    if (revision === undefined) return { rows: current, emptySchema: output?.emptySchema }
+    const entry = file ? undefined : registry.get(table.id, revision)
+    if (!isQueryVersion(entry)) return { rows: null }
+    const rows = output?.revision === revision && current ? current : asTable(entry.value)
+    return { rows, emptySchema: entry.emptySchema }
+  }, [table.id, file, registry, registry.generation, revision, current, output])
   return (
     <Modal
       title="Interroger en SQL"
@@ -104,18 +104,19 @@ export function QueryDialog({
         <SqlVersionField
           history={history}
           revision={revision}
-          latest={current?.length ? output?.revision : undefined}
+          latest={current && (current.length || output?.emptySchema) ? output?.revision : undefined}
           onChange={setRevision}
         />
       )}
-      {rows?.length ? (
+      {rows && (rows.length || emptySchema) ? (
         <QueryForm
           key={revision ?? 'latest'}
           name={table.name}
           rows={rows}
           revision={revision}
           requireDuckDB={file}
-          engine={engine}
+          emptySchema={emptySchema}
+          engine={emptySchema ? 'duckdb' : engine}
           setEngine={setEngine}
           create={create}
         />
@@ -132,6 +133,7 @@ export function QueryDialog({
 function QueryForm({
   name,
   rows,
+  emptySchema,
   revision,
   requireDuckDB,
   engine,
@@ -140,13 +142,14 @@ function QueryForm({
 }: {
   name: string
   rows: Record<string, unknown>[]
+  emptySchema?: Output['emptySchema']
   revision?: number
   requireDuckDB?: boolean
   engine: SqlEngine
   setEngine: (engine: SqlEngine) => void
   create: QueryDialogProps['create']
 }) {
-  const columns = useMemo(() => columnsOf(rows), [rows])
+  const columns = useMemo(() => columnsOf(rows, emptySchema), [rows, emptySchema])
   const measures = columns.filter((c) => c.kind === 'Nombre')
   const filters = columns.filter((c) => c.kind === 'Nombre' || c.kind === 'Texte')
   const [calculation, choose] = useState<Calculation>('rows')
@@ -185,7 +188,11 @@ function QueryForm({
             Les types sont déduits de l’aperçu. Le calcul porte sur le fichier complet.
           </p>
         )}
-        <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requireDuckDB} />
+        {emptySchema ? (
+          <p className={ui.muted}>DuckDB conserve les colonnes de cette table vide.</p>
+        ) : (
+          <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requireDuckDB} />
+        )}
         <div className="flex flex-wrap gap-3">
           <Select
             label="Résultat"

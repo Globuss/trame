@@ -65,6 +65,7 @@ export function Inspector({
   const cell = id ? get(id) : undefined
   const blocks = cell && executionBlocks(doc)
   const version = cell ? registry.latest(cell.id) : undefined
+  const mutation = version?.mutation
   const downstream = cell ? doc.cells.filter((c) => c.dependsOn.includes(cell.id)) : []
   const upstream = cell
     ? planExecution(doc, cell.id).filter((input) => input !== cell.id && !cell.dependsOn.includes(input))
@@ -110,7 +111,7 @@ export function Inspector({
     <PanelFrame title={cell ? 'Dépendances' : 'Journal'} icon={cell ? GitFork : Clock3} close={close}>
       {cell ? (
         <>
-          <h3>Données utilisées</h3>
+          <h3>{mutation?.tableId === cell.id ? 'Entrées de la cellule' : 'Données utilisées'}</h3>
           {cell.dependsOn.length ? (
             cell.dependsOn.map(link)
           ) : (
@@ -138,6 +139,12 @@ export function Inspector({
                   ? 'Dernier calcul en erreur'
                   : (version?.summary ?? 'À exécuter')}
             </p>
+            {mutation?.tableId === cell.id && (
+              <p className="mt-1 text-xs text-subtle">
+                {mutation.operation} de v{mutation.previousRevision} à v{mutation.revision} par{' '}
+                <code className="text-heading">{mutation.writerName}</code> (v{mutation.writerRevision})
+              </p>
+            )}
             {version && (
               <Button variant="outline" className="mt-3" size="sm" onClick={() => explore(cell.id)}>
                 <History />

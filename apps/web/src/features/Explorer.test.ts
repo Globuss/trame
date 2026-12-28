@@ -33,6 +33,33 @@ function renderExplorer(openDetail = false, session = dataSession(), index = 0) 
 }
 
 describe('Navigation dans les variables', () => {
+  it('relie la table modifiée à la version précise de la cellule qui l’a écrite', () => {
+    const table = makeCell('data', 'ventes', '[{"montant":30}]')
+    const writer = makeCell('sql', 'correction', 'UPDATE ventes SET montant = 31', [table.id])
+    writer.engine = 'duckdb'
+    const session = new Session(blank('Carnet', [table, writer]), true)
+    const { registry } = session
+    registry.recordMutation(
+      table,
+      writer,
+      { value: [{ montant: 31 }], ms: 1 },
+      [{ cellId: table.id, revision: 1 }],
+      'UPDATE',
+    )
+    const result = renderExplorer(true, session).body
+    expect(result).toContain('Modification par la cellule')
+    expect(result).toContain('correction')
+    expect(result).toContain('-input-' + writer.id + ':1')
+    expect(result).toContain('de v1 à v2')
+    expect(result).toContain('montant')
+    const receipt = renderExplorer(true, session, 1).body
+    expect(receipt).toContain('Table après modification')
+    expect(receipt).toContain('-input-' + table.id + ':2')
+    expect(receipt).toContain('-input-' + table.id + ':1')
+    expect(receipt).toContain('1 ligne au total')
+    expect(receipt).not.toMatch(/previousRevision|SET montant|Interroger en SQL/)
+  })
+
   it('distingue l’aperçu d’un CSV lié du fichier complet et de sa version historique', async () => {
     const data = { ...makeCell('data', 'ventes', ''), delimited: 'csv' as const }
     const session = new Session(blank('Carnet', [data]), false, {

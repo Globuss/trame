@@ -1,11 +1,12 @@
 import { linkedFormat, linkedLabel } from '@trame/domain'
 import { memo, type ReactNode } from 'react'
 import * as ui from '@/components/ui/notebook'
-import { FunctionSquare, Settings2, SlidersHorizontal } from 'lucide-react'
+import { FunctionSquare, History, Settings2, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
 import { VisualToolbar } from './VisualToolbar'
 import { OutputView } from '../OutputView'
+import { SqlMutationSummary } from '../SqlMutationSummary'
 import type { CellViewState } from './useCellView'
 
 // Une frappe change la source du calcul, pas les lignes de sa dernière sortie.
@@ -65,6 +66,25 @@ export function CellOutput({
   }
   if (out) {
     if (out.error || cell.type === 'markdown' || (isData && editing && !reading)) return null
+    const { mutation } = out
+    const modified = mutation?.tableId === cell.id
+    if (mutation?.writerId === cell.id) {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <SqlMutationSummary mutation={mutation} reading={reading} />
+          {!reading && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={'Voir les versions de ' + mutation.tableName}
+              onClick={() => actions.explore(mutation.tableId)}
+            >
+              <History /> Versions de la table
+            </Button>
+          )}
+        </div>
+      )
+    }
     return (
       <>
         {format && ready && (
@@ -89,10 +109,29 @@ export function CellOutput({
               : undefined
           }
           cell={cell}
-          onEdit={isData && !format && ready && !reading ? updateTable : undefined}
+          onEdit={isData && !format && !modified && ready && !reading ? updateTable : undefined}
           onSql={reading || !ready || running ? undefined : onSql}
           onChart={reading || !ready || format ? undefined : onChart}
         />
+        {modified && !reading && (
+          <div className="flex items-center gap-2 border-t px-4 py-2 text-xs text-subtle">
+            {visual && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className={ui.visualizeBtn}
+                aria-label={'Voir les versions de ' + cell.name + ', version ' + mutation.revision}
+                onClick={() => actions.explore(cell.id)}
+              >
+                <History /> v{mutation.revision}
+              </Button>
+            )}
+            <span className="wrap-anywhere">
+              Table modifiée par <code className="text-heading">{mutation.writerName}</code>. La
+              prochaine exécution de cette cellule repartira des données d’origine.
+            </span>
+          </div>
+        )}
       </>
     )
   }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { History } from 'lucide-react'
-import { linkedFormat, sqlTables } from '@trame/domain'
+import { linkedFormat, sqlMutationTarget, sqlTables, type Cell } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import * as ui from '@/components/ui/notebook'
@@ -32,21 +32,27 @@ export function SqlSources({ view }: { view: CellViewState }) {
   )
 }
 
+export function versionedInputs(cell: Cell, cells: readonly Cell[]) {
+  const target = sqlMutationTarget(cell.source)
+  const linked = new Map(
+    cells
+      .filter((c) => cell.dependsOn.includes(c.id) && !linkedFormat(c) && c.type !== 'parameter')
+      .map((c) => [c.name, c.id]),
+  )
+  const refs = sqlTables(cell.source).flatMap((t) => {
+    // DELETE FROM nomme la cible. Une sous-requête peut relire la même table à une autre version.
+    if (t.from === target?.from) return []
+    const id = linked.get(t.name)
+    return id ? [{ ...t, id }] : []
+  })
+  return { refs, target }
+}
+
 // Seul le dialogue ouvert lit les métadonnées des versions de la source choisie.
 function SourcePicker({ view, close }: { view: CellViewState; close: () => void }) {
   const { session, cell, results, doc } = view
   const { registry, sqlHistory } = session
-  const [refs] = useState(() => {
-    const linked = new Map(
-      doc.cells
-        .filter((c) => cell.dependsOn.includes(c.id) && !linkedFormat(c) && c.type !== 'parameter')
-        .map((c) => [c.name, c.id]),
-    )
-    return sqlTables(cell.source).flatMap((t) => {
-      const id = linked.get(t.name)
-      return id ? [{ ...t, id }] : []
-    })
-  })
+  const [{ refs, target }] = useState(() => versionedInputs(cell, doc.cells))
   const [index, choose] = useState(0)
   const [choices, setChoices] = useState(() => refs.map((r) => r.revision))
   const [error, setError] = useState('')
@@ -90,9 +96,14 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
       title="Versions des sources"
       close={close}
       body={
-        selected
-          ? 'Choisissez les données à lire lors de la prochaine exécution. Le tableau d’origine reste inchangé.'
-          : 'Utilisez @ après FROM ou JOIN pour lier un tableau. Pour un fichier lié, seul l’aperçu est conservé. Pour choisir une version, utilisez le résultat d’une requête SQL.'
+        target
+          ? 'Les versions historiques sont en lecture seule. Avec DuckDB, chaque écriture réussie crée une version de « ' +
+            target.name +
+            ' » à partir de la dernière.' +
+            (selected ? ' Vous pouvez choisir les versions des tables lues par la requête.' : '')
+          : selected
+            ? 'Choisissez les données à lire lors de la prochaine exécution. Le tableau d’origine reste inchangé.'
+            : 'Utilisez @ après FROM ou JOIN pour lier un tableau. Pour un fichier lié, seul l’aperçu est conservé. Pour choisir une version, utilisez le résultat d’une requête SQL.'
       }
     >
       {selected && (

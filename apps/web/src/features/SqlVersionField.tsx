@@ -12,6 +12,14 @@ type Props = {
   label?: string
 }
 
+export function versionChoice({ revision, at, mutation }: Revision) {
+  const operation = mutation ? ' (' + mutation.operation + ')' : ''
+  return {
+    value: String(revision),
+    label: 'Version ' + revision + operation + ' du ' + sqlVersionDate.format(new Date(at)),
+  }
+}
+
 export function SqlVersionField({
   history,
   revision,
@@ -21,14 +29,7 @@ export function SqlVersionField({
 }: Props) {
   const hint = useId()
   const versions = useMemo(() => history.filter(isQueryVersion), [history])
-  const options = useMemo(
-    () =>
-      versions.map((v) => ({
-        value: String(v.revision),
-        label: 'Version ' + v.revision + ' du ' + sqlVersionDate.format(new Date(v.at)),
-      })),
-    [versions],
-  )
+  const options = useMemo(() => versions.map(versionChoice), [versions])
   const fixed = revision !== undefined
   const missing = fixed && !versions.some((v) => v.revision === revision)
   return (
