@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto'
-import { isKernelLanguage, type KernelLanguage as Language } from '@trame/execution-contract'
+import {
+  isKernelLanguage,
+  type KernelLanguage as Language,
+  type KernelCapabilities,
+} from '@trame/execution-contract'
 import { exact, record, reject } from './errors'
 
 export { kernelLanguages as languages, MiB } from '@trame/execution-contract'
@@ -10,6 +14,8 @@ export interface Profile {
   label: string
   version: string
   images: Partial<Record<Language, string>>
+  capabilities?: Partial<Record<Language, KernelCapabilities>>
+  reuseParquet?: true
   memoryMiB: number
   timeoutMs: number
   cpus: number
@@ -21,7 +27,17 @@ function bounded(value: unknown, min: number, max: number) {
   return value
 }
 function profile(raw: unknown): Profile {
-  const p = exact(raw, ['id', 'label', 'images', 'memoryMiB', 'timeoutMs', 'cpus', 'maxFileMiB'])
+  const p = exact(raw, [
+    'id',
+    'label',
+    'images',
+    'jupyter',
+    'reuseParquet',
+    'memoryMiB',
+    'timeoutMs',
+    'cpus',
+    'maxFileMiB',
+  ])
   const { id, label } = p
   if (
     typeof id !== 'string' ||
@@ -38,10 +54,32 @@ function profile(raw: unknown): Profile {
     images[key] = value
   }
   if (!Object.keys(images).length) reject('invalid')
+  if (p.reuseParquet !== undefined && (p.reuseParquet !== true || !images.duckdb)) reject('invalid')
+  const capabilities: Profile['capabilities'] = {}
+  if (p.jupyter !== undefined) {
+    if (!Array.isArray(p.jupyter) || !p.jupyter.length) reject('invalid')
+    for (const language of p.jupyter) {
+      if (
+        !isKernelLanguage(language) ||
+        !['python', 'r'].includes(language) ||
+        !images[language] ||
+        capabilities[language]
+      )
+        reject('invalid')
+      capabilities[language] = {
+        interactive: true,
+        completion: true,
+        inspection: true,
+        ...(language === 'python' && { parquet: true as const }),
+      }
+    }
+  }
   const settings = {
     id,
     label,
     images,
+    ...(p.reuseParquet && { reuseParquet: true as const }),
+    ...(p.jupyter && { capabilities }),
     cpus: bounded(p.cpus ?? 1, 1, 8),
     memoryMiB: bounded(p.memoryMiB ?? 512, 128, 8192),
     timeoutMs: bounded(p.timeoutMs ?? 30000, 1000, 300000),

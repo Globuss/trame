@@ -1,6 +1,7 @@
 import { compilation } from './compilation'
 import {
   isKernelLanguage,
+  type ParquetRequest,
   MAX_FILES as maxFiles,
   MAX_INPUTS,
   MAX_LOG,
@@ -11,16 +12,26 @@ import {
 } from '@trame/execution-contract'
 import { exact, record, reject } from './errors'
 import type { Profile } from './profiles'
+import { sessionId, sessionRequest } from './session'
 
 export { maxMetadata, maxFiles }
 export type Attachment = { name: string; size: number }
+export type FileGroup = ParquetRequest & { version: string }
+
+function fileGroup(raw: unknown, env: Profile, files: number, empty: boolean): FileGroup {
+  const { id, action } = exact(raw, ['id', 'action'])
+  if (!env.reuseParquet || (action !== 'store' && action !== 'read' && action !== 'close'))
+    reject('invalid')
+  if (action === 'close' ? files || !empty : !files) reject('invalid')
+  return { id: sessionId(id), version: env.version, action }
+}
 
 function validName(name: string) {
   return /^[a-z][a-z0-9_]{0,63}$/.test(name) && !['constructor', 'prototype'].includes(name)
 }
 
 export function plan(raw: unknown, profiles: Profile[]) {
-  const { profile, version, language, source, inputs, files, ticket } = exact(raw, [
+  const { profile, version, language, source, inputs, files, ticket, session, parquet } = exact(raw, [
     'profile',
     'version',
     'language',
@@ -28,6 +39,8 @@ export function plan(raw: unknown, profiles: Profile[]) {
     'inputs',
     'files',
     'ticket',
+    'session',
+    'parquet',
   ])
   const env = profiles.find((p) => p.id === profile)
   if (!env || env.version !== version) reject('conflict')
@@ -42,10 +55,17 @@ export function plan(raw: unknown, profiles: Profile[]) {
   )
     reject('limit')
   const names = new Set(Object.keys(record(inputs)))
+  const capabilities = env.capabilities?.[language]
+  const control =
+    session === undefined ? undefined : sessionRequest(session, capabilities, source, names.size)
+  const readable = language === 'duckdb' || capabilities?.parquet
+  if (parquet !== undefined && (!readable || control)) reject('invalid')
+  const group =
+    parquet === undefined ? undefined : fileGroup(parquet, env, files.length, !source && !names.size)
   if (
     [...names].some((key) => !validName(key)) ||
     names.size > 500 ||
-    (files.length && language !== 'duckdb')
+    (files.length && (!readable || control))
   )
     reject('invalid')
   let size = 0
@@ -69,12 +89,18 @@ export function plan(raw: unknown, profiles: Profile[]) {
   if (ticket !== undefined && !cache) reject('invalid')
   const wasm = cache?.restore(ticket)
   const stdin = Buffer.from(
-    JSON.stringify({ language, source, inputs, wasm, files: attachments.map((a) => a.name) }),
+    JSON.stringify(
+      control?.cursor !== undefined
+        ? { language, op: control.action, source, cursor: control.cursor }
+        : { language, source, inputs, wasm, files: attachments.map((a) => a.name) },
+    ),
   )
   return {
     attachments,
+    group,
+    session: control && { ...control, version: env.version, language },
     cache,
-    size,
+    size: group?.action === 'read' ? 0 : size,
     job: { image, stdin, cpus: env.cpus, memoryMiB: env.memoryMiB, timeoutMs: env.timeoutMs },
   }
 }

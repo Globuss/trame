@@ -1,9 +1,10 @@
 import { lstat, mkdir, mkdtemp, open, rm, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
+import { KERNEL_IDLE_MS } from '@trame/execution-contract'
 import type { Frame } from '../application/frame'
 import type { StagingPort } from '../application/execute'
 import type { RunnerJob } from '../application/ports'
-import type { Attachment } from '../domain/protocol'
+import type { Attachment, FileGroup } from '../domain/protocol'
 import { MiB } from '../domain/profiles'
 import { reject } from '../domain/errors'
 
@@ -49,30 +50,139 @@ async function save(path: string, size: number, frame: Frame, remaining: number)
   }
 }
 
+function remove(directory: string) {
+  return rm(directory, { recursive: true, force: true, maxRetries: 3 })
+}
+
+function mounts(directory: string, items: Attachment[]) {
+  return items.map(({ name }, index) => ({ name, path: join(directory, index + '.parquet') }))
+}
+
+async function upload(items: Attachment[], frame: Frame, signal: AbortSignal) {
+  const base = await root()
+  let remaining = items.reduce((sum, f) => sum + f.size, 0)
+  await checkSpace(base, remaining)
+  const directory = await mkdtemp(join(base, 'trame-run-'))
+  try {
+    for (const [index, { path }] of mounts(directory, items).entries()) {
+      signal.throwIfAborted()
+      const { size } = items[index]
+      await save(path, size, frame, remaining)
+      remaining -= size
+    }
+    return directory
+  } catch (error) {
+    await remove(directory)
+    throw error
+  }
+}
+
+type StoredGroup = {
+  version: string
+  sizes: number[]
+  directory?: string
+  active?: Promise<unknown>
+  closing?: Promise<void>
+  idle?: NodeJS.Timeout
+}
+
+async function prepare(
+  entry: StoredGroup,
+  items: Attachment[],
+  frame: Frame,
+  signal: AbortSignal,
+  action: 'store' | 'read',
+) {
+  if (action === 'store') entry.directory = await upload(items, frame, signal)
+  if (!entry.directory) reject('expired')
+  const files = mounts(entry.directory, items)
+  if (action === 'read') {
+    for (const [i, file] of files.entries()) {
+      const stat = await lstat(file.path).catch(() => undefined)
+      if (!stat?.isFile() || stat.size !== entry.sizes[i]) reject('expired')
+    }
+  }
+  if (entry.closing) reject('expired')
+  signal.throwIfAborted()
+  return files
+}
+
 export class PrivateStaging implements StagingPort {
+  private readonly groups = new Map<string, StoredGroup>()
+  private stopped = false
+
+  private async discard(id: string, entry: StoredGroup) {
+    // Garder le dossier tant que le conteneur peut encore le lire. La clé reste
+    // réservée pendant le nettoyage pour éviter deux dépôts concurrents.
+    await entry.active?.catch(() => undefined)
+    if (entry.directory) await remove(entry.directory)
+    this.groups.delete(id)
+  }
+
+  private close(id: string, entry: StoredGroup) {
+    clearTimeout(entry.idle)
+    return (entry.closing ??= this.discard(id, entry))
+  }
+
+  async shutdown() {
+    this.stopped = true
+    await Promise.all([...this.groups].map(([id, entry]) => this.close(id, entry)))
+  }
+
   async withFiles<T>(
     items: Attachment[],
     frame: Frame,
     signal: AbortSignal,
     run: (files: RunnerJob['files']) => Promise<T>,
+    group?: FileGroup,
   ) {
-    if (!items.length) return run([])
-    const base = await root()
-    let remaining = items.reduce((sum, f) => sum + f.size, 0)
-    await checkSpace(base, remaining)
-    const directory = await mkdtemp(join(base, 'trame-run-'))
-    try {
-      const files: RunnerJob['files'] = []
-      for (const { size, name } of items) {
-        signal.throwIfAborted()
-        const path = join(directory, files.length + '.parquet')
-        await save(path, size, frame, remaining)
-        remaining -= size
-        files.push({ path, name })
+    if (!group) {
+      if (!items.length) return run([])
+      const directory = await upload(items, frame, signal)
+      try {
+        return await run(mounts(directory, items))
+      } finally {
+        await remove(directory)
       }
-      return await run(files)
+    }
+
+    if (this.stopped) reject('unavailable')
+    const { id, version, action } = group
+    const current = this.groups.get(id)
+    if (current && current.version !== version) reject('expired')
+    if (action === 'close') {
+      if (current) await this.close(id, current)
+      return run([])
+    }
+    if (!items.length) reject('invalid')
+    if (action === 'store' && current) reject('conflict')
+    if (action === 'read' && (!current || current.closing)) reject('expired')
+    if (current?.active || (!current && this.groups.size >= 4)) reject('busy')
+    const entry: StoredGroup = current ?? { version, sizes: items.map(({ size }) => size) }
+    if (entry.sizes.length !== items.length || items.some((file, i) => file.size !== entry.sizes[i]))
+      reject('invalid')
+    this.groups.set(id, entry)
+    clearTimeout(entry.idle)
+    let keep = false
+    try {
+      const pending = prepare(entry, items, frame, signal, action).then((files) => {
+        keep = action === 'read'
+        return run(files)
+      })
+      entry.active = pending
+      const response = await pending
+      signal.throwIfAborted()
+      // Une erreur de cellule est renvoyée dans une réponse HTTP réussie.
+      if (action === 'store') keep = !(response && typeof response === 'object' && 'error' in response)
+      return response
     } finally {
-      await rm(directory, { recursive: true, force: true, maxRetries: 3 })
+      entry.active = undefined
+      if (!keep) await this.close(id, entry)
+      else if (!entry.closing) {
+        entry.idle = setTimeout(() => {
+          void this.close(id, entry).catch(() => undefined)
+        }, KERNEL_IDLE_MS).unref()
+      }
     }
   }
 }

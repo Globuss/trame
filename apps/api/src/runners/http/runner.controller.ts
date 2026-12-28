@@ -9,7 +9,11 @@ const errors = {
   space: [507, 'Espace temporaire insuffisant. Prévoyez la taille des fichiers et 4 Gio libres.'],
   unavailable: [503, 'Podman rootless est indisponible sur ce serveur.'],
   conflict: [409, 'Profil modifié ou moteur absent. Choisissez à nouveau un environnement.'],
-  busy: [429, 'Un calcul isolé est déjà en cours.'],
+  busy: [429, 'Les ressources de calcul sont occupées. Réessayez ou fermez une session inactive.'],
+  expired: [
+    410,
+    'La session de calcul a expiré. Réinitialisez le mode interactif et relancez les cellules.',
+  ],
   timeout: [504, 'Calcul interrompu ou délai dépassé.'],
   failure: [502, 'Le conteneur a échoué. Vérifiez son image, ses limites et le format du résultat.'],
 } as const

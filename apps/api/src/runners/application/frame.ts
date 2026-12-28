@@ -32,9 +32,10 @@ export class Frame {
     for await (const part of this.read(length)) offset += part.copy(dest, offset)
     return dest
   }
-  async header() {
+  async header(contentLength: number) {
     const length = (await this.bytes(4)).readUInt32BE()
     if (!length || length > maxMetadata) reject('limit')
+    if (length + 4 > contentLength) reject('invalid')
     const bytes = await this.bytes(length)
     try {
       return {
