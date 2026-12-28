@@ -55,8 +55,13 @@ export function DataTable({
   }
   if (!rows.length) return <p className={ui.muted + ' ' + 'p-4'}>Aucune ligne dans le résultat.</p>
   return (
-    <div className="tabular-nums">
-      <div className="overflow-auto">
+    <div className="@container min-w-0 max-w-full tabular-nums">
+      <div
+        role="region"
+        aria-label={'Colonnes de ' + name}
+        tabIndex={0}
+        className="overflow-x-auto overscroll-x-contain focus-visible:-outline-offset-2 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-muted [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-muted [&::-webkit-scrollbar-thumb]:bg-muted-foreground/75 [&::-webkit-scrollbar-thumb:hover]:bg-subtle"
+      >
         <table
           aria-label={'Données de ' + name}
           className="w-full text-left text-ui [&_:is(th,td)]:max-w-80 [&_:is(th,td)]:truncate [&_:is(th,td)]:border-b [&_:is(th,td)]:px-3.5 @max-[545px]:[&_:is(th,td)]:px-2.5"
@@ -177,7 +182,7 @@ export function DataTable({
             </Button>
           )}
         </div>
-        <div className="ml-auto flex items-center">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end">
           {rows.length > count ? (
             <>
               <span className="mr-2 whitespace-nowrap" aria-live="polite">

@@ -2,6 +2,7 @@ import { columnLabels } from '../labels'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { Disclosure } from '@/components/ui/disclosure'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { toCsv } from '@/lib/tabular'
 import { makeCell } from '@/lib/templates'
@@ -16,12 +17,15 @@ function render(rows: Record<string, unknown>[], preview = false) {
     createElement(
       TooltipProvider,
       null,
-      createElement(OutputView, {
-        cell,
-        output: { value: rows, ms: 1, stdout: '' },
-        onSql: noop,
-        onChart: preview ? undefined : noop,
-        onEdit: preview ? undefined : noop,
+      createElement(Disclosure, {
+        open: true,
+        children: createElement(OutputView, {
+          cell,
+          output: { value: rows, ms: 1, stdout: '' },
+          onSql: noop,
+          onChart: preview ? undefined : noop,
+          onEdit: preview ? undefined : noop,
+        }),
       }),
     ),
   )
@@ -102,6 +106,22 @@ describe('Présentation des tableaux', () => {
     expect(html).toContain('aria-label="Créer un graphique"')
     expect(html).toContain('aria-label="Interroger en SQL"')
     expect(html).toContain('aria-label="Télécharger le tableau CSV"')
+  })
+
+  it('limite le défilement horizontal aux colonnes, avec les commandes hors de la zone défilante', () => {
+    const row = Object.fromEntries(Array.from({ length: 80 }, (_, i) => ['mesure_' + (i + 1), i]))
+    const html = render(Array(14).fill(row))
+    expect(html).toMatch(/class="grid [^"]*grid-cols-1/)
+    const [viewport, footer] = html.split('</table></div>')
+    expect(viewport).toContain('14 lignes, 80 colonnes')
+    expect(viewport).toContain('aria-label="Colonnes de ventes"')
+    expect(viewport).toMatch(/role="region"[^>]*tabindex="0"[^>]*overflow-x-auto/i)
+    expect(viewport).toContain('title="mesure_80"')
+    expect(footer).toContain('Interroger en SQL')
+    expect(footer).toContain('Créer un graphique')
+    expect(footer).toContain('1 à 6 sur 14')
+    expect(footer).toContain('Page suivante')
+    expect(footer).toContain('Télécharger le tableau CSV')
   })
 
   it('distingue les dimensions et le téléchargement d’un aperçu Parquet', () => {
