@@ -5,7 +5,7 @@ export function isApplePlatform(platform: string) {
 
 const browser = globalThis.navigator as
   (Navigator & { userAgentData?: { platform?: string } }) | undefined
-const apple = isApplePlatform(
+export const apple = isApplePlatform(
   browser?.userAgentData?.platform || browser?.platform || browser?.userAgent || '',
 )
 
@@ -23,6 +23,7 @@ export const bindings = {
   italic: 'Mod-i',
   link: 'Mod-Shift-k',
   completion: 'Ctrl-Space',
+  source: 'F12',
 } as const
 
 export type Shortcut = keyof typeof bindings

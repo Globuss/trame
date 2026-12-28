@@ -2,6 +2,7 @@ import { shortcutText } from '@/lib/shortcuts'
 import * as ui from '@/components/ui/notebook'
 import { useState, type ReactNode } from 'react'
 import { CircleAlert, Clock3, GitFork, ArrowDown, History, ChevronRight } from 'lucide-react'
+import { executionBlocks } from '@/lib/executionPlan'
 import { planExecution } from '@trame/domain'
 import {
   ConditionalDialog,
@@ -210,6 +211,7 @@ export function Inspector({
   const { doc, results, log } = state
   const get = (i: string) => doc.cells.find((c) => c.id === i)
   const cell = id ? get(id) : undefined
+  const blocks = cell && executionBlocks(doc)
   const version = cell ? registry.latest(cell.id) : undefined
   const downstream = cell ? doc.cells.filter((c) => c.dependsOn.includes(cell.id)) : []
   const upstream = cell
@@ -230,13 +232,17 @@ export function Inspector({
         <small>
           {c.parquet ? 'Parquet' : types[c.type]}{' '}
           <span className="ml-2">
-            {r?.stale
-              ? 'À relancer'
-              : r?.error
-                ? 'En erreur'
-                : r?.revision
-                  ? 'Version ' + r.revision
-                  : 'À exécuter'}
+            {c.disabled
+              ? 'Désactivée'
+              : blocks?.has(i)
+                ? 'Calcul suspendu'
+                : r?.stale
+                  ? 'À relancer'
+                  : r?.error
+                    ? 'En erreur'
+                    : r?.revision
+                      ? 'Version ' + r.revision
+                      : 'À exécuter'}
           </span>
         </small>
         {recorded.length > 1 ? (
@@ -387,6 +393,7 @@ const shortcuts = [
   ['cell', 'Exécuter la cellule ou terminer la note'],
   ['insert', 'Insérer une note juste après la cellule'],
   ['completion', 'Afficher les suggestions'],
+  ['source', 'Aller à la cellule source de la référence sous le curseur'],
   ['find', 'Rechercher et remplacer dans les notes et le code'],
   ['run', 'Tout exécuter ou actualiser en mode Application'],
   ['refresh', 'Actualiser les calculs manquants, périmés ou en erreur'],
@@ -422,11 +429,20 @@ function QuickGuide() {
         <kbd>/param</kbd>. Si vous collez un tableau avec ses titres dans une nouvelle note, Trame
         propose de l’importer.
       </p>
+      <h3>Désactiver une cellule</h3>
+      <p>
+        Dans ses options, choisissez « Désactiver la cellule ». Les calculs qui utilisent sa valeur en
+        direct sont suspendus. Les autres continuent. « Réactiver » rend la cellule disponible sans
+        lancer le calcul. En mode interactif, la désactivation d’une cellule de calcul réinitialise la
+        mémoire partagée.
+      </p>
       <h3>Relier les calculs</h3>
       <p>
         Dans le code, tapez <kbd>@</kbd> puis sélectionnez une entrée. Son nom devient une variable en
         Python, R, JavaScript ou TypeScript. En SQL, un tableau devient une table et un paramètre
-        s’insère sous forme de sous-requête.
+        s’insère sous forme de sous-requête. Dans l’éditeur, les valeurs liées sont en bleu et les
+        fonctions liées en vert. Survolez une référence pour voir son origine ou placez le curseur dessus
+        et appuyez sur <kbd>F12</kbd> pour rejoindre la cellule.
       </p>
       <p>
         En Rust, choisissez un profil Podman avec Rust dans « Environnement ». Tapez <kbd>@</kbd> puis

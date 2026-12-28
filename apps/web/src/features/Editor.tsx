@@ -39,6 +39,8 @@ import { types } from '../lib/templates'
 import { useNoteTools } from './NoteToolbar'
 import type { AttachImage } from './useNoteImages'
 import { rLanguage } from './rLanguage'
+import { linkedSymbols } from './referenceInfo'
+import { referenceMarks } from './referenceMarks'
 
 const theme = EditorView.theme({
   '&': { background: 'transparent', color: 'var(--color-heading)', fontSize: 'var(--text-cell)' },
@@ -96,6 +98,7 @@ type Props = {
   onNext: () => void
   onConvert: (type: CellType, source: string) => void
   onCommand: (command: 'ai' | 'upload' | 'paste', text?: string) => void
+  onJump?: (id: string) => void
   onReference: (id: string, functionName?: string, alias?: string) => void
   autoDetect: boolean
   autoFocus?: boolean
@@ -125,7 +128,8 @@ function referenceOption(current: Current, target: Cell, explicit: boolean): Com
     detail:
       target.parquet && cell.type === 'python'
         ? 'Parquet avec Python Jupyter'
-        : types[target.type] + revision(current().outputs?.[target.id]),
+        : types[target.type] +
+          (target.disabled ? ' (désactivée)' : revision(current().outputs?.[target.id])),
     type: 'variable',
     boost: 15,
     apply(view, completion, from, to) {
@@ -416,11 +420,19 @@ export default function Editor(props: Props) {
     }),
     [markdown],
   )
+  // Le graphe projeté reste stable pendant la frappe. Une nouvelle liaison de
+  // fonction sur une entrée existante doit aussi rafraîchir les symboles.
+  const aliases = cell.bindings?.map((b) => b.cellId + '=' + b.alias).join(',')
+  const symbols = useMemo(
+    () => linkedSymbols(cell, props.doc.cells),
+    [cell.type, props.doc.cells, aliases],
+  )
   const ext = useMemo(() => {
     const current = () => latest.current
     return [
       langs[cell.type],
       syntax,
+      referenceMarks(cell.type, symbols, current),
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({
         'aria-label': 'Contenu de ' + cell.name,
@@ -428,6 +440,7 @@ export default function Editor(props: Props) {
           ariaShortcut('cell'),
           ariaShortcut('insert'),
           ariaShortcut('completion'),
+          ...(symbols.length ? [ariaShortcut('source')] : []),
         ].join(' '),
         spellcheck: 'false',
       }),
@@ -443,7 +456,7 @@ export default function Editor(props: Props) {
         icons: false,
       }),
     ]
-  }, [cell.type, cell.name, noteExtension])
+  }, [cell.type, cell.name, noteExtension, symbols])
   return (
     <>
       {tools.toolbar}

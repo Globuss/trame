@@ -32,6 +32,7 @@ export function CellEditor({ view }: { view: CellViewState }) {
           onCommand={(what, csv) => (what === 'ai' ? assist() : upload(csv))}
           onConvert={convert}
           onReference={reference}
+          onJump={actions.jump}
           onNext={next}
           onChange={update}
           onImage={actions.attachImage}
