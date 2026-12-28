@@ -135,6 +135,8 @@ Dans **… → Comparer les résultats**, prendre une référence, remplacer les
 
 Le bouton **Variables** ouvre le panneau **Variables et fonctions**. Il affiche les résultats nommés du carnet et les fonctions Python et Rust publiées. La recherche porte sur les noms, langages et signatures. Les variables internes aux moteurs restent en dehors de cet explorateur. Cliquer sur **v1**, **v2** ou une autre version pour consulter son heure, sa valeur et les versions exactes des entrées déclarées. Une erreur laisse la dernière réussite consultable. Consulter une ancienne version ne change pas le résultat actif. **Copier dans le carnet** transforme un ancien tableau en données intégrées et exportables.
 
+Dans le détail d’une version de la cellule appelante, **Appels de fonctions** indique la cellule et la version utilisées, le nombre d’appels réussis et les types du dernier échange. Le relevé ne copie ni les arguments ni le retour. Le résultat final de la cellule suit la politique ordinaire du registre. Cette vue est disponible pour les fonctions Python autonomes et les fonctions Rust publiées, appelées depuis JavaScript ou TypeScript avec un moteur à jour.
+
 Le [registre de session](./libs/domain/REGISTRY.md) est temporaire. **Journal d’activité → Effacer les résultats et le journal** le vide aussi pour les cellules supprimées. Les versions locales du document et les exports du carnet excluent le registre. **Exporter les métadonnées** produit à la demande un fichier séparé pour [examiner la provenance dans DuckDB](./tools/REGISTRY.md). Il contient les noms et les liens, sans valeurs, documentation des fonctions ni code.
 
 ### Choisir une version en SQL
@@ -187,14 +189,21 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 
 **Pour rejouer le travail avec d’autres données**, importer le [modèle de livraisons](./exemples/livraisons-modele.trame.json). Charger [commandes.csv](./exemples/commandes.csv) et [suivi.csv](./exemples/suivi.csv) aux emplacements du même nom. Le curseur du seuil est déjà inclus. Vérifier le code avant d’autoriser sa première exécution. Un import, une restauration et une proposition IA s’ouvrent sans exécuter le code.
 
-## Importer un tableau ou une image
+## Importer des données ou de la documentation
 
 **Importer un fichier** accepte le dépôt d’un fichier ou le collage de lignes. La lecture des tableaux s’effectue dans un worker local. Chaque tableau retenu devient une cellule de données. Le bouton **Interroger en SQL** sous la table propose une requête sur ces données. La sauvegarde du carnet inclut les valeurs importées.
 
 - **Excel**. Choisir les feuilles dans l’aperçu, vérifier les premières lignes et ajuster **Ligne des titres** si le classeur contient un en-tête de présentation. Les lignes et colonnes entièrement vides sont ignorées. L’aperçu signale les titres renommés et les cellules en erreur ou sans valeur de formule enregistrée. Trame ne recalcule aucune formule. Recalculer puis enregistrer le classeur dans Excel si nécessaire. Pour un ancien fichier `.xls`, enregistrer d’abord une copie en `.xlsx`.
 - **JSON**. Charger une liste d’objets, un objet ou un export contenant des listes nommées comme `{"ventes":[{"id":1}],"clients":[{"nom":"Lina"}]}`. Dans ce dernier cas, seules les listes d’objets à la racine fournissent des tableaux. Les clés absentes donnent `NULL` en SQL. Dans les lignes, les objets et listes deviennent du texte JSON, accessible avec `json_extract` dans SQLite. Pour un objet par ligne, choisir un fichier `.jsonl` ou `.ndjson` en UTF-8.
+- **Markdown**. Déposer un fichier UTF-8 `.md` ou `.markdown` pour obtenir une note modifiable dans le carnet actif. Les exemples de code restent du texte. Les images externes restent masquées.
+- **GeoJSON**. Charger une `FeatureCollection` ou une `Feature` en `.geojson` ou en `.json`. Les propriétés deviennent des colonnes. Les champs `feature_id`, `geometry_type` et `geometry` (texte JSON) conservent l’identifiant et la géométrie. Pour les points, filtrer directement les coordonnées en degrés avec `SELECT * FROM sites WHERE longitude BETWEEN 2 AND 3 AND latitude BETWEEN 48 AND 49` après import de `sites.geojson`. Pour un tableau de 1 000 points au plus, la vue **Position** affiche les coordonnées hors ligne. Les autres géométries ont des coordonnées scalaires nulles. En cas de conflit, le nom de propriété reçoit le préfixe `property_`.
+- **SQLite**. Déposer une sauvegarde complète `.db`, `.sqlite` ou `.sqlite3`. Prévisualiser les tables puis cocher celles à copier. Les tables importées sont des instantanés indépendants du fichier, sans index ni contraintes. Les vues, tables virtuelles, tables vides et colonnes générées ne sont pas prises en charge. La lecture refuse les valeurs binaires BLOB et préserve en texte les grands entiers hors de la plage exacte de JavaScript. Le journal WAL d’une base ouverte n’est pas lu.
 - **Plusieurs tableaux**. Cliquer sur un nom affiche l’aperçu. Cocher les tableaux à ajouter puis importer. Une seule annulation retire le lot. Pour remplacer une source existante, choisir un seul tableau. Les calculs liés gardent le même nom de source.
 - **Images**. Utiliser **Insérer une image** ou coller une capture dans une note. Le dépôt sur le carnet crée une nouvelle note. Remplacer le texte « Image » par une description. Les images font partie du carnet et des exports, y compris les modèles et les applications sans tableaux. Retirer au préalable les métadonnées sensibles comme la localisation. Les images distantes ne sont pas téléchargées.
+
+### Remplacer une source et actualiser les résultats
+
+Dans le menu de la cellule, choisir **Remplacer les données**. Vérifier les changements de colonnes signalés. L’identité de la source est conservée. Le bouton **Relancer** de la notification et **Relancer les calculs liés** dans le menu mettent à jour les branches actives qui dépendent de la nouvelle source, y compris les prérequis manquants d’une jointure. Une lecture figée comme `ventes@v1` conserve sa version. La relance s’arrête à la première erreur. Le remplacement seul ne lance aucun code utilisateur. Un fichier Parquet reste lié à cet onglet.
 
 ## Écrire et exécuter
 
@@ -219,7 +228,8 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 | Élément | Limite |
 | --- | --- |
 | Carnet | 8 Mio, 500 cellules, 2 Mio de source par cellule |
-| CSV, TSV, XLSX, JSON, JSONL et NDJSON | 5 Mio par fichier, 20 000 lignes, 200 colonnes et 100 000 valeurs par tableau, sous réserve de la taille de cellule |
+| Markdown | 2 Mio, UTF-8. |
+| CSV, TSV, XLSX, JSON, JSONL, NDJSON, GeoJSON et SQLite | 5 Mio par fichier, 20 000 lignes, 200 colonnes et 100 000 valeurs par tableau, sous réserve de la taille de cellule |
 | Excel | 24 Mio décompressés et 500 entrées dans le fichier XLSX. Jusqu’à 500 000 cases au total, y compris les espaces vides entre les cellules. |
 | Images dans les notes | PNG, JPEG ou WebP, 2 Mio et 16 mégapixels par image, 32 images par note. L’encodage des images compte dans les 8 Mio du carnet. |
 | Parquet | Fichier lié par référence, aperçu non vide de 50 lignes au plus, 200 colonnes et 2 Mio au maximum. La taille exploitable dépend de la requête et de la mémoire disponible. |

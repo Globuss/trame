@@ -129,6 +129,18 @@ Pour choisir une autre version de Node, construire une image compatible avec [le
 * DuckDB et Python Jupyter en mode reproductible acceptent jusqu’à huit fichiers Parquet. Par défaut chaque lecture, y compris l’aperçu de 50 lignes, envoie le fichier entier. Trame assemble le corps avec des références `File`. Le serveur écrit progressivement une copie par fichier, vérifie les marqueurs PAR1 et contrôle l’espace libre au départ et tous les 256 Mio. Prévoir la taille cumulée et une marge d’au moins 4 Gio. Le moteur valide la structure Parquet lors de la lecture.
 * Le conteneur lit un objet JSON sur stdin avec `language`, `source`, `inputs` et `files` (noms de tables). Les fichiers sont montés sous `/inputs/<nom>.parquet`. Il renvoie sur stdout un seul objet avec `value` et `stdout`, ou un objet avec `error`. Les valeurs JSON restent limitées à 2 Mio et l’affichage à 64 Kio. Les résultats SQL sont bornés à 10 000 lignes. Agréger les gros volumes avant de passer le résultat à une autre cellule.
 
+### Signatures et appels
+
+Un producteur Python annoté complète `name`, `signature` et `documentation` par `params` (types dans l’ordre des paramètres) et `returns`. Pour une annotation manquante, il indique `unknown`. Un ancien moteur peut omettre les deux champs.
+
+Quand des fonctions sont liées à une cellule JavaScript ou TypeScript, le moteur peut joindre `calls` à sa réponse. Ce tableau comporte au plus une entrée par alias effectivement appelé avec succès. Par exemple, deux appels à `total` dont le dernier a reçu deux nombres et renvoyé un nombre donnent le relevé suivant.
+
+```json
+{"alias":"total","count":2,"arguments":["number","number"],"result":"number"}
+```
+
+Le [contrat des appels](../libs/execution-contract/src/functions.ts) restreint les types aux valeurs JSON et le nombre d’arguments décrits à 16, avec un marqueur `more` au-delà. Les alias doivent être ceux de la requête. Seul le carnet rattache les appels à leurs [versions de source](../libs/domain/REGISTRY.md).
+
 ### Extensions facultatives de la trame
 
 - `pythonBindings` regroupe les liaisons par cellule Python pour un appelant JavaScript ou TypeScript. Chaque groupe contient `source` et un dictionnaire `names` associant chaque alias au nom d’origine. Les sources Python sont limitées à 2 Mio chacune et 8 Mio au total. Les liaisons Python et Rust partagent un plafond de 64 fonctions. Sur les profils compatibles, le serveur ajoute `pythonFunctions: true` à l’entrée du moteur Python pour demander ses signatures dans le champ `functions`. Le serveur contrôle les noms, formats et tailles sans interpréter de code Python.

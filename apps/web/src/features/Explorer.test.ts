@@ -11,14 +11,14 @@ function dataSession() {
   return new Session(blank('Carnet', [data]), true, { run: vi.fn(), dispose: vi.fn() })
 }
 
-function renderExplorer(openDetail = false, session = dataSession()) {
+function renderExplorer(openDetail = false, session = dataSession(), index = 0) {
   const html = renderToStaticMarkup(
     createElement(
       TooltipProvider,
       null,
       createElement(Explorer, {
         session,
-        initialId: openDetail ? session.snapshot().doc.cells[0].id : undefined,
+        initialId: openDetail ? session.snapshot().doc.cells[index].id : undefined,
         close: vi.fn(),
         jump: vi.fn(),
         query: vi.fn(),
@@ -84,4 +84,31 @@ describe('Navigation dans les variables', () => {
     expect(body).toContain('Interroger en SQL')
     expect(body).toContain('montant')
   })
+})
+
+it('situe les types observés dans la version appelée sans afficher les arguments', async () => {
+  const fn = makeCell('python', 'tarifs', 'def prix(n): return 1')
+  const caller = makeCell('typescript', 'commande', 'tarif("privé")', [fn.id])
+  caller.bindings = [{ cellId: fn.id, name: 'prix', alias: 'tarif' }]
+  const session = new Session(blank('Test', [fn, caller]), false, {
+    dispose: vi.fn(),
+    run: async (language) =>
+      language === 'python'
+        ? {
+            value: null,
+            stdout: '',
+            functions: [{ name: 'prix', signature: 'prix(n)', documentation: '' }],
+          }
+        : {
+            value: 1,
+            stdout: '',
+            calls: [{ alias: 'tarif', count: 2, arguments: ['string'], result: 'number' }],
+          },
+  })
+  await session.run(caller.id)
+  const { body } = renderExplorer(true, session, 1)
+  expect(body).toContain('Python dans tarifs')
+  expect(body).toContain('2 appels')
+  expect(body).toContain('Entrées (texte)')
+  expect(body).not.toContain('privé')
 })

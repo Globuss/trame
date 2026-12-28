@@ -15,3 +15,14 @@ Les fiches ont leur propre limite de 2 Mio de JSON UTF-8 et de 2 000 révisions.
 Les compteurs survivent aux évictions. Au-delà de 8 192 identifiants distincts, le registre refuse les nouvelles cellules. `clear()` efface les fiches, libère leurs valeurs et réinitialise les compteurs.
 
 Les limites portent sur les données sérialisées. Elles excluent les structures JavaScript, les allocations temporaires et les copies du consommateur. Chaque lecture de `value` décode une copie indépendante. Une vue déjà obtenue perd l’accès à une valeur évincée ou effacée, mais les copies déjà lues restent sous la responsabilité de l’appelant.
+
+## Fonctions et appels
+
+Les [contrats communs](../execution-contract/src/functions.ts) séparent quatre étapes.
+
+1. Le producteur publie `PublishedFunction` avec la signature et la documentation. Les types des paramètres et du retour sont disponibles pour Rust et pour Python annoté. Une annotation absente dans une fonction partiellement annotée donne `unknown`.
+2. Le document conserve une `FunctionReference` par nom, alias et cellule source. Pour chaque lancement, `resolveFunctions` choisit une publication active sans erreur. `ResolvedFunction` ajoute le langage, la version et la source pour cette exécution. La version utilisée figure parmi les entrées de la cellule appelante.
+3. L’adaptateur d’exécution prépare les fonctions pour JavaScript ou TypeScript. Le navigateur appelle Python via Pyodide. Sous Podman, le runner Node appelle CPython ou le module Rust compilé. Aucun appel n’ouvre une session supplémentaire.
+4. Le moteur produit un `CallSummary` par alias utilisé avec succès. Le registre associe chaque alias à la révision du producteur. Il conserve le nombre d’appels et les types JSON du dernier échange réussi, dans la limite de 16 arguments suivis de `more` au-delà. Une liste vide signifie qu’aucun appel n’a réussi. L’absence de liste indique qu’il n’y a pas de mesure. Une cellule en échec ne publie aucune révision.
+
+Ce relevé reste dans la mémoire de l’onglet. Il est exclu des exports du registre, du carnet et du journal. Les valeurs d’arguments, les clés d’objets et les retours intermédiaires ne sont pas enregistrés dans le relevé. Si la cellule renvoie elle-même une de ces données, elle entre dans l’instantané ordinaire du résultat.

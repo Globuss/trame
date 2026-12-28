@@ -1,3 +1,4 @@
+import { FunctionCalls } from './FunctionCalls'
 import * as ui from '@/components/ui/notebook'
 import { useDeferredValue, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowUpRight, Copy, Database, ChevronRight, List, Search } from 'lucide-react'
@@ -216,6 +217,7 @@ export function Explorer({
                   Vous consultez une ancienne version. Le résultat actif reste inchangé.
                 </div>
               )}
+              {version.calls && <FunctionCalls calls={version.calls} registry={registry} />}
               {!!version.functions.length && (
                 <>
                   <h3>Fonctions {types[version.type]}</h3>
