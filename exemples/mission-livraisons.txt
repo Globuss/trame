@@ -1,0 +1,28 @@
+Suivi des livraisons
+
+Vous reprenez le suivi des commandes d’une collègue. Elle vous a laissé
+un fichier nommé livraisons.app.trame.json. Trame est déjà ouvert.
+Toutes les données de cet exercice sont fictives.
+
+Votre équipe relance uniquement les fournisseurs dont la commande est
+en transit et dont le retard dépasse strictement le seuil choisi.
+Une commande sans information de suivi est à signaler séparément.
+
+Jour 1
+
+1. Utilisez le fichier de votre collègue pour préparer le point du matin.
+   Avec un seuil de 48 heures, quelles commandes faut-il relancer ?
+   Quel dossier mérite une vérification faute de suivi ?
+2. L’équipe ne peut traiter que les retards de plus de 72 heures.
+   Qu’est-ce qui change ? Montrez un exemple de message à préparer.
+
+Jour 2
+
+3. Les fichiers commandes.csv et suivi.csv du dossier jour-2 viennent
+   de remplacer les chiffres d’hier. Reprenez le même travail à 72 heures.
+   Comment savez-vous que vous regardez les données du jour ?
+4. Pourquoi la commande 1902 figure-t-elle ou non dans votre liste ?
+   Quelles commandes faudrait-il ajouter si le seuil revenait à 48 heures ?
+
+N’envoyez aucun message. Si une étape vous bloque ou si un résultat
+vous paraît douteux, dites ce que vous auriez besoin de vérifier.

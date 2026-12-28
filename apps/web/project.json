@@ -16,7 +16,8 @@
       "inputs": [
         "default",
         "^default",
-        "{workspaceRoot}/exemples/*.csv",
+        "{workspaceRoot}/exemples/**/*.csv",
+        "{workspaceRoot}/exemples/*.trame.json",
         "{workspaceRoot}/vitest.config.mts"
       ],
       "command": "vitest run apps/web/src"
