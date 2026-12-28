@@ -7,6 +7,7 @@ export const types: Record<CellType, string> = {
   parameter: 'Paramètre',
   sql: 'SQL',
   python: 'Python',
+  rust: 'Rust',
   javascript: 'JavaScript',
   typescript: 'TypeScript',
   chart: 'Graphique',
@@ -236,5 +237,89 @@ montant`,
         'Pour réutiliser cette fonction, ajoutez une cellule TypeScript, puis tapez `@tot` et choisissez **total()**. Le badge de version permet de retrouver les résultats précédents.',
       ),
     ]),
+    stockExample(),
   ]
+}
+
+function stockExample() {
+  const stock = makeCell(
+    'parameter',
+    'stock',
+    JSON.stringify({
+      kind: 'range',
+      label: 'Stock disponible en unités',
+      min: 40,
+      max: 120,
+      step: 5,
+      value: 80,
+    }),
+  )
+  const demand = makeCell(
+    'python',
+    'demande',
+    `# Dix journées fictives, de 7 à 16 ventes
+[ventes for ventes in range(7, 17)]`,
+  )
+  const simulation = makeCell(
+    'rust',
+    'simulation',
+    `let stock = inputs["stock"].as_u64().unwrap();
+let ventes: Vec<u64> = inputs["demande"].as_array().unwrap().iter()
+    .map(|v| v.as_u64().unwrap()).collect();
+
+// Chaque journée reprend l’une des dix demandes possibles.
+let mut depassements = [0u64; 7];
+let scenarios = ventes.len().pow(7);
+for mut choix in 0..scenarios {
+    let mut cumul = 0;
+    for compteur in &mut depassements {
+        cumul += ventes[choix % ventes.len()];
+        choix /= ventes.len();
+        if cumul > stock { *compteur += 1; }
+    }
+}
+json!({"scenarios": scenarios, "depassements": depassements})`,
+    [stock.id, demand.id],
+  )
+  const risk = makeCell(
+    'typescript',
+    'risque',
+    `const cas: number[] = simulation.depassements
+cas.map((n, i) => ({
+  jour: "Jour " + (i + 1),
+  risque: Math.round(10000 * n / simulation.scenarios) / 100
+}))`,
+    [simulation.id],
+  )
+  const chart = makeCell(
+    'chart',
+    'prevision',
+    JSON.stringify({
+      kind: 'bar',
+      title: 'Risque de rupture',
+      x: 'jour',
+      y: 'risque',
+      unit: '%',
+      compare: '',
+      indicator: 'last',
+    }),
+    [risk.id],
+  )
+  return blank('Simulation Rust', [
+    makeCell(
+      'markdown',
+      'hypothese',
+      'Quel est le risque de manquer de stock en une semaine ? Ajustez le stock, puis lancez le calcul. Chaque jour, les dix niveaux de demande fictifs sont équiprobables et indépendants.',
+    ),
+    stock,
+    chart,
+    makeCell(
+      'markdown',
+      'methode',
+      'Python prépare les demandes. Rust examine les dix millions de semaines possibles. TypeScript transforme les comptages en pourcentages pour le graphique.',
+    ),
+    demand,
+    simulation,
+    risk,
+  ])
 }

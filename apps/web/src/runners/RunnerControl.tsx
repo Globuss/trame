@@ -12,14 +12,7 @@ import { Button } from '@/components/ui/button'
 import * as ui from '@/components/ui/notebook'
 import type { Session } from '@/lib/session'
 import { useRunnerControl } from './useRunnerControl'
-
-const labels = {
-  python: 'Python',
-  sql: 'SQLite',
-  duckdb: 'DuckDB',
-  javascript: 'JavaScript',
-  typescript: 'TypeScript',
-}
+import { labels } from './application/capabilities'
 
 function fileLimit(mib: number) {
   return mib % 1024 === 0
@@ -27,24 +20,42 @@ function fileLimit(mib: number) {
     : mib.toLocaleString('fr-FR') + ' Mio'
 }
 
-export function RunnerControl({ session }: { session: Session }) {
-  const { environment, catalog, open, setOpen, choose, chosen, selected, disabled, show, apply } =
-    useRunnerControl(session)
+export function RunnerControl({ session, inline = false }: { session: Session; inline?: boolean }) {
+  const {
+    environment,
+    hasMatch,
+    catalog,
+    open,
+    setOpen,
+    choose,
+    chosen,
+    selected,
+    disabled,
+    show,
+    apply,
+  } = useRunnerControl(session, inline)
   const Icon = environment ? Boxes : Monitor
   return (
     <Dialog open={open} onOpenChange={(value) => (value ? show() : setOpen(false))}>
       <DialogTrigger asChild>
-        <button
-          className={ui.navAction}
-          aria-haspopup="dialog"
-          aria-label="Choisir l’environnement de calcul"
-        >
-          <Icon />
-          <span className="truncate">
-            {environment ? 'Podman (' + environment.label + ')' : 'Environnement'}
-          </span>
-          <ChevronRight className="ml-auto text-sidebar-label" />
-        </button>
+        {inline ? (
+          <Button size="sm" variant="outline">
+            <Boxes />
+            Choisir un environnement
+          </Button>
+        ) : (
+          <button
+            className={ui.navAction}
+            aria-haspopup="dialog"
+            aria-label="Choisir l’environnement de calcul"
+          >
+            <Icon />
+            <span className="truncate">
+              {environment ? 'Podman (' + environment.label + ')' : 'Environnement'}
+            </span>
+            <ChevronRight className="ml-auto text-sidebar-label" />
+          </button>
+        )}
       </DialogTrigger>
       <DialogContent className={ui.modal}>
         <DialogTitle>Environnement de calcul</DialogTitle>
@@ -70,7 +81,7 @@ export function RunnerControl({ session }: { session: Session }) {
               <input
                 type="radio"
                 name="runtime"
-                disabled={!catalog.data.available}
+                disabled={!catalog.data.available || catalog.isError}
                 checked={chosen === p.version}
                 onChange={() => choose(p.version)}
               />
@@ -88,13 +99,13 @@ export function RunnerControl({ session }: { session: Session }) {
             Vérification du serveur…
           </p>
         ) : catalog.isError || !catalog.data?.available ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <p role="status" className={ui.muted}>
               {catalog.isError
-                ? 'Le serveur ne répond pas.'
+                ? catalog.error.message
                 : catalog.data?.enabled
                   ? 'Podman rootless est indisponible. Vérifiez la machine sur le serveur.'
-                  : 'Aucun profil Podman configuré sur le serveur.'}
+                  : 'Le serveur fonctionne en mode navigateur. Pour activer les profils locaux, démarrez Trame avec npm run start:podman.'}
             </p>
             <Button size="sm" variant="ghost" onClick={() => void catalog.refetch()}>
               <RefreshCw />
@@ -102,6 +113,12 @@ export function RunnerControl({ session }: { session: Session }) {
             </Button>
           </div>
         ) : null}
+        {inline && catalog.data?.available && !catalog.isError && !catalog.isFetching && !hasMatch && (
+          <p role="status" className={ui.muted}>
+            Aucun profil ne couvre tout ce carnet. Vérifiez les moteurs disponibles et les liaisons de
+            fonctions avant de lancer les calculs.
+          </p>
+        )}
         {selected && (
           <div className="space-y-2 border-l-2 border-primary pl-3 text-ui leading-relaxed">
             <p>

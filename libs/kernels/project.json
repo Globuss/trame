@@ -2,6 +2,7 @@
   "name": "kernels",
   "sourceRoot": "libs/kernels/src",
   "projectType": "library",
+  "implicitDependencies": ["execution-contract"],
   "targets": {
     "test": {
       "command": "vitest run libs/kernels"

@@ -38,7 +38,7 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
         }}
       />
       {overlay === 'commands' && (
-        <CommandPalette navigation={navigation} workspace={workspace} files={files} />
+        <CommandPalette navigation={navigation} workspace={workspace} files={files} add={commands.add} />
       )}
       {overlay === 'import' && (
         <ImportDialog

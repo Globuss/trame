@@ -9,6 +9,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(root, 'src'),
+      '@trame/execution-contract': resolve(root, '../../libs/execution-contract/src/index.ts'),
       '@trame/domain': resolve(root, '../../libs/domain/src/index.ts'),
       '@trame/kernels': resolve(root, '../../libs/kernels/src/index.ts'),
     },

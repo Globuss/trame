@@ -1,6 +1,7 @@
 import Papa from 'papaparse'
 import { SQLite } from '@codemirror/lang-sql'
 import { affectedCells, type Cell, type CellType, type Language, type Notebook } from '@trame/domain'
+import { cellLanguages } from '@trame/execution-contract'
 import type { Output } from './session'
 
 export type Suggestion =
@@ -14,6 +15,8 @@ const fencedLanguages: Record<string, Language> = {
   js: 'javascript',
   typescript: 'typescript',
   ts: 'typescript',
+  rust: 'rust',
+  rs: 'rust',
 }
 
 // Un échantillon suffit pour proposer un import. Sa validation complète se fait
@@ -44,6 +47,13 @@ const pythonPatterns = [
   /^(?:print|range|len|sum|enumerate|sorted|zip|list|dict|float|int|str)\s*\(/,
   /^(?:\w+\s*=\s*)?\[[^\n]+\s+for\s+\w+\s+in\s+/,
   /^\w+\s*=\s*(?:(?:sum|len|range|sorted|enumerate)\s*\(|[^\n]+\n\s*print\s*\()/,
+]
+
+const rustPatterns = [
+  /^(?:pub\s+)?(?:async\s+)?fn\s+\w+\s*\(/,
+  /^(?:let\s+mut\s+\w+|use\s+(?:std|serde_json)::)/,
+  /^(?:let|const)\s+\w+\s*:\s*(?:[iu](?:8|16|32|64|128|size)\b|f(?:32|64)\b|Vec<)/,
+  /^(?:(?:let|const)\s+\w+\s*=\s*)?(?:json!\s*\(|vec!\s*\[|println!\s*\()/,
 ]
 
 const typescriptPatterns = [
@@ -84,6 +94,7 @@ export function detectContent(source: string): Suggestion | null {
 
   const body = text.replace(/^(?:(?:#|\/\/)[^\n]*\n\s*)+/, '')
   if (pythonPatterns.some((pattern) => pattern.test(body))) return code('python')
+  if (rustPatterns.some((pattern) => pattern.test(body))) return code('rust')
   if (typescriptPatterns.some((pattern) => pattern.test(body))) return code('typescript')
   if (javascriptPatterns.some((pattern) => pattern.test(body))) return code('javascript', 'typescript')
 
@@ -98,6 +109,7 @@ export const commands: SlashCommand[] = [
   { label: '/python', detail: 'Python', action: 'python' },
   { label: '/js', detail: 'JavaScript', action: 'javascript' },
   { label: '/ts', detail: 'TypeScript', action: 'typescript' },
+  { label: '/rust', detail: 'Rust avec Podman', action: 'rust' },
   { label: '/chart', detail: 'Graphique', action: 'chart' },
   { label: '/data', detail: 'Table de données', action: 'data' },
   { label: '/param', detail: 'Paramètre', action: 'parameter' },
@@ -111,7 +123,7 @@ export function matchingCommands(prefix: string, type: CellType, hasTextAfter: b
   return commands.filter(
     ({ label, action }) =>
       label.startsWith(prefix.toLowerCase()) &&
-      (!hasTextAfter || ['sql', 'python', 'javascript', 'typescript', 'markdown'].includes(action)),
+      (!hasTextAfter || action === 'markdown' || cellLanguages.some((language) => language === action)),
   )
 }
 
@@ -128,6 +140,7 @@ export function referenceCandidates(doc: Notebook, cell: Cell) {
 
 export function referenceText(type: CellType, target: Cell) {
   if (type === 'markdown') return '{{' + target.name + '}}'
+  if (type === 'rust') return 'inputs[' + JSON.stringify(target.name) + ']'
   if (type === 'sql') {
     const table = sqlIdentifier(target.name)
     return target.type === 'parameter' ? '(SELECT value FROM ' + table + ')' : table

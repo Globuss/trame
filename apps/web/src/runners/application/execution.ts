@@ -25,6 +25,7 @@ export interface ExecutionPort {
 }
 
 export type Calculation = {
+  ticket?: string
   language: KernelLanguage
   source: string
   inputs: KernelInputs
@@ -33,7 +34,11 @@ export type Calculation = {
 
 export interface RunnerGateway {
   catalog(signal: AbortSignal): Promise<Catalog>
-  execute(profile: RunnerProfile, request: Calculation, signal: AbortSignal): Promise<KernelResult>
+  execute(
+    profile: RunnerProfile,
+    request: Calculation,
+    signal: AbortSignal,
+  ): Promise<KernelResult & { ticket?: string }>
 }
 
 export interface ProfileExecution extends ExecutionPort {
@@ -41,6 +46,8 @@ export interface ProfileExecution extends ExecutionPort {
 }
 export class IsolatedExecution implements ProfileExecution {
   private pending?: AbortController
+  // Cache borné, privé au carnet et au profil. Aucun module dans les versions ou les exports.
+  private readonly builds = new Map<string, string>()
   constructor(
     readonly profile: RunnerProfile,
     private readonly gateway: RunnerGateway,
@@ -75,18 +82,24 @@ export class IsolatedExecution implements ProfileExecution {
     const controller = new AbortController()
     this.pending = controller
     try {
-      const result = await this.gateway.execute(
+      const ticket = language === 'rust' ? this.builds.get(source) : undefined
+      const { ticket: compiled, ...result } = await this.gateway.execute(
         this.profile,
-        { language, source, inputs, files },
+        { language, source, inputs, files, ...(ticket && { ticket }) },
         controller.signal,
       )
       controller.signal.throwIfAborted()
+      if (language === 'rust' && compiled && source.length <= 256 * 1024) {
+        this.builds.set(source, compiled)
+        if (this.builds.size > 4) this.builds.delete(this.builds.keys().next().value!)
+      }
       return result
     } finally {
       if (this.pending === controller) this.pending = undefined
     }
   }
   dispose() {
+    this.builds.clear()
     this.pending?.abort()
     this.pending = undefined
   }

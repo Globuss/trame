@@ -441,6 +441,11 @@ function QuickGuide() {
         Python, JavaScript ou TypeScript. En SQL, un tableau devient une table et un paramètre s’insère
         sous forme de sous-requête.
       </p>
+      <p>
+        En Rust, choisissez un profil Podman avec Rust dans « Environnement ». Tapez <kbd>@</kbd> puis
+        choisissez une entrée pour insérer, par exemple, <code>inputs["ventes"]</code>. Terminez par une
+        expression sans point-virgule. Utilisez <code>json!</code> pour renvoyer un tableau ou un objet.
+      </p>
       <h3>Afficher un résultat dans une note</h3>
       <p>
         Tapez <kbd>@</kbd> ou cliquez sur « Valeur ». Une requête qui renvoie une seule case affiche

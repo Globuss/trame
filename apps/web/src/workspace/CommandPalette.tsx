@@ -8,12 +8,12 @@ import { types } from '@/lib/templates'
 import { paletteIndex, searchPalette, type PaletteProps } from './palette'
 
 export function CommandPalette(props: PaletteProps) {
-  const { navigation, workspace, files } = props
+  const { navigation, workspace, files, add } = props
   const { appMode, close } = navigation
   const [query, setQuery] = useState('')
   const groups = useMemo(
-    () => paletteIndex({ navigation, workspace, files }),
-    [navigation, workspace, files],
+    () => paletteIndex({ navigation, workspace, files, add }),
+    [navigation, workspace, files, add],
   )
   const matches = searchPalette(groups, query)
 

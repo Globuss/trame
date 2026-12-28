@@ -67,6 +67,21 @@ describe('Exécuter le carnet des expéditions', () => {
 })
 
 describe('Maîtriser les calculs déclenchés par une cellule', () => {
+  it('préserve les dépendances Python, Rust et TypeScript à la réouverture', () => {
+    const source = cell('mesures', 'python')
+    const sum = cell('cumul', 'rust', source.id)
+    sum.source = 'inputs["mesures"].as_array().unwrap().len()'
+    const report = cell('bilan', 'typescript', sum.id)
+    const doc = { ...example(), cells: [report, sum, source] }
+    const reopened = parseNotebook(serializeNotebook(doc))
+    expect(reopened.cells).toEqual(doc.cells)
+    expect(planExecution(reopened, report.id)).toEqual([source.id, sum.id, report.id])
+    expect(affectedCells(reopened, sum.id)).toEqual([sum.id, report.id])
+
+    sum.bindings = [{ cellId: source.id, name: 'total', alias: 'total' }]
+    expect(() => serializeNotebook(doc)).toThrow(/fonctions liées/)
+  })
+
   it.each([
     ['data', ['id-stock'], /cellule de données/],
     ['markdown', ['id-stock'], /note Markdown/],

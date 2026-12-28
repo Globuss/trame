@@ -8,6 +8,7 @@
     "baseUrl": "../..",
     "paths": {
       "@/*": ["apps/web/src/*"],
+      "@trame/execution-contract": ["libs/execution-contract/src/index.ts"],
       "@trame/domain": ["libs/domain/src/index.ts"],
       "@trame/kernels": ["libs/kernels/src/index.ts"]
     }

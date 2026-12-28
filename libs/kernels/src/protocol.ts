@@ -1,4 +1,13 @@
-export type KernelLanguage = 'python' | 'sql' | 'javascript' | 'typescript' | 'duckdb'
+import {
+  type KernelLanguage,
+  MAX_INPUTS,
+  MAX_LOG,
+  MAX_RESULT,
+  MAX_SOURCE,
+} from '@trame/execution-contract'
+
+export type { KernelLanguage }
+export { MAX_LOG, MAX_RESULT }
 export type KernelInputs = Record<string, unknown>
 export interface FunctionDescriptor {
   name: string
@@ -32,9 +41,6 @@ export interface KernelRequest {
 
 export type KernelResponse = { result: KernelResult } | { error: string }
 
-const MiB = 1024 * 1024
-export const MAX_LOG = 64 * 1024
-export const MAX_RESULT = 2 * MiB
 export const MAX_BINDINGS = 64
 
 const reserved = new Set(
@@ -74,9 +80,9 @@ export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs)
     )
       throw new Error('Source de fonction Python incohérente.')
     if (!sources.has(cellId)) {
-      checkSize(source, 2 * MiB, 'Source Python trop longue (2 Mio maximum).')
+      checkSize(source, MAX_SOURCE, 'Source Python trop longue (2 Mio maximum).')
       bytes += encoder.encode(source).length
-      if (bytes > 8 * MiB) throw new Error('Sources Python trop volumineuses (8 Mio maximum).')
+      if (bytes > MAX_INPUTS) throw new Error('Sources Python trop volumineuses (8 Mio maximum).')
       sources.set(cellId, { source, names: {} })
     }
     sources.get(cellId)!.names[alias] = name
@@ -84,7 +90,9 @@ export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs)
   return [...sources.values()]
 }
 
-export function validateRequest({ source, inputs, bindings, language, files }: KernelRequest): void {
+// Les deux transports appliquent le même budget. HTTP peut réutiliser directement
+// les octets déjà mesurés et suspendre le parcours entre deux dépendances.
+export function* encodeRequestInputs({ source, inputs, bindings, language, files }: KernelRequest) {
   if (files) {
     if (language !== 'duckdb') throw new Error('Les fichiers Parquet nécessitent DuckDB.')
     for (const [name, file] of Object.entries(files)) {
@@ -92,20 +100,27 @@ export function validateRequest({ source, inputs, bindings, language, files }: K
         throw new Error('Source Parquet invalide ou en double.')
     }
   }
-  checkSize(source, 2 * MiB, 'Code trop long (2 Mio maximum).')
+  checkSize(source, MAX_SOURCE, 'Code trop long (2 Mio maximum).')
   if (bindings?.length) {
     if (language !== 'javascript' && language !== 'typescript')
       throw new Error('Les fonctions Python sont utilisables en JavaScript ou TypeScript.')
   }
-  // Mesurer une dépendance à la fois, avant que postMessage ne les copie toutes.
-  let bytes = 2
+  let bytes = 2 // accolades de l'objet inputs
   for (const [name, value] of Object.entries(inputs)) {
-    const encoded = JSON.stringify(value)
-    if (encoded === undefined) throw new Error(`La cellule « ${name} » ne fournit pas de valeur JSON.`)
-    bytes += encoder.encode(JSON.stringify(name)).length + 1 + encoder.encode(encoded).length
-    if (bytes > 8 * MiB) throw new Error('Entrées trop volumineuses (8 Mio maximum).')
-    bytes++ // virgule avant la prochaine entrée
+    const json = JSON.stringify(value)
+    if (json === undefined) throw new Error(`La cellule « ${name} » ne fournit pas de valeur JSON.`)
+    const key = encoder.encode((bytes === 2 ? '' : ',') + JSON.stringify(name) + ':')
+    const data = encoder.encode(json)
+    bytes += key.length + data.length
+    if (bytes > MAX_INPUTS) throw new Error('Entrées trop volumineuses (8 Mio maximum).')
+    yield { key, data }
   }
+}
+
+export function validateRequest(request: KernelRequest): void {
+  const inputs = encodeRequestInputs(request)
+  // Le worker reçoit les objets par postMessage. Valider sans retenir les octets.
+  while (!inputs.next().done) continue
 }
 
 export function validateResult(result: KernelResult): KernelResult {

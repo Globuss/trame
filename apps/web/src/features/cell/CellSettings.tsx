@@ -132,7 +132,9 @@ function InputChoices({
       <p className={ui.muted + ' ' + 'my-2'}>
         {cell.type === 'sql'
           ? 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
-          : 'Utilisez le nom de chaque entrée comme variable dans votre code.'}
+          : cell.type === 'rust'
+            ? 'Tapez @ dans l’éditeur pour insérer une entrée sous la forme inputs["nom"].'
+            : 'Utilisez le nom de chaque entrée comme variable dans votre code.'}
       </p>
       <div className="max-h-48 overflow-auto">
         {options.length ? (

@@ -19,14 +19,21 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { CellType } from '@trame/domain'
+import { cellLanguages } from '@trame/execution-contract'
 import type { Shortcut } from '@/lib/shortcuts'
 import { types } from '@/lib/templates'
 import { readable } from '@/features/labels'
 import type { Navigation } from './useNavigation'
 import type { FileImport } from './useFileImport'
 import type { Workspace } from './useWorkspace'
+import type { CellCommands } from './cellCommands'
 
-export type PaletteProps = { navigation: Navigation; workspace: Workspace; files: FileImport }
+export type PaletteProps = {
+  navigation: Navigation
+  workspace: Workspace
+  files: FileImport
+  add: CellCommands['add']
+}
 
 type Item = {
   id: string
@@ -201,6 +208,20 @@ export function paletteIndex(props: PaletteProps) {
       6,
     ),
   )
+  if (navigation.mode === 'edit' && !props.workspace.state.running) {
+    groups.push(
+      group(
+        'Ajouter une cellule',
+        cellLanguages.map((type) => ({
+          id: 'insert-' + type,
+          title: types[type],
+          keywords: 'ajouter cellule ' + type,
+          icon: Plus,
+          perform: () => props.add(type, doc.cells.length),
+        })),
+      ),
+    )
+  }
   return groups
 }
 

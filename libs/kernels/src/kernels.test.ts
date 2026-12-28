@@ -71,6 +71,17 @@ describe('Moteurs WebAssembly locaux', () => {
 })
 
 describe('Cycle de vie de KernelSession', () => {
+  it('refuse Rust avant de copier les données ou de créer un worker navigateur', async () => {
+    const session = new KernelSession()
+    const toJSON = vi.fn()
+    for (const interactive of [false, true]) {
+      await expect(session.run('rust', '42', { data: { toJSON } }, interactive)).rejects.toThrow(
+        /Podman/,
+      )
+    }
+    expect(toJSON).not.toHaveBeenCalled()
+  })
+
   it('interrompt les workers à la demande et au-delà du délai', async () => {
     const terminate = vi.fn()
     vi.useFakeTimers()

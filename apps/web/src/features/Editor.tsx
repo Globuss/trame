@@ -3,6 +3,7 @@ import CodeMirror from '@uiw/react-codemirror'
 import { python } from '@codemirror/lang-python'
 import { sql, SQLite } from '@codemirror/lang-sql'
 import { javascript } from '@codemirror/lang-javascript'
+import { rust } from '@codemirror/lang-rust'
 import { markdown } from '@codemirror/lang-markdown'
 import {
   acceptCompletion,
@@ -22,6 +23,7 @@ import { tags as t } from '@lezer/highlight'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, Table2, X } from 'lucide-react'
 import type { Cell, CellType, Notebook } from '@trame/domain'
+import { isKernelLanguage } from '@trame/execution-contract'
 import {
   detectContent,
   functionAliases,
@@ -71,6 +73,7 @@ const langs = {
   sql: sql({ dialect: SQLite, upperCaseKeywords: true }),
   javascript: javascript(),
   typescript: javascript({ typescript: true }),
+  rust: rust(),
   python: python(),
   markdown: markdown(),
   data: javascript(),
@@ -248,6 +251,7 @@ function sqlCompletions(
 const memberNames = {
   console: ['log', 'warn', 'error'],
   python: ['append', 'extend', 'items', 'keys', 'values', 'get', 'sort', 'count', 'index'],
+  rust: ['as_f64', 'as_i64', 'as_u64', 'as_str', 'as_bool', 'as_array', 'as_object', 'is_null'],
   javascript: [
     'map',
     'filter',
@@ -267,11 +271,14 @@ function members(type: CellType): CompletionSource {
     const member = ctx.matchBefore(/(?:[\w$]+|[)\]])\.[a-z_\d]*$/i)
     if (!member) return null
     const receiver = member.text.split('.')[0]
-    const group = type === 'python' ? 'python' : receiver === 'console' ? 'console' : 'javascript'
+    if (type === 'rust' && !ctx.matchBefore(/\binputs(?:\[[^\]\n]+\])+\.[a-z_\d]*$/)) return null
+    const group =
+      type === 'python' || type === 'rust' ? type : receiver === 'console' ? 'console' : 'javascript'
     return {
       from: member.from + receiver.length + 1,
       options: memberNames[group].map((label) => ({
         label,
+        ...(type === 'rust' && { apply: label + '()', detail: 'Valeur JSON' }),
         type: label === 'length' ? 'property' : 'method',
       })),
       validFor: /^\w*$/,
@@ -340,7 +347,7 @@ function notebookCompletions(current: () => Props): CompletionSource {
       return options.length ? { from: ref.from, options, filter: false } : null
     }
 
-    if (!['javascript', 'typescript', 'python'].includes(cell.type)) return null
+    if (!isKernelLanguage(cell.type)) return null
     const node = syntaxTree(ctx.state).resolveInner(ctx.pos, -1)
     if (['String', 'LineComment', 'BlockComment', 'Comment'].includes(node.name)) return null
     const word = ctx.matchBefore(/[a-z_][a-z_\d]*$/i)
@@ -458,7 +465,9 @@ export default function Editor(props: Props) {
             ? 'Écrivez une note, / pour les commandes, @ pour citer un résultat…'
             : cell.type === 'data'
               ? 'Collez les lignes au format JSON…'
-              : '/ pour les commandes, @ pour lier une cellule…'
+              : cell.type === 'rust'
+                ? 'Tapez @ pour lier une entrée et terminez par une expression sans point-virgule.'
+                : '/ pour les commandes, @ pour lier une cellule…'
         }
       />
       {tools.preview}

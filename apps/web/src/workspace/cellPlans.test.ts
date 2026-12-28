@@ -9,6 +9,26 @@ const table = makeCell('data', 'ventes', JSON.stringify(rows))
 const parquet = { ...makeCell('data', 'archive', ''), parquet: true as const }
 
 describe('Préparation des cellules dans le carnet', () => {
+  it('ajoute Rust sans parcourir ni lier automatiquement les résultats précédents', () => {
+    const source = makeCell('python', 'donnees', '[]')
+    const note = makeCell('markdown', 'note', '')
+    const state = {
+      doc: blank('Analyse', [source, note]),
+      results: {
+        [source.id]: {
+          ...output,
+          get value(): never {
+            throw new Error('Résultat lu')
+          },
+        },
+      },
+    }
+    const { cell, preview } = planInsertion(state, 'rust', 2)
+    expect(cell).toMatchObject({ type: 'rust', dependsOn: [], source: expect.stringContaining('json!') })
+    expect(preview).toBe(false)
+    expect(planConversion(state, note, 'rust', '42').command.source).toBe('42')
+  })
+
   it('propose DuckDB pour le Parquet et limite un graphique aux données compatibles', () => {
     const doc = blank('Exemple', [table, parquet])
     const state = { doc, results: { [table.id]: output, [parquet.id]: output } }

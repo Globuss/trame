@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import type { Session } from '@/lib/session'
 import { IsolatedExecution, type RunnerProfile } from './application/execution'
+import { compatibleProfile, missingKernel } from './application/capabilities'
 import { HttpRunners } from './infrastructure/http'
 
 const gateway = new HttpRunners()
 
-export function useRunnerControl(session: Session) {
-  const { environment, running } = useSyncExternalStore(session.subscribe, session.snapshot)
+export function useRunnerControl(session: Session, inline = false) {
+  const { environment, running, doc } = useSyncExternalStore(session.subscribe, session.snapshot)
   const [open, setOpen] = useState(false)
   const [selection, choose] = useState<string>()
   // Seul le catalogue public passe par le cache. L'exécution suit le cycle du carnet.
@@ -15,10 +16,25 @@ export function useRunnerControl(session: Session) {
     queryKey: ['runners', 'catalog'],
     enabled: open,
     staleTime: 0,
+    refetchOnWindowFocus: false,
     retry: false,
-    queryFn: ({ signal }) => gateway.catalog(signal),
+    queryFn: async ({ signal }) => {
+      const timeout = AbortSignal.timeout(12000)
+      try {
+        return await gateway.catalog(AbortSignal.any([signal, timeout]))
+      } catch (error) {
+        if (timeout.aborted) throw new Error('La vérification du serveur a dépassé 12 secondes.')
+        throw error
+      }
+    },
   })
-  const chosen = selection ?? environment?.version ?? 'browser'
+  const recommended =
+    inline && open && catalog.data?.available
+      ? compatibleProfile(doc.cells, catalog.data.profiles)
+      : undefined
+  const preferred =
+    inline && open && doc.cells.every((c) => !missingKernel(c)) ? 'browser' : recommended?.version
+  const chosen = selection ?? preferred ?? environment?.version ?? 'browser'
   const selected = catalog.data?.profiles.find((p) => p.version === chosen)
   const unavailable =
     chosen !== 'browser' &&
@@ -30,6 +46,7 @@ export function useRunnerControl(session: Session) {
   }
   return {
     environment,
+    hasMatch: !!preferred,
     running,
     catalog,
     open,

@@ -4,6 +4,8 @@ En mode isolé, le mode par défaut, chaque exécution crée un Web Worker dédi
 
 ## Utilisation
 
+Le [contrat des moteurs](../execution-contract/README.md) distingue les langages du carnet des moteurs disponibles dans le navigateur. Pour une cellule Rust, choisir dans **Environnement** un profil Podman qui propose Rust. Le navigateur refuse cette cellule avant de copier ses entrées ou de créer un worker.
+
 Après l’installation des dépendances du projet, `npm run assets` prépare Pyodide, SQLite et DuckDB. Cette commande est incluse dans la construction de l’application. Le serveur doit exposer `/kernels/python/`, `/kernels/duckdb/` et `/kernels/sql/sql-wasm.wasm` sur la même origine et servir les fichiers `.mjs` et `.wasm` avec leurs types MIME respectifs. Vite regroupe QuickJS et TypeScript dans des modules chargés à la demande.
 
 L’interface appelle `KernelSession.run(langage, source, entrées)`. Les clés de l’objet d’entrées sont les noms des cellules dont dépend la cellule courante. L’appel renvoie une promesse contenant `value`, la valeur JSON réutilisable, et `stdout`, le texte destiné à l’affichage.

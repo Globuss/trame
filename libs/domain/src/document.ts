@@ -1,16 +1,13 @@
+import { cellLanguages, MAX_SOURCE, MiB } from '../../execution-contract/src'
 import { planExecution } from './graph'
 import { parseParameter } from './parameter'
 import type { Cell, CellType, Notebook } from './types'
 
-const MiB = 1024 * 1024
 const MAX_FILE = 8 * MiB
 const MAX_CELLS = 500
 const utf8 = new TextEncoder()
 const cellTypes: ReadonlySet<string> = new Set<CellType>([
-  'python',
-  'sql',
-  'javascript',
-  'typescript',
+  ...cellLanguages,
   'markdown',
   'data',
   'chart',
@@ -107,7 +104,7 @@ function readCell(input: unknown): Cell {
     )
   }
   if (typeof source !== 'string') throw new Error('Contenu de cellule invalide.')
-  assertSize(source, 2 * MiB, 'Le contenu de la cellule dépasse 2 Mio.')
+  assertSize(source, MAX_SOURCE, 'Le contenu de la cellule dépasse 2 Mio.')
   if (type === 'parameter') parseParameter(source)
   if (
     !Array.isArray(dependsOn) ||

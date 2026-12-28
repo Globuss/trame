@@ -11,7 +11,8 @@ import {
 } from '@trame/domain'
 import { KernelSession, type KernelResult } from '@trame/kernels'
 import type { ExecutionPort, ProfileExecution, RunnerProfile } from '../runners/application/execution'
-import { nativeResult, runCell, previewFile, checkProfile } from './cellRuntime'
+import { nativeResult, runCell, previewFile } from './cellRuntime'
+import { checkProfile } from '../runners/application/capabilities'
 import { asTable } from './tabular'
 import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
 
@@ -70,7 +71,11 @@ export class Session {
     if (example) {
       for (const id of planExecution(doc)) {
         const c = doc.cells.find((x) => x.id === id)!
-        if ((c.type === 'data' && !c.parquet) || c.type === 'chart' || c.type === 'parameter') {
+        if (
+          (c.type === 'data' && !c.parquet) ||
+          (c.type === 'chart' && this.state.results[c.dependsOn[0]]) ||
+          c.type === 'parameter'
+        ) {
           const r = nativeResult(c, this.state.results[c.dependsOn[0]]?.value)
           this.state.results[id] = this.publish(c, r, 0)
         }
@@ -379,15 +384,15 @@ export class Session {
     const live = liveNotebook(doc)
     const plan = planExecution(live, target)
     if (!plan.length) throw new Error('Ajoutez une cellule de calcul, de données ou de graphique.')
+    const cells = new Map(doc.cells.map((c) => [c.id, c]))
+    if (!preview) {
+      for (const id of plan) checkProfile(cells.get(id)!, this.isolated?.profile)
+    }
     if (this.state.interactive && !target) {
       this.kernels.dispose()
       this.set({ results: {} })
     }
-    const cells = new Map(doc.cells.map((c) => [c.id, c]))
     const active = live === doc ? cells : new Map(live.cells.map((c) => [c.id, c]))
-    if (this.isolated && !preview) {
-      for (const id of plan) checkProfile(cells.get(id)!, this.isolated.profile)
-    }
     for (const id of plan) {
       if (this.token !== token) return
       const cell = cells.get(id)!

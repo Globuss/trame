@@ -1,6 +1,6 @@
 import { parseParameter, type Cell } from '@trame/domain'
 import type { KernelResult } from '@trame/kernels'
-import type { ExecutionPort, RunnerProfile } from '@/runners/application/execution'
+import type { ExecutionPort } from '@/runners/application/execution'
 import type { Output } from './session'
 import { asTable } from './tabular'
 
@@ -54,28 +54,6 @@ export function previewFile(kernels: ExecutionPort, file: File) {
   return kernels.run('duckdb', 'SELECT * FROM source_parquet LIMIT 50', {}, false, undefined, {
     source_parquet: file,
   })
-}
-
-export function checkProfile(cell: Cell, profile: RunnerProfile) {
-  if (cell.bindings?.length)
-    throw new Error(
-      'Les appels de fonctions entre langages nécessitent le navigateur. Vérifiez « ' +
-        cell.name +
-        ' ».',
-    )
-  const language = cell.parquet || cell.engine === 'duckdb' ? 'duckdb' : cell.type
-  if (language === 'chart' || language === 'markdown' || language === 'parameter' || language === 'data')
-    return
-  if (!profile.languages.includes(language))
-    throw new Error(
-      'Le profil « ' +
-        profile.label +
-        ' » ne propose pas le moteur ' +
-        language +
-        ' requis par « ' +
-        cell.name +
-        ' ».',
-    )
 }
 
 export function runCell(

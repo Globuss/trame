@@ -141,3 +141,9 @@ La commande « Importer un fichier » ouvre une zone de dépôt. « Choisir un f
 Les libellés, les infobulles et les attributs accessibles des raccourcis proviennent de `lib/shortcuts.ts`. Réserver ⌘ K ou Ctrl + K aux commandes, y compris dans les notes. Ne pas intercepter une composition de texte ou les touches d’un menu ouvert. La palette recherche uniquement dans les noms et les actions, sans parcourir le contenu des cellules.
 
 Dans une note, afficher directement la valeur quand un tableau n’a qu’une seule case. Pour une sélection explicite, montrer un aperçu avant insertion et numéroter les lignes à partir de 1. Le tri d’affichage ne doit pas modifier la valeur citée.
+
+## Réactivité des calculs isolés
+
+- Le carnet peut suggérer un environnement qui couvre tous les moteurs requis. L’utilisateur confirme le profil avant le premier envoi de code. Distinguer une connexion absente, une API incompatible, un serveur sans profil et une VM indisponible.
+- Exécuter `TSX_TSCONFIG_PATH=apps/web/tsconfig.json node --import tsx tools/benchmark-encode.mjs` pour mesurer la préparation HTTP de quatre tables de 20 000 lignes. Le test relève la durée totale et le plus grand intervalle entre deux passages du minuteur. Il exclut React, le réseau et Podman.
+- Vérifier également le carnet **Simulation Rust** dans le navigateur, en version de production. Mesurer les intervalles entre images pendant un premier calcul, après modification du stock et lors d’une relance. Vérifier l’arrêt, la reprise et la navigation au clavier sur le graphique.

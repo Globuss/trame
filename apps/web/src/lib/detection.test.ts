@@ -1,6 +1,7 @@
 import { CompletionContext, insertCompletionText } from '@codemirror/autocomplete'
 import { sql, SQLite } from '@codemirror/lang-sql'
 import { javascript } from '@codemirror/lang-javascript'
+import { rust } from '@codemirror/lang-rust'
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it, vi } from 'vitest'
@@ -22,6 +23,9 @@ describe('Reconnaître le contenu d’une nouvelle note', () => {
     ['const prix: number = 5', 'typescript'],
     ['interface Vente { mois: string }', 'typescript'],
     ['function total(val: number) { return val }', 'typescript'],
+    ['let total: u64 = (1..=1_000).sum();\ntotal', 'rust'],
+    ['json!({ "prix": 42 })', 'rust'],
+    ['let mut n = 0;', 'rust'],
   ])('propose le langage du texte « %s » en préservant la source', (source, language) => {
     expect(detectContent(source)).toEqual({ kind: 'code', languages: [language], source })
   })
@@ -38,6 +42,11 @@ describe('Reconnaître le contenu d’une nouvelle note', () => {
   )
 
   it('respecte le langage indiqué dans un bloc Markdown isolé et conserve son indentation', () => {
+    expect(detectContent('```rust\n42\n```')).toEqual({
+      kind: 'code',
+      languages: ['rust'],
+      source: '42',
+    })
     expect(detectContent('```py\r\nif ok:\r\n  print(42)\r\n```')).toEqual({
       kind: 'code',
       languages: ['python'],
@@ -109,7 +118,9 @@ async function complete(
       ? [sql({ dialect: SQLite })]
       : ['javascript', 'typescript'].includes(type)
         ? [javascript({ typescript: type === 'typescript' })]
-        : []
+        : type === 'rust'
+          ? [rust()]
+          : []
   let state = EditorState.create({ doc: source, selection: { anchor: cursor }, extensions })
   const ctx = new CompletionContext(state, cursor, false)
   const results = await Promise.all(editorCompletions(() => props).map((query) => query(ctx)))
@@ -141,6 +152,7 @@ describe('Choisir une commande dans l’éditeur', () => {
       '/python',
       '/js',
       '/ts',
+      '/rust',
       '/chart',
       '/data',
       '/param',
@@ -159,6 +171,10 @@ describe('Choisir une commande dans l’éditeur', () => {
     const editor = await complete('markdown', '/pyprint(42)', 3)
     editor.choose('/python')
     expect(editor.onConvert).toHaveBeenCalledWith('python', 'print(42)')
+    const rust = await complete('markdown', '/rujson!(42)', 3)
+    rust.choose('/rust')
+    expect(rust.onConvert).toHaveBeenCalledWith('rust', 'json!(42)')
+    expect(rust.onRun).not.toHaveBeenCalled()
     expect(matchingCommands('4/', 'python', false)).toEqual([])
     expect(matchingCommands('/sql', 'python', true)).toEqual([])
   })
@@ -184,6 +200,17 @@ describe('Choisir une commande dans l’éditeur', () => {
 })
 
 describe('Référencer un résultat du carnet', () => {
+  it('insère l’accès Rust à la valeur JSON et suggère ses méthodes de lecture', async () => {
+    const editor = await complete('rust', 'let taux = @ta')
+    expect(editor.choose('@taux')).toBe('let taux = inputs["taux"]')
+    expect(editor.onReference).toHaveBeenCalledWith('vat')
+    expect(editor.onRun).not.toHaveBeenCalled()
+    const read = await complete('rust', 'inputs["taux"].as')
+    expect(read.choose('as_f64')).toBe('inputs["taux"].as_f64()')
+    expect(read.labels).not.toContain('map')
+    expect((await complete('rust', 'autre.')).labels).not.toContain('as_f64')
+  })
+
   it('exclut la cellule elle-même, les notes et les dépendants transitifs', () => {
     const { doc, cell } = fixture('javascript', '@')
     expect(referenceCandidates(doc, cell).map((item) => item.name)).toEqual(['ventes', 'taux'])

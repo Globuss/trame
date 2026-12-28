@@ -17,6 +17,7 @@ describe('Jupyter nbformat 4', () => {
       makeCell('chart', 'graphe', '{}', [data.id]),
       makeCell('javascript', 'js', 'Math.random()'),
       makeCell('typescript', 'ts', 'const n: number = 1; n'),
+      makeCell('rust', 'calcul', 'json!(inputs["ventes"])', [data.id]),
     ])
     Object.assign(doc, { apiKey: 'secret-configuration', outputs: 'secret-sortie' })
     Object.assign(sql, { stdout: 'secret-console', metadata: { token: 'secret-metadata' } })
@@ -30,13 +31,22 @@ describe('Jupyter nbformat 4', () => {
     })
     expect(exported.cells[1].id).toMatch(/^[a-zA-Z0-9_-]{1,64}$/)
     expect(exported.cells[3].cell_type).toBe('raw')
+    expect(exported.cells[8].cell_type).toBe('raw')
     expect(exported.cells[4]).toMatchObject({ cell_type: 'code', outputs: [], execution_count: null })
     const imported = importJupyter(file, 'autre.ipynb')
     expect(exportJupyter(imported.doc)).not.toContain('secret-')
     expect(imported.doc.cells.map((c) => c.id)).toEqual(doc.cells.map((c) => c.id))
     expect(imported.doc.cells.map((c) => c.source)).toEqual(doc.cells.map((c) => c.source))
     expect(imported.doc.cells[4].dependsOn).toEqual([sql.id, threshold.id])
+    expect(imported.doc.cells[8]).toMatchObject({ type: 'rust', dependsOn: [data.id] })
     expect(imported.warnings).toEqual([])
+  })
+
+  it('reconnaît une cellule Rust et prévient que le calcul requiert Podman', () => {
+    const file = JSON.stringify({ nbformat: 4, cells: [{ cell_type: 'code', source: '%%rust\n42' }] })
+    const { doc, warnings } = importJupyter(file, 'essai.ipynb')
+    expect(doc.cells[0]).toMatchObject({ type: 'rust', source: '42' })
+    expect(warnings.join(' ')).toContain('Podman')
   })
 
   it('importe les lignes Jupyter et écarte les données produites ou non exécutables', () => {

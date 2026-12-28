@@ -32,6 +32,7 @@ export const glyphs: Record<CellType, LucideIcon> = {
   chart: ChartNoAxesCombined,
   javascript: Code2,
   typescript: Code2,
+  rust: Code2,
   python: Code2,
 }
 // Les mêmes familles de teintes servent dans le sommaire et dans la cellule.
@@ -44,6 +45,7 @@ const glyphTones: Record<CellType, readonly [string, string]> = {
   sql: ['text-keyword!', 'text-sidebar-query!'],
   javascript: ['text-identifier!', 'text-sidebar-code!'],
   typescript: ['text-identifier!', 'text-sidebar-code!'],
+  rust: ['text-identifier!', 'text-sidebar-code!'],
 }
 export function Glyph({ type, inSidebar = false }: { type: CellType; inSidebar?: boolean }) {
   const Icon = glyphs[type]
@@ -111,6 +113,7 @@ export function AddBlock({
     <DropdownMenuItem onSelect={() => onPick(type)}>
       <Glyph type={type} />
       {insertionLabels[type]}
+      {type === 'rust' && <span className="ml-auto text-caption text-muted-foreground">Podman</span>}
     </DropdownMenuItem>
   )
   const menu = (
@@ -151,6 +154,7 @@ export function AddBlock({
         {choice('python')}
         {choice('javascript')}
         {choice('typescript')}
+        {choice('rust')}
         <DropdownMenuSeparator />
         {choice('data')}
       </DropdownMenuContent>

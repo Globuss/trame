@@ -1,4 +1,6 @@
-export type Language = 'python' | 'sql' | 'javascript' | 'typescript'
+import type { CellLanguage } from '../../execution-contract/src'
+
+export type Language = CellLanguage
 export type CellType = Language | 'markdown' | 'data' | 'chart' | 'parameter'
 
 export interface Cell {

@@ -22,6 +22,7 @@ function language(value: unknown): Language | undefined {
   const key = value.trim().toLowerCase()
   if (/^(?:i?python(?:[23](?:\.\d+)?)?|py|pyodide)$/.test(key)) return 'python'
   if (['deno', 'ts', 'typescript'].includes(key)) return 'typescript'
+  if (['rust', 'evcxr'].includes(key)) return 'rust'
   if (['js', 'javascript', 'node', 'nodejs', 'ijavascript'].includes(key)) return 'javascript'
   if (['sql', 'sqlite', 'sqlite3'].includes(key)) return 'sql'
 }
@@ -117,7 +118,9 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
         if (!hint && !magic)
           warnings.add('Les cellules sans langage indiqué sont interprétées en Python.')
         warnings.add(
-          'Vérifiez les bibliothèques. Pour partager les variables, activez le mode interactif ou reliez les entrées.',
+          type === 'rust'
+            ? 'Rust requiert un profil Podman compatible. Vérifiez les entrées liées et retirez les directives propres au noyau Jupyter.'
+            : 'Vérifiez les bibliothèques. Pour partager les variables, activez le mode interactif ou reliez les entrées.',
         )
       }
     }

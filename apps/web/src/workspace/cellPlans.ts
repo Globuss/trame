@@ -12,6 +12,21 @@ import { freshName, makeCell, suggestChart } from '@/lib/templates'
 
 type Context = { doc: Notebook; results: Record<string, Output> }
 
+// Une insertion de code ne doit jamais parcourir les données de tous les résultats précédents.
+function precedingTable(
+  { doc, results }: Context,
+  type: CellType,
+  index: number,
+  excluded?: Set<string>,
+) {
+  if (type !== 'chart' && type !== 'sql') return
+  for (let i = index - 1; i >= 0; i--) {
+    const cell = doc.cells[i]
+    if (excluded?.has(cell.id) || (type === 'chart' && cell.parquet)) continue
+    if (cell.type === 'data' || asTable(results[cell.id]?.value)) return cell
+  }
+}
+
 export function isJsonTable(text: string) {
   try {
     return !!asTable(JSON.parse(text))
@@ -37,19 +52,11 @@ export function emptyNote(doc: Notebook) {
 
 export function planInsertion(state: Context, type: CellType, index: number, from?: Cell) {
   const { doc } = state
-  const sourceDoc =
-    from ??
-    doc.cells
-      .slice(0, index)
-      .reverse()
-      .find(
-        (c) =>
-          (type !== 'chart' || !c.parquet) && (c.type === 'data' || asTable(state.results[c.id]?.value)),
-      )
+  const sourceDoc = from ?? precedingTable(state, type, index)
   const key = sourceDoc?.name
   const output = sourceDoc && state.results[sourceDoc.id]
-  const rows = output && !output.stale ? asTable(output.value) : null
-  const graph = suggestChart(type === 'chart' && rows && rows.length <= 1000 ? rows : null)
+  const rows = type === 'chart' && output && !output.stale ? asTable(output.value) : null
+  const graph = suggestChart(rows && rows.length <= 1000 ? rows : null)
   const sources = {
     markdown: '',
     parameter: JSON.stringify(defaultParameter()),
@@ -65,6 +72,7 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
     python: 'sum([1, 2, 3])',
     javascript: '[1, 2, 3].map(n => n * 2)',
     typescript: 'const total: number = 1 + 2 + 3\ntotal',
+    rust: 'let total: u64 = (1..=1_000).sum();\njson!({ "total": total })',
     chart: JSON.stringify(graph),
   }
   const name = freshName(doc, outputName(type))
@@ -94,18 +102,12 @@ export function planConversion(
   focus?: string,
 ) {
   const { id } = cell
-  const excluded = new Set(affectedCells(current.doc, id))
-  const table = current.doc.cells
-    .slice(
-      0,
+  const previous = () =>
+    precedingTable(
+      current,
+      to,
       current.doc.cells.findIndex((c) => c.id === id),
-    )
-    .reverse()
-    .find(
-      (c) =>
-        !excluded.has(c.id) &&
-        (to === 'sql' || !c.parquet) &&
-        (c.type === 'data' || asTable(current.results[c.id]?.value)),
+      new Set(affectedCells(current.doc, id)),
     )
   let dependsOn = cell.dependsOn.filter(
     (dep) => to === 'sql' || !current.doc.cells.find((c) => c.id === dep)?.parquet,
@@ -113,7 +115,7 @@ export function planConversion(
   let source = text
   let preview = false
   if (to === 'chart') {
-    const candidate = dependsOn.find((dep) => asTable(current.results[dep]?.value)) ?? table?.id
+    const candidate = dependsOn.find((dep) => asTable(current.results[dep]?.value)) ?? previous()?.id
     dependsOn = candidate ? [candidate] : []
     const output = candidate ? current.results[candidate] : undefined
     const rows = output && !output.stale ? asTable(output.value) : null
@@ -124,8 +126,9 @@ export function planConversion(
     dependsOn = []
     if (to === 'parameter') source = JSON.stringify(defaultParameter())
     if (to === 'data' && !isJsonTable(text)) source = ''
-  } else if (to === 'sql' && !text.trim() && table && !dependsOn.length) {
-    dependsOn = [table.id]
+  } else if (to === 'sql' && !text.trim() && !dependsOn.length) {
+    const table = previous()
+    if (table) dependsOn = [table.id]
   }
   const name = isNewNote(cell) && focus === id ? freshName(current.doc, outputName(to)) : undefined
   const engine =

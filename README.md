@@ -34,7 +34,27 @@ Ouvrir **Atelier multilangage**, puis **Environnement** au bas de la navigation.
 
 Le serveur reçoit le code des cellules exécutées et leurs entrées déclarées, dont une copie complète de chaque Parquet utilisé. Les notes, paramètres et graphiques sont rendus dans le navigateur. Le choix du profil reste attaché à ce carnet ouvert. Les nouveaux carnets, les reprises et les imports utilisent le navigateur. Les deux modes exigent du code de confiance.
 
-## Quatre essais de prise en main
+### Passer de Rust à TypeScript
+
+Dans **Simulation Rust**, cliquer sur **Choisir un environnement**. Vérifier le profil proposé puis cliquer sur **Autoriser ce profil** et **Tout exécuter**. Le paramètre de stock et le tableau Python alimentent Rust. Ses sept compteurs alimentent TypeScript, qui calcule le risque de rupture pour chaque jour. Le graphique placé en tête de carnet se met à jour dès que les résultats sont disponibles.
+
+Pour essayer dans un autre carnet, ajouter une cellule **Rust**, la nommer `calcul` dans ses réglages et y écrire le corps du calcul.
+
+```rust
+let total: u64 = (1..=1_000).sum();
+json!({"total": total})
+```
+
+Créer ensuite une cellule **TypeScript**. Taper `@` et choisir `calcul` pour créer le lien. Compléter le code pour obtenir les deux lignes suivantes.
+
+```typescript
+const somme: number = calcul.total
+somme * 2
+```
+
+Exécuter la cellule TypeScript. Le résultat attendu est **1 001 000**. Les lignes produites par `println!` restent dans l’affichage. La dernière expression de la cellule Rust fournit la valeur transmise. Les liaisons échangent des données JSON et les fonctions Rust restent locales à leur cellule. Voir les [limites du moteur](./runners/README.md#cellules-rust).
+
+## Cinq essais de prise en main
 
 | Carnet | Geste | Résultat attendu avec les données fictives |
 | --- | --- | --- |
@@ -42,6 +62,7 @@ Le serveur reçoit le code des cellules exécutées et leurs entrées déclarée
 | Suivi des livraisons | Choisir **Application** puis **Actualiser**. Passer le seuil de 48 à 72 heures et actualiser à nouveau. | Les trois relances passent à une, la commande 1841. La commande 1843 reste signalée sans suivi. Les brouillons restent dans le carnet. |
 | Atelier multilangage | Lancer le carnet puis ouvrir le menu du bloc `bulletin` et choisir **Voir les dépendances**. | Python crée les données, SQL les classe, JavaScript calcule la moyenne, TypeScript affiche 16.3 °C. |
 | De Python à TypeScript | Exécuter la cellule `commande`. | TypeScript appelle la fonction Python `total(150, 4)` et vérifie que le retour vaut 600. |
+| Simulation Rust | Autoriser Podman, ouvrir **Application**, cliquer sur **Actualiser**, puis passer le stock de 80 à 85 unités et actualiser à nouveau. | Sur dix millions de scénarios fictifs, le risque à sept jours passe de 50 % à 25,92 %. |
 
 Dans **Analyse des ventes**, le graphique présente le chiffre d’affaires et sa variation annuelle. Le tableau source puis la requête SQL se trouvent plus bas. En édition, cliquer sur le titre du tableau ou du graphique pour le configurer. Ouvrir son menu puis **Versions** pour retrouver son historique. Les en-têtes affichent des libellés lisibles comme « CA 2026 ». L’édition des données et le SQL conservent le nom d’origine `ca_2026`.
 
@@ -135,7 +156,7 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 - Dans un nouveau carnet, écrire directement dans la première note ou choisir **Importer un fichier**, **Écrire une requête SQL** ou **Ajouter un paramètre**.
 - **Ajouter** permet de saisir ou coller du texte. La flèche permet de choisir le type. Sur un petit écran, utiliser le bouton **+**. La détection locale propose une conversion pour le code et les tableaux reconnaissables. Un texte ambigu reste en Markdown. Le menu de cellule permet également une conversion manuelle.
 - Ouvrir **Rechercher** depuis la barre latérale, avec **⌘ K** sur Mac ou **Ctrl + K** sur Windows et Linux. Chercher une action, un carnet ou une cellule par nom, langage ou numéro, par exemple `#4`. Les flèches changent la sélection, **Entrée** valide et **Échap** ferme. La palette du mode Application masque la liste des cellules et des carnets.
-- Taper `/` en début de cellule pour choisir une commande, par exemple `/python`, `/sql`, `/param` ou `/import`. **Option + I** sur Mac ou **Ctrl + Espace** sur Windows et Linux affiche les suggestions et **Tab** les accepte. Double-cliquer sur une note pour l’éditer. Sélectionner du texte puis utiliser la barre de mise en forme pour les titres, le gras, l’italique, les listes, citations et liens. Pour insérer un lien, utiliser **⌘ Maj K** sur Mac ou **Ctrl + Maj + K** sur Windows et Linux. **Valeur** insère une référence dynamique. **Aperçu** montre le rendu pendant la saisie. **Maj + Entrée** termine la note ou exécute la cellule de code active. **Option + Entrée** sur Mac ou **Alt + Entrée** sur Windows et Linux ajoute une cellule sans lancer le calcul.
+- Taper `/` en début de cellule pour choisir une commande, par exemple `/python`, `/rust`, `/sql`, `/param` ou `/import`. **Option + I** sur Mac ou **Ctrl + Espace** sur Windows et Linux affiche les suggestions et **Tab** les accepte. Double-cliquer sur une note pour l’éditer. Sélectionner du texte puis utiliser la barre de mise en forme pour les titres, le gras, l’italique, les listes, citations et liens. Pour insérer un lien, utiliser **⌘ Maj K** sur Mac ou **Ctrl + Maj + K** sur Windows et Linux. **Valeur** insère une référence dynamique. **Aperçu** montre le rendu pendant la saisie. **Maj + Entrée** termine la note ou exécute la cellule de code active. **Option + Entrée** sur Mac ou **Alt + Entrée** sur Windows et Linux ajoute une cellule sans lancer le calcul.
 - Taper `@` puis choisir une sortie. Dans une note, `{{seuil}}` affiche la valeur du paramètre. Si une requête `total` renvoie une seule ligne et une seule colonne, `{{total}}` affiche la valeur calculée, y compris si elle vaut zéro. Les autres tableaux affichent leur nombre de lignes.
 - Pour citer un montant, ouvrir **Valeur**, choisir le tableau, la colonne et la ligne puis vérifier l’aperçu. La ligne 1 de l’interface correspond à l’index 0 dans `{{ventes[0].ca_2026}}`. Avec une seule ligne, `{{total.montant}}` suffit. Les espaces dans un nom de colonne sont autorisés avec `{{ventes[0]["Prix TTC"]}}`. **Nombre de lignes** insère `{{ventes.length}}`, qui donne le nombre seul. Le numéro suit l’ordre du résultat avant le tri visuel. Pour un ordre stable, préciser `ORDER BY` dans la requête SQL. Les références ne modifient pas les blocs de code. Dans un script, le choix crée un lien et insère le nom de la variable. SQLite reçoit un paramètre dans une table à une ligne et une colonne `value`.
 - **Ctrl ou ⌘ + Entrée** lance le carnet depuis l’éditeur. Ajouter **Maj** pour actualiser les résultats manquants, périmés ou en erreur. **Ctrl ou ⌘ + F** ouvre la recherche et le remplacement groupé dans les notes et le code. **Ctrl ou ⌘ + S** ouvre l’export.
@@ -176,6 +197,7 @@ La dernière expression devient un tableau réutilisable en SQL. Pour conserver 
 
 | Périmètre | Responsabilité |
 | --- | --- |
+| [Contrat d’exécution](./libs/execution-contract/README.md) | Bibliothèque Nx commune au domaine, aux adaptateurs et à l’API. Elle définit les moteurs, leurs cibles et les plafonds des échanges. |
 | [Domaine](./libs/domain/src) | Le carnet est l’agrégat. Les commandes vérifient les invariants et produisent des événements avec les identifiants concernés. Le graphe interdit les cycles et détermine les résultats à recalculer. |
 | [Session](./apps/web/src/lib/session.ts) | Projections en mémoire, exécutions, invalidation, journal des 150 dernières activités et 35 étapes d’annulation. Le journal exclut le code, les valeurs et les détails d’erreurs. L’historique d’annulation conserve des versions du document dans l’onglet. |
 | [Interface](./apps/web/src) | React, Tailwind, shadcn/ui, CodeMirror et graphiques SVG. TanStack Query charge le catalogue des environnements et gère les échanges avec l’API d’assistance. La session locale fournit le document à React. Voir le [système de design](./DESIGN.md). |
@@ -200,4 +222,4 @@ Les contrôles recherchent des noms de fichiers sensibles et des motifs connus. 
 
 Une seule base fonctionnelle, accessible en auto-hébergement sans abonnement ni quota commercial. Une future offre gérée financerait l’exploitation, les mises à jour et l’assistance. Le logiciel n’intègre aucun verrou par édition. La licence de distribution reste à choisir avant publication.
 
-Le prochain test consiste à donner le modèle de livraisons à un collègue et à vérifier qu’il peut remplacer ses fichiers, identifier une exception et expliquer l’effet du seuil. Les priorités suivantes sont la mesure des jointures DuckDB sur des données métier volumineuses et les autorisations explicites des agents. La collaboration en direct, le cloud géré et les moteurs Rust, Go, C et C++ restent à développer.
+Le prochain test consiste à donner le modèle de livraisons à un collègue et à vérifier qu’il peut remplacer ses fichiers, identifier une exception et expliquer l’effet du seuil. Les priorités suivantes sont la mesure des jointures DuckDB sur des données métier volumineuses et les autorisations explicites des agents. La collaboration en direct, le cloud géré et les moteurs Go, C et C++ restent à développer.

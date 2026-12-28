@@ -2,7 +2,7 @@
   "name": "web",
   "sourceRoot": "apps/web/src",
   "projectType": "application",
-  "implicitDependencies": ["domain", "kernels"],
+  "implicitDependencies": ["domain", "kernels", "execution-contract"],
   "targets": {
     "build": {
       "command": "vite build --config apps/web/vite.config.mts",

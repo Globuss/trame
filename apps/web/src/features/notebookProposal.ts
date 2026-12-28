@@ -1,4 +1,8 @@
 import { parseNotebook, parseParameter, type Notebook } from '@trame/domain'
+import { cellLanguages } from '@trame/execution-contract'
+
+export const rustInstructions =
+  'Écris le corps d’une fonction Rust sans fn main. Les entrées sont dans inputs["nom"] au format serde_json::Value. Termine par une expression sans point-virgule. Utilise json! pour les objets et les tableaux.'
 
 export const sampleNotebook = {
   title: 'Ventes fictives',
@@ -41,6 +45,7 @@ export function notebookPrompt(instruction: string) {
     'markdown (texte sans HTML) et data (tableau JSON d’objets simples) n’ont aucune dépendance. Pour chart, reprends le format de l’exemple avec une seule source et le type bar ou line.',
     'Pour un réglage, utilise parameter sans dépendance et une source comme {"kind":"range","label":"Seuil","value":48,"min":0,"max":120,"step":1}. Référence le paramètre seuil avec {{seuil}} dans le Markdown, (SELECT value FROM seuil) en SQL ou son nom en code. Déclare-le dans dependsOn du code ou du SQL.',
     'Utilise sql (SQLite), python standard, javascript ou typescript synchrones. Termine les scripts par une expression sérialisable en JSON, sans return global.',
+    'Si la consigne demande explicitement Rust, utilise le type rust avec Podman. ' + rustInstructions,
     'Pas de réseau, de fichier externe, d’installation ni de résultat calculé. Signale les données fictives.',
     instruction,
   ].join('\n\n')
@@ -105,10 +110,7 @@ function normalizeSource(type: unknown, source: unknown, inputs: unknown, index:
     }
     return JSON.stringify({ title: '', compare: '', unit: '', ...chart }, null, 2)
   }
-  if (
-    typeof type !== 'string' ||
-    !['markdown', 'sql', 'python', 'javascript', 'typescript'].includes(type)
-  ) {
+  if (type !== 'markdown' && !cellLanguages.some((language) => language === type)) {
     throw new Error(prefix + 'ce type n’est pas pris en charge.')
   }
   if (typeof source !== 'string' || !source.trim()) throw new Error(prefix + 'le contenu est manquant.')

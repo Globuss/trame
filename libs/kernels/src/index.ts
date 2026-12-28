@@ -1,4 +1,5 @@
-export { validateRequest, validateResult } from './protocol'
+export { encodeRequestInputs, validateRequest, validateResult } from './protocol'
+import { supportsBrowser } from '@trame/execution-contract'
 import type {
   FunctionBinding,
   KernelInputs,
@@ -29,6 +30,8 @@ export class KernelSession {
     files?: Record<string, File>,
   ): Promise<KernelResult> {
     return new Promise((resolve, reject) => {
+      if (!supportsBrowser(language))
+        throw new Error('Choisissez un environnement Podman compatible pour exécuter cette cellule.')
       const analytical = language === 'duckdb'
       if (analytical) interactive = false
       const request = {

@@ -3,13 +3,14 @@ import type { Cell } from '@trame/domain'
 import type { KernelResult } from '@trame/kernels'
 import { exportRegistry } from '@/lib/registry-export'
 import { Session } from '@/lib/session'
-import { blank, makeCell } from '@/lib/templates'
+import { blank, examples, makeCell } from '@/lib/templates'
 import {
   IsolatedExecution,
   type ExecutionPort,
   type RunnerGateway,
   type RunnerProfile,
 } from './application/execution'
+import { compatibleProfile } from './application/capabilities'
 import { HttpRunners } from './infrastructure/http'
 
 const profile: RunnerProfile = {
@@ -238,9 +239,14 @@ describe('Transport HTTP local injecté', () => {
 
   it('annule la requête HTTP et rejette sa réponse tardive même si le transport ignore le signal', async () => {
     const late = deferred<Response>()
-    const request = vi.fn<typeof fetch>().mockReturnValueOnce(late.promise)
+    const started = deferred<void>()
+    const request = vi.fn<typeof fetch>(() => {
+      started.resolve()
+      return late.promise
+    })
     const runner = new IsolatedExecution(profile, new HttpRunners(request))
     const pending = runner.run('python', '42', {})
+    await started.promise
     const sentSignal = request.mock.calls[0][1]?.signal
     runner.dispose()
     expect(sentSignal?.aborted).toBe(true)
@@ -302,12 +308,12 @@ describe('Transport HTTP local injecté', () => {
       .fn<typeof fetch>()
       .mockImplementation(async () => Response.json({ value: null, stdout: 'ok' }))
     const http = new HttpRunners(request)
-    for (const language of ['python', 'javascript', 'typescript', 'sql', 'duckdb'] as const) {
+    for (const language of ['python', 'javascript', 'typescript', 'sql', 'duckdb', 'rust'] as const) {
       await expect(
         http.execute({ ...profile, languages: [language] }, { ...calculation, language }, signal),
       ).resolves.toEqual({ value: null, stdout: 'ok' })
     }
-    expect(request).toHaveBeenCalledTimes(5)
+    expect(request).toHaveBeenCalledTimes(6)
   })
 
   it('ne transmet pas une source trop longue ou une pièce ambiguë', async () => {
@@ -347,5 +353,62 @@ describe('Transport HTTP local injecté', () => {
     await expect(run()).rejects.toThrow(/invalide/)
     await expect(run()).rejects.toThrow(/64 Kio/)
     await expect(run()).rejects.toThrow(/2 Mio/)
+  })
+})
+
+describe('Un carnet Rust', () => {
+  it('propose le premier profil couvrant tout le carnet, y compris les sources Python', () => {
+    const doc = examples().find((book) => book.cells.some((cell) => cell.type === 'rust'))!
+    const all: RunnerProfile = { ...profile, languages: ['rust', 'python', 'typescript'] }
+    expect(compatibleProfile(doc.cells, [{ ...profile, languages: ['rust'] }, all])).toBe(all)
+    expect(compatibleProfile(doc.cells, [profile])).toBeUndefined()
+  })
+  it('refuse le plan entier avant le premier calcul en navigateur', async () => {
+    const doc = examples().find((book) => book.cells.some((cell) => cell.type === 'rust'))!
+    const { session, browser } = setup(doc.cells)
+    const chart = doc.cells.find((cell) => cell.type === 'chart')!
+    await expect(session.run(chart.id)).rejects.toThrow(/environnement Podman/)
+    expect(browser.run).not.toHaveBeenCalled()
+    expect(session.snapshot().results).toEqual({})
+  })
+  it('passe les valeurs nommées à TypeScript et garde les compilations privées au profil', async () => {
+    const input = makeCell('python', 'nombre', '21')
+    const rust = makeCell('rust', 'calcul', 'inputs["nombre"].clone()', [input.id])
+    const ts = makeCell('typescript', 'total', 'calcul * 2', [rust.id])
+    const { session, execute, runner } = setup([ts, rust, input], {
+      ...profile,
+      languages: ['rust', 'python', 'typescript'],
+    })
+    session.setEnvironment(runner)
+    execute.mockImplementation(async (_, job) =>
+      job.language === 'rust'
+        ? { value: 21, stdout: 'journal', ticket: 'compilation-locale' }
+        : { value: job.language === 'python' ? 21 : 42, stdout: '' },
+    )
+    await session.run(ts.id)
+    expect(execute.mock.calls.map(([, job]) => job.inputs)).toEqual([{}, { nombre: 21 }, { calcul: 21 }])
+    expect(JSON.stringify(session.snapshot()) + exportRegistry(session.registry)).not.toContain(
+      'compilation-locale',
+    )
+    await session.run(rust.id)
+    expect(execute.mock.lastCall?.[1].ticket).toBe('compilation-locale')
+    await runner.run('rust', '42', {})
+    expect(execute.mock.lastCall?.[1].ticket).toBeUndefined()
+    session.clear()
+    await session.run(rust.id)
+    expect(execute.mock.lastCall?.[1].ticket).toBeUndefined()
+  })
+  it('distingue une API absente, une réponse incorrecte et une déconnexion', async () => {
+    const gateway = new HttpRunners(
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
+        .mockResolvedValueOnce(new Response('<html>'))
+        .mockRejectedValueOnce(new TypeError('fetch failed')),
+    )
+    const signal = new AbortController().signal
+    await expect(gateway.catalog(signal)).rejects.toThrow(/ne propose pas l’API/)
+    await expect(gateway.catalog(signal)).rejects.toThrow(/incompatible/)
+    await expect(gateway.catalog(signal)).rejects.toThrow(/Connexion/)
   })
 })

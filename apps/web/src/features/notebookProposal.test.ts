@@ -70,6 +70,16 @@ describe('Préparer un carnet sans exécution', () => {
     expect(doc.cells[0].source).toBe('<script>texte</script>')
     expect(doc.cells[1].source).toBe(source)
   })
+  it('conserve le code Rust proposé et prépare les liens avec TypeScript', () => {
+    const rust = { type: 'rust', name: 'calcul', source: 'json!({ "total": 42 })', dependsOn: [] }
+    const doc = parseProposal(
+      raw([rust, { type: 'typescript', name: 'total', source: 'calcul.total', dependsOn: ['calcul'] }]),
+    )
+    expect(doc.cells[0]).toMatchObject(rust)
+    expect(doc.cells[1].dependsOn).toEqual([doc.cells[0].id])
+    expect(notebookPrompt('Rust')).toContain('inputs["nom"]')
+  })
+
   it('écarte les réponses vides, démesurées ou étrangères au format', () => {
     for (const input of [
       'texte',

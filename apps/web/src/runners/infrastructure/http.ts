@@ -1,28 +1,7 @@
+import { isKernelLanguage } from '@trame/execution-contract'
 import type { Calculation, Catalog, RunnerGateway, RunnerProfile } from '../application/execution'
-import { validateRequest, validateResult } from '@trame/kernels'
-
-// Les Blob sont concaténés par référence. Ne jamais lire un Parquet entier dans le tas JS.
-export function encode(profile: RunnerProfile, request: Calculation) {
-  const { language, source, inputs, files } = request
-  const attachments = Object.entries(files)
-  validateRequest({ language, source, inputs, files: attachments.length ? files : undefined })
-  const data = new TextEncoder().encode(
-    JSON.stringify({
-      profile: profile.id,
-      version: profile.version,
-      language,
-      source,
-      inputs,
-      files: attachments.map(([name, file]) => ({ name, size: file.size })),
-    }),
-  )
-  if (data.length > 12 * 1024 * 1024) throw new Error('Le bloc de calcul dépasse 12 Mio.')
-  const size = new ArrayBuffer(4)
-  new DataView(size).setUint32(0, data.length)
-  return new Blob([size, data, ...attachments.map(([, file]) => file)], {
-    type: 'application/octet-stream',
-  })
-}
+import { validateResult } from '@trame/kernels'
+import { encode } from './encode'
 
 export class HttpRunners implements RunnerGateway {
   constructor(private readonly request: typeof fetch = (...args) => fetch(...args)) {}
@@ -32,14 +11,37 @@ export class HttpRunners implements RunnerGateway {
       cache: 'no-store',
       redirect: 'error',
       mode: 'same-origin',
+    }).catch(() => {
+      signal.throwIfAborted()
+      throw new Error('Connexion à Trame impossible. Vérifiez que le serveur local est démarré.')
     })
-    if (!response.ok) throw new Error('Catalogue des environnements indisponible.')
-    const data = await response.json()
-    if (!Array.isArray(data?.profiles)) throw new Error('Catalogue des environnements invalide.')
+    if (response.status === 404)
+      throw new Error(
+        'Cette instance de Trame ne propose pas l’API de calcul. Redémarrez le serveur à jour avec npm run start:podman.',
+      )
+    if (!response.ok)
+      throw new Error('Le service de calcul a répondu avec une erreur HTTP ' + response.status + '.')
+    const data = await response.json().catch(() => null)
+    if (
+      typeof data?.available !== 'boolean' ||
+      typeof data?.enabled !== 'boolean' ||
+      !Array.isArray(data.profiles) ||
+      data.profiles.some(
+        (p: RunnerProfile) =>
+          !p ||
+          typeof p.label !== 'string' ||
+          typeof p.id !== 'string' ||
+          typeof p.version !== 'string' ||
+          !Array.isArray(p.languages) ||
+          !p.languages.every(isKernelLanguage),
+      )
+    )
+      throw new Error('Catalogue de calcul incompatible. Vérifiez que Trame et son serveur sont à jour.')
     return data
   }
   async execute(profile: RunnerProfile, calculation: Calculation, signal: AbortSignal) {
-    const body = encode(profile, calculation)
+    const body = await encode(profile, calculation, signal)
+    signal.throwIfAborted()
     const response = await this.request('/api/runners/run', {
       method: 'POST',
       signal,
@@ -54,6 +56,13 @@ export class HttpRunners implements RunnerGateway {
     if (typeof data?.error === 'string') throw new Error(data.error)
     if (!data || typeof data.stdout !== 'string' || !Object.hasOwn(data, 'value'))
       throw new Error('Réponse de calcul invalide.')
-    return validateResult({ value: data.value, stdout: data.stdout })
+    const result = validateResult({ value: data.value, stdout: data.stdout })
+    if (
+      calculation.language === 'rust' &&
+      typeof data.ticket === 'string' &&
+      data.ticket.length <= 512 * 1024 + 64
+    )
+      return { ...result, ticket: data.ticket }
+    return result
   }
 }

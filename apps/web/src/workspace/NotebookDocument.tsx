@@ -7,6 +7,8 @@ import { FileButton } from '@/components/ui/file-button'
 import { AddBlock } from '@/features/Common'
 import { ApplicationForm } from '@/features/ApplicationForm'
 import { FirstSteps } from './FirstSteps'
+import { labels, missingKernel } from '@/runners/application/capabilities'
+import { RunnerControl } from '@/runners/RunnerControl'
 import { emptyNote } from './cellPlans'
 import { Horizon } from './Horizon'
 import { NotebookCells } from './NotebookCells'
@@ -25,8 +27,11 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
   const { add } = commands
   const [dropping, showDrop] = useState(false)
   const intro = doc.cells[0]
+  const missingCell = doc.cells.find((c) => missingKernel(c, state.environment))
+  const required = missingCell && missingKernel(missingCell, state.environment)
   const cover =
     !appMode &&
+    !required &&
     !state.environment &&
     !state.interactive &&
     !missing.length &&
@@ -104,6 +109,12 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             <AddBlock onPick={(t) => add(t, doc.cells.length)} />
           )}
         </div>
+        {required && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper px-4 py-2 text-cell text-subtle">
+            <p>Pour exécuter ce carnet, choisissez un environnement avec {labels[required]}.</p>
+            <RunnerControl session={session} inline />
+          </div>
+        )}
         {state.environment && (
           <p role="status" className="my-2 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
             <strong className="text-primary">Podman ({state.environment.label})</strong>
