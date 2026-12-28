@@ -20,11 +20,19 @@ Ces références orientent la conception. Pour tester la compréhension avec des
 
 ## Composition
 
-- La navigation sur fond clair regroupe recherche, création, import et sommaire. Les carnets ont une couverture colorée et un titre. Le pied donne accès à l’environnement, au journal, aux informations de confidentialité et au guide rapide.
-- Le bandeau supérieur donne accès aux vues et aux actions principales. Le titre reste sur la feuille. Le bouton d’exécution bleu conserve sa place pendant le calcul.
+- La navigation sur fond clair regroupe recherche, création, import et sommaire. « Carnets » et « Sommaire » se replient et défilent indépendamment. Cliquer sur la couverture ouvre le choix de couleur. Le menu du carnet propose le même choix et permet de modifier le titre dans la liste. Le pied donne accès à l’environnement, au journal, aux informations de confidentialité et au guide rapide.
+- Le bandeau supérieur donne accès aux vues et aux actions principales. En édition et en lecture, Annuler et Rétablir restent visibles à côté des vues. Le titre se modifie sur la feuille. Entrée ou la sortie du champ valide le nom et Échap conserve le titre initial. Le bouton d’exécution bleu conserve sa place pendant le calcul.
 - La feuille mesure au plus 1 088 px. Le titre et la première note laissent de la place à l’illustration. Sous 720 px de largeur disponible et en mode Application, la couverture disparaît. Les numéros en marge, visibles au survol ou au focus, indiquent la position des cellules.
 - Pour le code, une barre de 44 px présente le lancement, le type, le nom réutilisable, l’état et le menu au-dessus de l’éditeur. Pour un tableau ou un graphique prêt à lire, une seule ligne regroupe le titre et les choix de représentation. En édition, le titre ouvre les réglages et le menu de la cellule donne accès aux versions et aux dépendances.
-- Les panneaux de provenance, d’activité, de recherche, de comparaison, de versions, de calcul et d’assistance partagent un emplacement à droite. Les dialogues sont réservés aux réglages, aux confirmations et aux transferts de fichiers.
+- Les panneaux de provenance, d’activité, de recherche, de comparaison, de versions, de calcul et d’assistance partagent un emplacement à droite. Le titre et les commandes de retour restent au-dessus de la zone défilante. « Retour aux variables » reprend le filtre, la position et le focus dans la liste.
+
+## Modification et retour
+
+- Ouvrir les réglages sous la barre de la cellule. Le formulaire montre le nom, les entrées et les options pertinentes pour ce type. Annuler ou Échap ferme les réglages et rend le focus au bouton de départ.
+- Dans un tableau modifiable, ancrer la saisie à la case choisie. Rappeler la colonne et la ligne du tableau d’origine, même après un tri.
+- Utiliser une confirmation pour les suppressions et les transferts qui demandent un accord. Dans les menus, le pictogramme de suppression et son texte partagent la couleur destructive.
+- Pour les erreurs d’import, afficher le motif à proximité du sélecteur jusqu’à un nouvel essai. Les notifications sur la feuille combinent une icône, une couleur d’état, un message et une fermeture accessible au clavier.
+- Les raccourcis d’annulation et de rétablissement du carnet laissent la priorité aux champs de saisie et à l’éditeur de code.
 
 ## Écriture et vues
 

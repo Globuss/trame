@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Summary } from '@/components/ui/disclosure'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import * as ui from '@/components/ui/notebook'
-import { Help, NameDialog, Modal, ImportDialog } from '@/features/Panels'
+import { Help, Modal, ImportDialog } from '@/features/Panels'
 import { Sharing } from '@/features/Sharing'
 import { QueryDialog } from '@/features/QueryDialog'
 import { Glyph } from '@/features/Common'
@@ -21,7 +21,6 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
   const {
     session,
     state: { doc, running },
-    createNotebook,
   } = workspace
   const { busy, previous, chooseFile, paste, loadRows, input, importFile } = files
   const { createQuery } = commands
@@ -64,17 +63,6 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
             switchView('app')
           }}
           report={() => setOverlay('report')}
-        />
-      )}
-      {(overlay === 'new' || overlay === 'rename') && (
-        <NameDialog
-          close={close}
-          initial={overlay === 'rename' ? doc.title : undefined}
-          confirm={(title) => {
-            if (overlay === 'new') createNotebook(title)
-            else safe(() => session.dispatch({ type: 'rename', title }))
-            close()
-          }}
         />
       )}
       {(overlay === 'help' || overlay === 'privacy') && (

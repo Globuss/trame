@@ -5,11 +5,10 @@ import {
   Ellipsis,
   History,
   Network,
-  Redo2,
+  MessageSquareText,
   RefreshCw,
   Search,
   SlidersHorizontal,
-  Undo2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,7 +23,7 @@ import type { Workspace } from './useWorkspace'
 
 type Props = { workspace: Workspace; togglePanel: Navigation['togglePanel'] }
 
-export function ToolsMenu({ workspace: { state, session, run }, togglePanel }: Props) {
+export function ToolsMenu({ workspace: { state, run }, togglePanel }: Props) {
   const { doc, running } = state
   return (
     <DropdownMenu>
@@ -45,6 +44,9 @@ export function ToolsMenu({ workspace: { state, session, run }, togglePanel }: P
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => togglePanel('explore')}>
           <Database /> Variables et fonctions
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-[420px]:hidden" onSelect={() => togglePanel('ai')}>
+          <MessageSquareText /> Assistant
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => togglePanel('compare')}>
           <Columns2 />
@@ -67,17 +69,6 @@ export function ToolsMenu({ workspace: { state, session, run }, togglePanel }: P
           {state.interactive ? 'Relancer tous les calculs' : 'Actualiser les résultats'}
           <kbd className="ml-auto whitespace-nowrap font-sans">{shortcutText('refresh')}</kbd>
         </DropdownMenuItem>
-        <div className="hidden max-[1520px]:block">
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={!session.canUndo} onSelect={() => session.undo()}>
-            <Undo2 />
-            Annuler
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!session.canRedo} onSelect={() => session.undo(true)}>
-            <Redo2 />
-            Rétablir
-          </DropdownMenuItem>
-        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   )

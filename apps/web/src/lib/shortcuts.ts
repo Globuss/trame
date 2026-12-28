@@ -11,6 +11,8 @@ const apple = isApplePlatform(
 
 export const bindings = {
   commands: 'Mod-k',
+  undo: 'Mod-z',
+  redo: 'Mod-Shift-z',
   find: 'Mod-f',
   share: 'Mod-s',
   run: 'Mod-Enter',
@@ -46,7 +48,7 @@ export function ariaShortcut(action: Shortcut, mac = apple) {
     .join('+')
 }
 
-const globalActions = ['commands', 'find', 'share', 'run', 'refresh'] as const
+const globalActions = ['commands', 'undo', 'redo', 'find', 'share', 'run', 'refresh'] as const
 type KeyPress = Pick<
   KeyboardEvent,
   'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'isComposing' | 'defaultPrevented'
@@ -61,6 +63,7 @@ export function globalShortcut(event: KeyPress, mac = apple) {
   )
     return
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+  if (!mac && !event.shiftKey && key === 'y') return 'redo'
   const binding = (event.shiftKey ? 'Mod-Shift-' : 'Mod-') + key
   return globalActions.find((action) => bindings[action] === binding)
 }

@@ -8,11 +8,17 @@ import type { Navigation } from './useNavigation'
 import { failed } from './errors'
 import { SessionOrigin } from './sessionOrigin'
 
+const exampleCovers = ['iris', 'blue', 'green', 'orange', 'rose'] as const
+
 export type Workspace = ReturnType<typeof useWorkspace>
 
 export function useWorkspace(navigation: Navigation) {
   const { jump, setOverlay } = navigation
-  const [books, setBooks] = useState(() => examples().map((doc) => new Session(doc, true)))
+  const [books, setBooks] = useState(() =>
+    examples().map(
+      (doc, i) => new Session({ ...doc, cover: exampleCovers[i % exampleCovers.length] }, true),
+    ),
+  )
   const drafts = useDrafts(books)
   const [session, select] = useState(books[0])
   const state = useSyncExternalStore(session.subscribe, session.snapshot)
@@ -33,10 +39,14 @@ export function useWorkspace(navigation: Navigation) {
     change(next)
   }
 
-  function createNotebook(title: string) {
+  function createNotebook() {
+    const titles = new Set(books.map((book) => book.snapshot().doc.title))
+    let title = 'Sans titre'
+    for (let i = 2; titles.has(title); i++) title = 'Sans titre ' + i
     const start = makeCell('markdown', 'note', '')
     open(origin.create(blank(title, [start]), 'local'))
     navigation.setFocus(start.id)
+    navigation.setRenaming(true)
   }
 
   function duplicateNotebook(book: Session) {

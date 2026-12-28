@@ -178,57 +178,6 @@ export function Modal({
     </ConditionalDialog>
   )
 }
-export function NameDialog({
-  initial = '',
-  confirm,
-  close,
-}: {
-  initial?: string
-  confirm: (s: string) => void
-  close: () => void
-}) {
-  const [title, setTitle] = useState(initial)
-  return (
-    <Modal
-      title={initial ? 'Renommer le carnet' : 'Nouveau carnet'}
-      body={
-        initial
-          ? 'Choisissez un titre pour ce carnet.'
-          : 'Le carnet reste dans cet onglet. Pour le conserver, exportez-le ou enregistrez une version locale.'
-      }
-      close={close}
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          confirm(title.trim() || 'Sans titre')
-        }}
-        className="grid gap-5"
-      >
-        <label className={ui.formField}>
-          Titre
-          <input
-            autoFocus
-            autoComplete="off"
-            maxLength={256}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Sans titre…"
-          />
-        </label>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button" variant="outline">
-              Annuler
-            </Button>
-          </DialogClose>
-          <Button>{initial ? 'Enregistrer' : 'Créer le carnet'}</Button>
-        </DialogFooter>
-      </form>
-    </Modal>
-  )
-}
-
 export function Inspector({
   state,
   id,
@@ -414,6 +363,8 @@ function PrivacyGuide() {
 
 const shortcuts = [
   ['commands', 'Chercher une commande ou une cellule'],
+  ['undo', 'Annuler la dernière modification'],
+  ['redo', 'Rétablir la modification annulée'],
   ['cell', 'Exécuter la cellule ou terminer la note'],
   ['insert', 'Insérer une note juste après la cellule'],
   ['completion', 'Afficher les suggestions'],

@@ -3,7 +3,7 @@ import { globalShortcut } from '@/lib/shortcuts'
 import { mobile, type Navigation } from './useNavigation'
 import type { Workspace } from './useWorkspace'
 
-export function useShortcuts({ state: { running }, run }: Workspace, navigation: Navigation) {
+export function useShortcuts({ state: { running }, run, session }: Workspace, navigation: Navigation) {
   const { overlay, close, openPanel, setPanel, toggleSide, setOverlay, appMode } = navigation
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
     if (
@@ -21,13 +21,28 @@ export function useShortcuts({ state: { running }, run }: Workspace, navigation:
     // Ne jamais parcourir le DOM pendant la saisie ordinaire.
     if (!escape && !action) return
     if (document.querySelector('[role="dialog"], [role="menu"], [data-slot="select-content"]')) return
+    const target = event.target instanceof Element ? event.target : null
     if (escape) {
+      if (target?.closest('[data-inline-title],[data-inline-settings]')) return
       if (document.querySelector('.cm-tooltip-autocomplete, [role="listbox"]')) return
       setPanel(undefined)
       if (mobile()) toggleSide(false)
       return
     }
     if (action === 'find' && appMode) return
+    if (action === 'undo' || action === 'redo') {
+      // Garder l’historique natif du champ ou de CodeMirror pendant la saisie.
+      if (
+        appMode ||
+        target?.closest(
+          'input,select,textarea,[contenteditable],.cm-editor,[role="combobox"],[data-inline-settings]',
+        )
+      )
+        return
+      event.preventDefault()
+      if (!event.repeat) session.undo(action === 'redo')
+      return
+    }
     if (
       (action === 'run' || action === 'refresh') &&
       event.target instanceof Element &&

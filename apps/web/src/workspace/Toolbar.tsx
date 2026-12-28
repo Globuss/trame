@@ -33,14 +33,38 @@ export function Toolbar({ navigation, workspace }: Props) {
         ? 'Non exporté'
         : 'Fichier local'
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b bg-background px-6 max-[1181px]:px-3 max-[861px]:h-14 max-[861px]:gap-2 max-[690px]:gap-1 max-[690px]:px-1.5">
+    <header className="@container/tools flex h-16 shrink-0 items-center gap-3 border-b bg-background px-6 max-[1260px]:px-3 max-[1260px]:gap-1.5 max-[861px]:h-14 max-[861px]:gap-2 max-[690px]:gap-1 max-[690px]:px-1.5">
       {!side && (
         <IconButton label="Afficher la navigation" onClick={() => toggleSide(true)}>
           <PanelLeft />
         </IconButton>
       )}
       <ViewSwitcher mode={mode} change={switchView} />
-      <div className="shrink-0 pl-1 max-[800px]:hidden min-[861px]:max-[1340px]:hidden">
+      {!appMode && (
+        <div
+          role="group"
+          aria-label="Historique des modifications"
+          className="flex items-center border-l pl-3 max-[690px]:border-0 max-[690px]:pl-0"
+        >
+          <IconButton
+            label="Annuler la dernière modification"
+            shortcut="undo"
+            disabled={!session.canUndo}
+            onClick={() => session.undo()}
+          >
+            <Undo2 />
+          </IconButton>
+          <IconButton
+            label="Rétablir"
+            shortcut="redo"
+            disabled={!session.canRedo}
+            onClick={() => session.undo(true)}
+          >
+            <Redo2 />
+          </IconButton>
+        </div>
+      )}
+      <div className="shrink-0 pl-1 @max-[1120px]/tools:hidden">
         <DraftStatus
           drafts={drafts}
           doc={doc}
@@ -50,27 +74,13 @@ export function Toolbar({ navigation, workspace }: Props) {
       </div>
       <div className="ml-auto flex items-center gap-1 max-[861px]:gap-0">
         {!appMode && (
-          <div className="mr-1 flex items-center border-r pr-2 max-[1520px]:hidden">
-            <IconButton
-              label="Annuler la dernière modification"
-              disabled={!session.canUndo}
-              onClick={() => session.undo()}
-            >
-              <Undo2 />
-            </IconButton>
-            <IconButton label="Rétablir" disabled={!session.canRedo} onClick={() => session.undo(true)}>
-              <Redo2 />
-            </IconButton>
-          </div>
-        )}
-        {!appMode && (
           <Button
             size="sm"
             variant="ghost"
             aria-label="Explorer les variables et fonctions"
             aria-pressed={panel?.type === 'explore'}
             title="Variables, tableaux et fonctions"
-            className="text-cell text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[550px]:w-8 max-[550px]:px-0!"
+            className="text-cell text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[550px]:w-8 max-[550px]:px-0! max-[350px]:hidden"
             onClick={() => togglePanel('explore')}
           >
             <Database />
@@ -96,7 +106,7 @@ export function Toolbar({ navigation, workspace }: Props) {
               size="sm"
               variant="ghost"
               aria-pressed={panel?.type === 'ai'}
-              className="h-8.5 text-cell text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[1210px]:w-8 max-[1210px]:px-0! max-[1210px]:[&_span]:hidden"
+              className="h-8.5 text-cell text-subtle aria-pressed:bg-active aria-pressed:text-primary max-[1280px]:w-8 max-[1280px]:px-0! max-[1280px]:[&_span]:hidden max-[420px]:hidden"
               onClick={() => togglePanel('ai')}
               aria-label="Assistant"
             >
@@ -113,15 +123,15 @@ export function Toolbar({ navigation, workspace }: Props) {
           aria-label="Partager et exporter le carnet"
           aria-keyshortcuts={ariaShortcut('share')}
           title={'Partager et exporter le carnet (' + shortcutText('share') + ')'}
-          className="h-9 rounded-lg text-cell font-semibold text-foreground max-[700px]:w-8 max-[700px]:px-0!"
+          className="h-9 rounded-lg text-cell font-semibold text-foreground @max-[674px]/tools:w-8 @max-[674px]/tools:px-0!"
           onClick={() => setOverlay('export')}
         >
           <Share2 />
-          <span className="max-[700px]:hidden">Partager</span>
+          <span className="@max-[674px]/tools:hidden">Partager</span>
         </Button>
         <Button
           size="sm"
-          className="ml-1.5 h-9 min-w-32 gap-2 rounded-lg text-cell font-semibold has-[>svg]:px-3.5 max-[690px]:ml-1 max-[690px]:min-w-0 max-[690px]:gap-1 max-[690px]:text-xs max-[420px]:px-2! max-[370px]:[&_svg]:hidden [&_svg]:size-3.5!"
+          className="ml-1.5 h-9 min-w-32 gap-2 rounded-lg text-cell font-semibold has-[>svg]:px-3.5 max-[690px]:ml-1 max-[690px]:min-w-0 max-[690px]:gap-1 max-[690px]:text-xs max-[420px]:px-2! max-[390px]:[&_svg]:hidden [&_svg]:size-3.5!"
           disabled={!running && !doc.cells.some((c) => c.type !== 'markdown')}
           aria-keyshortcuts={running ? undefined : ariaShortcut('run')}
           title={
@@ -147,8 +157,8 @@ export function Toolbar({ navigation, workspace }: Props) {
           ) : (
             <>
               <Play fill="currentColor" />
-              <span className="max-[370px]:sr-only">Tout exécuter</span>
-              <span className="min-[370px]:hidden" aria-hidden="true">
+              <span className="max-[390px]:sr-only">Tout exécuter</span>
+              <span className="min-[390px]:hidden" aria-hidden="true">
                 Lancer
               </span>
             </>

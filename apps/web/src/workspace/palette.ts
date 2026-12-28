@@ -86,7 +86,7 @@ function actions({ navigation, workspace, files }: PaletteProps) {
   })
   if (!appMode) {
     items.push(
-      { id: 'new', title: 'Nouveau carnet', icon: Plus, perform: () => setOverlay('new') },
+      { id: 'new', title: 'Nouveau carnet', icon: Plus, perform: () => workspace.createNotebook() },
       { id: 'versions', title: 'Versions locales', icon: History, perform: () => openPanel('versions') },
       {
         id: 'compare',

@@ -13,7 +13,7 @@ import type { Workspace } from './useWorkspace'
 type Props = { navigation: Navigation; workspace: Workspace; files: FileImport; commands: CellCommands }
 
 export function NotebookCells(props: Props) {
-  const { reading, appMode, active, focus } = props.navigation
+  const { reading, appMode, active, focus, renaming } = props.navigation
   const { session, state } = props.workspace
   const { doc, results, environment, running } = state
   const [selectContext] = useState(createCellContext)
@@ -43,7 +43,7 @@ export function NotebookCells(props: Props) {
         session={session}
         active={active === c.id}
         reading={reading}
-        autoFocus={focus === c.id}
+        autoFocus={!renaming && focus === c.id}
         drag={drag}
         setPosition={setPosition}
         drop={

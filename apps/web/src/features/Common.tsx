@@ -1,3 +1,4 @@
+import { ariaShortcut, shortcutText, type Shortcut } from '@/lib/shortcuts'
 import * as ui from '@/components/ui/notebook'
 import { type ReactNode } from 'react'
 import {
@@ -59,6 +60,7 @@ export function IconButton({
   children,
   disabled = false,
   pressed,
+  shortcut,
   expanded,
   className,
 }: {
@@ -66,6 +68,7 @@ export function IconButton({
   onClick: () => void
   children: ReactNode
   disabled?: boolean
+  shortcut?: Shortcut
   pressed?: boolean
   expanded?: boolean
   className?: string
@@ -79,6 +82,7 @@ export function IconButton({
           variant="ghost"
           size="icon-sm"
           aria-label={label}
+          aria-keyshortcuts={shortcut && ariaShortcut(shortcut)}
           aria-pressed={pressed}
           aria-expanded={expanded}
           onClick={onClick}
@@ -87,7 +91,10 @@ export function IconButton({
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent sideOffset={5}>{label}</TooltipContent>
+      <TooltipContent sideOffset={5}>
+        {label}
+        {shortcut && <kbd className="ml-2 font-sans opacity-85">{shortcutText(shortcut)}</kbd>}
+      </TooltipContent>
     </Tooltip>
   )
 }

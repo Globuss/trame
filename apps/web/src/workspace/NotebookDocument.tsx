@@ -1,11 +1,12 @@
 import { shortcutText } from '@/lib/shortcuts'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { FileText, FileUp, Layers3, Pencil, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
 import { AddBlock } from '@/features/Common'
 import { ApplicationForm } from '@/features/ApplicationForm'
+import { InlineTitle } from './InlineTitle'
 import { FirstSteps } from './FirstSteps'
 import { labels, missingKernel } from '@/runners/application/capabilities'
 import { RunnerControl } from '@/runners/RunnerControl'
@@ -20,12 +21,13 @@ import type { Workspace } from './useWorkspace'
 type Props = { navigation: Navigation; workspace: Workspace; files: FileImport; commands: CellCommands }
 
 export function NotebookDocument({ navigation, workspace, files, commands }: Props) {
-  const { notebook, reading, appMode, switchView, togglePanel, setOverlay } = navigation
+  const { notebook, reading, appMode, switchView, togglePanel, renaming, setRenaming } = navigation
   const { state, session, untrusted, missing } = workspace
   const { doc } = state
   const { askImport, busy, importFile } = files
   const { add } = commands
   const [dropping, showDrop] = useState(false)
+  const titleButton = useRef<HTMLButtonElement>(null)
   const intro = doc.cells[0]
   const missingCell = doc.cells.find((c) => missingKernel(c, state.environment))
   const required = missingCell && missingKernel(missingCell, state.environment)
@@ -81,13 +83,23 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
         className="group/doc relative mx-auto w-[min(68rem,89%)] animate-in fade-in duration-200 ease-paper focus-visible:-outline-offset-2 pt-[clamp(2rem,4.7vh,3.25rem)] pb-24 @max-[720px]:w-[calc(100%-2.375rem)] @max-[720px]:pt-6 @max-[545px]:w-[calc(100%-1.625rem)] data-reading:[&>section]:mb-6 @min-[720px]:data-cover:[&>section:first-of-type_[data-note]]:max-w-[61%]"
       >
         <div className="mb-6 [&:has(+section_[data-note])]:mb-1 flex items-center justify-between gap-4 @max-[545px]:items-start @max-[545px]:gap-2">
-          <h1 className="min-w-0 text-document leading-tight font-[680] tracking-[-0.05em] wrap-anywhere text-balance text-heading @min-[720px]:group-data-cover/doc:max-w-[58%]">
+          <h1 className="min-w-0 has-[input]:flex-1 text-document leading-tight font-[680] tracking-[-0.05em] wrap-anywhere text-balance text-heading @min-[720px]:group-data-cover/doc:max-w-[58%]">
             {reading ? (
               doc.title
+            ) : renaming ? (
+              <InlineTitle
+                session={session}
+                close={(restoreFocus) => {
+                  setRenaming(false)
+                  if (restoreFocus)
+                    requestAnimationFrame(() => titleButton.current?.focus({ preventScroll: true }))
+                }}
+              />
             ) : (
               <button
+                ref={titleButton}
                 className="group/rename max-w-full text-left"
-                onClick={() => setOverlay('rename')}
+                onClick={() => setRenaming(true)}
                 aria-label={'Renommer ' + doc.title}
               >
                 {doc.title || 'Sans titre'}
@@ -99,7 +111,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             <Button
               variant="outline"
               size="sm"
-              className="min-[1080px]:hidden"
+              className="min-[1100px]:hidden"
               onClick={() => switchView('edit')}
             >
               <Pencil />

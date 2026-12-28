@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { paletteIndex, searchPalette, type PaletteProps } from './palette'
 
 function setup(appMode = false) {
+  const createNotebook = vi.fn()
   const jump = vi.fn()
   const run = vi.fn()
   const add = vi.fn()
@@ -15,12 +16,13 @@ function setup(appMode = false) {
   }))
   const props = {
     navigation: { jump, mode: appMode ? 'app' : 'edit', appMode },
-    workspace: { run, state: { doc: { cells } }, books: [] },
+    workspace: { createNotebook, run, state: { doc: { cells } }, books: [] },
     files: { busy: false },
     add,
   } as unknown as PaletteProps
   const index = paletteIndex(props)
   return {
+    createNotebook,
     jump,
     run,
     add,
@@ -29,6 +31,12 @@ function setup(appMode = false) {
 }
 
 describe('Palette de commandes', () => {
+  it('crée directement un carnet depuis les commandes', () => {
+    const { createNotebook, search } = setup()
+    search('nouveau carnet')[0].perform()
+    expect(createNotebook).toHaveBeenCalledOnce()
+  })
+
   it('permet d’ajouter une cellule Rust en édition sans lancer de calcul', () => {
     const { add, run, search } = setup()
     search('ajouter rust')[0].perform()

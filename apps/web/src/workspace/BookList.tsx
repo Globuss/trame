@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Copy, Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -8,95 +8,131 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
 import { navIcon } from '@/components/ui/notebook'
+import { defaultCover, covers } from '@/lib/covers'
+import type { Session } from '@/lib/session'
+import { cn } from '@/lib/utils'
+import { BookCover, CoverChoices } from './BookCover'
+import { InlineTitle } from './InlineTitle'
+import { safe } from './errors'
 import type { Workspace } from './useWorkspace'
 
-const covers = ['text-cover-iris', 'text-cover-orange', 'text-cover-green', 'text-cover-blue']
+type Actions = Pick<Workspace, 'change' | 'duplicateNotebook' | 'askDelete'>
+type RowProps = { book: Session; current: boolean; act: (action: keyof Actions, book: Session) => void }
 
-function BookCover({ index }: { index: number }) {
-  // La couleur suit le carnet quand un autre est créé ou retiré de la liste.
-  const [color] = useState(covers[index % covers.length])
+const BookRow = memo(function BookRow({ book, current, act }: RowProps) {
+  const getTitle = () => book.snapshot().doc.title
+  const getCover = () => book.snapshot().doc.cover
+  const title = useSyncExternalStore(book.subscribe, getTitle, getTitle)
+  const cover = useSyncExternalStore(book.subscribe, getCover, getCover) ?? defaultCover
+  const requestRename = useRef(false)
+  const [renaming, rename] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const name = title || 'Sans titre'
+  const palette = (
+    <CoverChoices
+      selected={cover}
+      change={(color) => safe(() => book.dispatch({ type: 'cover', cover: color }))}
+    />
+  )
   return (
-    <svg
-      aria-hidden="true"
-      className={cn('size-[1.125rem] shrink-0', color)}
-      viewBox="0 0 18 20"
-      fill="none"
+    <div
+      data-current={current ? '' : undefined}
+      className={cn(
+        'group/book relative flex min-h-9 [@media(max-height:775px)]:min-h-8 min-w-0 items-center rounded-lg px-1 transition-colors',
+        current
+          ? 'bg-sidebar-active font-semibold text-sidebar-accent'
+          : 'font-medium hover:bg-sidebar-hover hover:text-heading',
+      )}
     >
-      <rect x="1.5" y="1" width="15" height="18" rx="2.75" fill="currentColor" />
-      <path d="M4.6 1v18" stroke="var(--color-heading)" strokeOpacity=".22" />
-      <path d="M5.5 1v18" stroke="white" strokeOpacity=".32" />
-      <path d="M8 5h5.5" stroke="white" strokeOpacity=".95" strokeWidth="1.3" strokeLinecap="round" />
-      <path d="M8 7.6h3.25" stroke="white" strokeOpacity=".6" strokeWidth="1.1" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-export function BookList({ workspace, rename }: { workspace: Workspace; rename: () => void }) {
-  const { books, session, change, duplicateNotebook, askDelete } = workspace
-  return (
-    <nav aria-label="Carnets">
-      <h2>{books.every((book) => book.snapshot().example) ? 'Carnets d’exemple' : 'Carnets'}</h2>
-      {books.map((s, index) => {
-        const d = s.snapshot().doc
-        return (
-          <div
-            className={cn(
-              'group/book relative my-0.5 flex min-h-9 min-w-0 items-center rounded-lg pr-1 transition-colors',
-              s === session
-                ? 'bg-sidebar-active font-semibold text-sidebar-accent'
-                : 'font-medium hover:bg-sidebar-hover hover:text-heading',
-            )}
-            key={d.id}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-background/90 data-[state=open]:bg-background"
+            aria-label={'Couleur du carnet « ' + name + ' » (' + covers[cover].name + ')'}
+            title="Changer la couleur du carnet"
           >
-            <button
-              className="flex min-w-0 flex-1 items-center gap-2.5 py-2 pl-2.5 text-left aria-[current=page]:pr-6 pointer-coarse:pr-6"
-              aria-current={s === session ? 'page' : undefined}
-              onClick={() => change(s)}
-              title={d.title.length > 22 ? d.title : undefined}
-            >
-              <BookCover index={books.length - index - 1} />
-              <span className="truncate">{d.title || 'Sans titre'}</span>
-            </button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  className={
-                    navIcon +
-                    ' absolute right-1 bg-sidebar-hover opacity-0 transition-opacity group-has-[[aria-current=page]]/book:bg-sidebar-active group-has-[[aria-current=page]]/book:opacity-100 group-hover/book:opacity-100 group-focus-within/book:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100'
-                  }
-                  aria-label={'Options du carnet ' + d.title}
-                >
-                  <Ellipsis />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuItem
-                  onSelect={() => {
-                    change(s)
-                    rename()
-                  }}
-                >
-                  <Pencil />
-                  Renommer
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => duplicateNotebook(s)}>
-                  <Copy />
-                  Dupliquer
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive" onSelect={() => askDelete(s)}>
-                  <Trash2 />
-                  Supprimer
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )
-      })}
-    </nav>
+            <BookCover cover={cover} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">{palette}</DropdownMenuContent>
+      </DropdownMenu>
+      {renaming ? (
+        <InlineTitle
+          session={book}
+          compact
+          close={(restoreFocus) => {
+            rename(false)
+            if (restoreFocus) requestAnimationFrame(() => button.current?.focus({ preventScroll: true }))
+          }}
+        />
+      ) : (
+        <button
+          ref={button}
+          className="min-w-0 flex-1 truncate py-1.5 pl-1 text-left aria-[current=page]:pr-6 pointer-coarse:pr-6"
+          aria-current={current ? 'page' : undefined}
+          onClick={() => act('change', book)}
+          title={name.length > 22 ? name : undefined}
+        >
+          {name}
+        </button>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className={cn(
+              navIcon,
+              'absolute right-1 opacity-0 transition-opacity group-hover/book:opacity-100 group-focus-within/book:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100',
+              current ? 'bg-sidebar-active opacity-100' : 'bg-sidebar-hover',
+              renaming && 'hidden',
+            )}
+            aria-label={'Options du carnet ' + name}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          onCloseAutoFocus={(event) => {
+            if (requestRename.current) {
+              event.preventDefault()
+              requestRename.current = false
+              rename(true)
+            }
+          }}
+        >
+          <DropdownMenuItem
+            onSelect={() => {
+              requestRename.current = true
+            }}
+          >
+            <Pencil /> Renommer
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => act('duplicateNotebook', book)}>
+            <Copy /> Dupliquer
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {palette}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => act('askDelete', book)}>
+            <Trash2 /> Supprimer
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
+})
+
+export function BookList({ workspace }: { workspace: Workspace }) {
+  // Les actions suivent la session courante, sans redessiner chaque menu à chaque frappe.
+  const actions = useRef<Actions>(workspace)
+  useLayoutEffect(() => {
+    actions.current = workspace
+  }, [workspace])
+  const act = useCallback<RowProps['act']>((action, book) => actions.current[action](book), [])
+  return workspace.books.map((book) => (
+    <BookRow key={book.snapshot().doc.id} book={book} current={book === workspace.session} act={act} />
+  ))
 }

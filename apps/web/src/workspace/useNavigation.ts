@@ -6,8 +6,6 @@ import type { UploadTarget, Table } from './fileImport'
 
 type Overlay =
   | 'commands'
-  | 'new'
-  | 'rename'
   | 'help'
   | 'privacy'
   | 'export'
@@ -28,6 +26,7 @@ export function useNavigation() {
   const appMode = mode === 'app'
   const [panel, setPanel] = useState<Drawer>()
   const [overlay, setOverlay] = useState<Overlay>()
+  const [renaming, setRenaming] = useState(false)
   const [focus, setFocus] = useState<string>()
   const notebook = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState('')
@@ -38,7 +37,8 @@ export function useNavigation() {
     setActive(id)
     requestAnimationFrame(() => {
       const target = document.getElementById('cell-' + id)
-      target?.focus({ preventScroll: true })
+      // Un champ qui vient de s’ouvrir dans la cellule a déjà reçu le focus.
+      if (!target?.contains(document.activeElement)) target?.focus({ preventScroll: true })
       target?.scrollIntoView({
         block: 'start',
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
@@ -48,6 +48,7 @@ export function useNavigation() {
   function reset(application: boolean) {
     setPanel(undefined)
     setActive('')
+    setRenaming(false)
     setFocus(undefined)
     setMode(application ? 'app' : 'edit')
     close()
@@ -69,6 +70,7 @@ export function useNavigation() {
   }, [])
   function switchView(next: Mode) {
     if (mode === next) return
+    setRenaming(false)
     setFocus(undefined)
     setPanel(undefined)
     if (next === 'app') {
@@ -99,6 +101,8 @@ export function useNavigation() {
   return {
     active,
     setActive,
+    renaming,
+    setRenaming,
     focus,
     setFocus,
     side,
