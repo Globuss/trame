@@ -20,8 +20,10 @@ export function profileColumn(rows: Row[], key: string) {
     if (typeof value === 'number' && Number.isFinite(value)) numeric.push(value)
   }
   const n = numeric.length
-  const summary = { missing, distinct: complex ? undefined : distinct.size }
-  if (n === 0 || n + missing !== rows.length) return summary
+  const summary = { missing, distinct: complex ? undefined : distinct.size, numericCount: n }
+  // Ne pas faire passer une colonne d'identifiants mixtes pour une mesure.
+  // Les cellules vides ne participent pas au calcul de la majorité.
+  if (n * 2 <= rows.length - missing) return summary
   numeric.sort((a, b) => a - b)
   const mid = Math.floor(n / 2)
   return {
@@ -57,19 +59,28 @@ export function ColumnProfile({ rows, preview }: { rows: Row[]; preview?: string
         {Object.entries({
           'Valeurs manquantes': info.missing,
           'Valeurs distinctes': info.distinct,
+          'Valeurs numériques': info.numericCount
+            ? describeValue(info.numericCount) + ' sur ' + describeValue(rows.length)
+            : undefined,
           ...('stats' in info ? info.stats : {}),
         }).map(
           ([label, v]) =>
             v !== undefined && (
               <div className="flex items-center justify-between gap-2 py-1.5" key={label}>
                 <dt className="text-muted-foreground">{label}</dt>
-                <dd className="font-medium">{Number.isFinite(v) ? describeValue(v) : 'Hors plage'}</dd>
+                <dd className="font-medium">
+                  {typeof v === 'number' && !Number.isFinite(v) ? 'Hors plage' : describeValue(v)}
+                </dd>
               </div>
             ),
         )}
       </dl>
       <p className="mt-2 text-xs text-muted-foreground">
-        Les valeurs absentes, nulles et les textes vides sont exclus des calculs.
+        {'stats' in info
+          ? 'Seuls les nombres entrent dans le calcul de la moyenne, de la médiane et des extrêmes.'
+          : info.numericCount
+            ? 'Les statistiques s’affichent quand les nombres sont majoritaires parmi les valeurs renseignées.'
+            : 'Les valeurs absentes, nulles et les textes vides sont exclus des calculs.'}
       </p>
     </section>
   )

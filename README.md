@@ -144,7 +144,9 @@ Dans le navigateur, DuckDB accède au fichier dans l’onglet. Avec Podman, le s
 
 ## Analyser un tableau sans code
 
-Ouvrir **Variables** dans la barre du haut, sélectionner le tableau puis la colonne à analyser. Trame compte les valeurs manquantes et distinctes. Pour une colonne numérique, il indique aussi les extrêmes, la médiane et la moyenne. Les valeurs absentes, nulles et les chaînes vides sont exclues des calculs. Pour un fichier lié, cette analyse porte sur l’aperçu. Utiliser une requête DuckDB pour calculer sur le fichier entier.
+Ouvrir **Variables** dans la barre du haut, sélectionner le tableau puis la colonne à analyser. Trame compte les valeurs manquantes et distinctes et indique combien de lignes contiennent un nombre. Si les nombres représentent plus de la moitié des valeurs renseignées, Trame calcule les extrêmes, la médiane et la moyenne sur ces seuls nombres. Par exemple, pour `10`, `N/A`, `20` et une ligne vide, Trame retient 2 lignes sur 4 et affiche une moyenne de 15. Les textes et les booléens ne sont pas convertis en nombres.
+
+Pour un fichier lié, cette analyse porte sur l’aperçu. Utiliser une requête DuckDB pour calculer sur le fichier entier.
 
 Dans **… → Comparer les résultats**, prendre une référence, remplacer les données ou changer un paramètre puis actualiser. La clé de comparaison identifie une ligne même si sa position a changé. Vérifier le choix proposé, par exemple `id` pour une commande. Les clés absentes ou dupliquées sont signalées. Les compteurs portent sur les résultats disponibles et l’aperçu détaille trois lignes par catégorie et trois colonnes par ligne.
 
