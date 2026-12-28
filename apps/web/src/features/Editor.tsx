@@ -32,34 +32,38 @@ import {
 } from '../lib/detection'
 import type { Output } from '../lib/session'
 import { types } from '../lib/templates'
-import './editor.css'
+import { useNoteTools } from './NoteToolbar'
 
 const theme = EditorView.theme({
-  '&': { background: 'transparent', color: '#223b38', fontSize: '13px' },
-  '.cm-content': { padding: '11px 6px', caretColor: '#116d55' },
+  '&': { background: 'transparent', color: 'var(--color-heading)', fontSize: '13px' },
+  '.cm-content': { padding: '11px 6px', caretColor: 'var(--color-primary)' },
   '.cm-gutters': {
     background: 'transparent',
     borderRight: '0',
-    color: '#939d97',
+    color: 'var(--color-muted-foreground)',
     padding: '0 4px 0 7px',
   },
   '.cm-lineNumbers .cm-gutterElement': { minWidth: '18px' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.7' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-selectionBackground': { background: '#d9ece4' },
+  '.cm-selectionBackground': { background: 'var(--color-mint)' },
 })
 const syntax = syntaxHighlighting(
   HighlightStyle.define([
-    { tag: [t.link, t.url], color: '#166452', textDecoration: 'none' },
-    { tag: [t.keyword, t.controlKeyword, t.operatorKeyword], color: '#8051aa', fontWeight: '550' },
-    { tag: [t.string, t.special(t.string)], color: '#14705d' },
-    { tag: [t.number, t.bool, t.null], color: '#bb542e' },
-    { tag: [t.comment], color: '#637771', fontStyle: 'italic' },
+    { tag: [t.link, t.url], color: 'var(--color-primary)', textDecoration: 'none' },
+    {
+      tag: [t.keyword, t.controlKeyword, t.operatorKeyword],
+      color: 'var(--color-keyword)',
+      fontWeight: '550',
+    },
+    { tag: [t.string, t.special(t.string)], color: 'var(--color-chart)' },
+    { tag: [t.number, t.bool, t.null], color: 'var(--color-literal)' },
+    { tag: [t.comment], color: 'var(--color-muted-foreground)', fontStyle: 'italic' },
     {
       tag: [t.function(t.variableName), t.function(t.propertyName), t.standard(t.name), t.typeName],
-      color: '#245d9b',
+      color: 'var(--color-identifier)',
     },
-    { tag: [t.heading, t.strong], fontWeight: 'bold', color: '#126153' },
+    { tag: [t.heading, t.strong], fontWeight: 'bold', color: 'var(--color-primary)' },
   ]),
 )
 const langs = {
@@ -379,6 +383,8 @@ export default function Editor(props: Props) {
   const latest = useRef(props)
   latest.current = props
   const markdown = cell.type === 'markdown'
+  const tools = useNoteTools(cell, props.doc, props.outputs)
+  const noteExtension = tools.extension
   const [dismissed, dismiss] = useState('')
   const suggestion = useMemo(
     () => (autoDetect && markdown ? detectContent(cell.source) : null),
@@ -412,23 +418,27 @@ export default function Editor(props: Props) {
         spellcheck: 'false',
       }),
       shortcuts(current),
+      noteExtension,
       tooltips({ parent: document.body }),
       autocompletion({
         override: editorCompletions(current),
-        tooltipClass: () => 'trame-completions',
+        tooltipClass: () =>
+          'z-45! rounded-lg! border! border-border! bg-background! text-foreground! shadow-flyout! [&>ul]:min-w-[min(15rem,85vw)]! [&>ul]:max-w-[min(23rem,85vw)]! [&>ul]:max-h-[min(19rem,45vh)]! [&>ul]:overscroll-contain [&>ul]:p-1! [&>ul]:font-mono! [&>ul]:text-xs! [&_li]:flex! [&_li]:min-h-8 [&_li]:items-center [&_li]:gap-3 [&_li]:rounded-md [&_li]:px-2! [&_li:hover]:bg-sage! [&_li[aria-selected]]:bg-mint! [&_li[aria-selected]]:text-accent-foreground! [&_.cm-completionLabel]:truncate [&_.cm-completionMatchedText]:font-semibold [&_.cm-completionMatchedText]:text-primary [&_.cm-completionMatchedText]:no-underline! [&_.cm-completionDetail]:ml-auto! [&_.cm-completionDetail]:truncate [&_.cm-completionDetail]:font-sans [&_.cm-completionDetail]:text-subtle [&_.cm-completionInfo]:max-w-[min(21rem,85vw)] [&_.cm-completionInfo]:max-h-[min(15rem,32vh)] [&_.cm-completionInfo]:overflow-auto [&_.cm-completionInfo]:rounded-lg [&_.cm-completionInfo]:border-border! [&_.cm-completionInfo]:bg-background! [&_.cm-completionInfo]:p-3! [&_.cm-completionInfo]:font-sans [&_.cm-completionInfo]:text-xs [&_.cm-completionInfo]:wrap-anywhere [&_.cm-completionInfo]:whitespace-pre-wrap [&_.cm-completionInfo]:shadow-flyout',
         activateOnTypingDelay: 30,
         interactionDelay: 0,
         icons: false,
       }),
     ]
-  }, [cell.type, cell.name])
+  }, [cell.type, cell.name, noteExtension])
   return (
     <>
+      {tools.toolbar}
       <CodeMirror
         key={cell.id + cell.type}
         value={cell.source}
         onChange={changed}
         onCreateEditor={(view) => {
+          tools.attach(view)
           if (autoFocus && cell.bindings?.some((fn) => cell.source === fn.alias + '()'))
             view.dispatch({ selection: { anchor: cell.source.length - 1 } })
         }}
@@ -446,8 +456,13 @@ export default function Editor(props: Props) {
               : '/ pour les commandes, @ pour lier une cellule…'
         }
       />
+      {tools.preview}
       {suggestion && kind && kind !== dismissed && (
-        <div className="editor-suggestion" role="group" aria-label="Suggestion de conversion">
+        <div
+          className="flex flex-wrap items-center gap-1.5 border-t bg-background px-3 py-2 text-xs text-subtle [&_svg]:size-4 [&_svg]:text-primary [&_button]:inline-flex [&_button]:min-h-7 [&_button]:items-center [&_button]:rounded-md [&_button]:bg-sage [&_button]:px-2.5 [&_button]:font-medium [&_button]:text-primary [&_button:hover]:bg-mint"
+          role="group"
+          aria-label="Suggestion de conversion"
+        >
           {suggestion.kind === 'table' ? (
             <>
               <Table2 aria-hidden="true" />
@@ -469,7 +484,7 @@ export default function Editor(props: Props) {
           )}
           <button
             type="button"
-            className="dismiss-suggestion"
+            className="ml-auto bg-transparent!"
             aria-label="Masquer la suggestion"
             title="Garder la note"
             onClick={() => dismiss(kind)}
