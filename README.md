@@ -323,6 +323,8 @@ La dernière expression devient un tableau réutilisable en SQL. Pour conserver 
 
 La provenance se déduit des liens déclarés et de la session en cours. Les événements servent à signaler ce qui change. Ils ne constituent ni un historique durable de versions ni un contrôle des sorties réseau.
 
+Un [essai local de DuckLake et Delta Lake](./tools/lake/README.md) explore la conservation des grandes tables et des vues. Il fonctionne séparément de Trame et ne change pas la rétention des carnets.
+
 Par défaut, aucune génération distante n’est activée. L’assistant prépare une consigne à copier et accepte une réponse saisie manuellement. Avec un fournisseur configuré, la demande contient la consigne, le langage et éventuellement le contenu de la cellule choisie. Le serveur ajoute les instructions de génération. L’interface montre la destination et demande confirmation. Relire le code proposé avant son exécution. Un envoi externe implique les politiques de conservation du fournisseur et de ses sous-traitants.
 
 L’option **Nouveau carnet** de l’assistant prépare de 1 à 10 cellules à relire avant création. Seule la consigne de l’utilisateur accompagne les instructions de format. La [passerelle MCP en lecture seule](./tools/MCP.md) expose les types et dépendances numérotées d’un fichier choisi au démarrage. Elle ne donne aucun accès à la session ouverte.
