@@ -86,6 +86,8 @@ const captions: Record<DomainEvent['type'], string> = {
 /** A session is an in-memory projection of one notebook. No source or output travels on its event log. */
 export class Session {
   readonly registry = new RevisionRegistry()
+  // Les références de fichier ne font partie ni du document ni de son historique.
+  private readonly files = new Map<string, File>()
   private state: State
   private readonly subscribers = new Set<Listener>()
   private readonly undoStack: Notebook[] = []
@@ -104,7 +106,7 @@ export class Session {
     if (example) {
       for (const id of planExecution(doc)) {
         const c = doc.cells.find((x) => x.id === id)!
-        if (c.type === 'data' || c.type === 'chart' || c.type === 'parameter') {
+        if ((c.type === 'data' && !c.parquet) || c.type === 'chart' || c.type === 'parameter') {
           const r = nativeResult(c, this.state.results[c.dependsOn[0]]?.value)
           this.state.results[id] = this.publish(c, r, 0)
         }
@@ -119,9 +121,66 @@ export class Session {
       return { cellId, revision: input.revision }
     })
     const { revision } = this.registry.record(cell, { ...result, ms }, inputs, {
-      interactive: this.state.interactive,
+      interactive: this.state.interactive && !cell.parquet && cell.engine !== 'duckdb',
     })
     return { ...result, ms, revision }
+  }
+  hasFile(id: string) {
+    return this.files.has(id)
+  }
+  private detachMissing(doc: Notebook) {
+    for (const id of this.files.keys()) {
+      if (!doc.cells.some((c) => c.id === id && c.parquet)) this.files.delete(id)
+    }
+  }
+  private previewFile(file: File) {
+    return this.kernels.run('duckdb', 'SELECT * FROM source_parquet LIMIT 50', {}, false, undefined, {
+      source_parquet: file,
+    })
+  }
+  // Valider l’aperçu avant de modifier le document. En cas d’échec conserver
+  // le fichier précédent et toutes les sorties qui lui sont liées.
+  async attachParquet(cell: Cell, file: File, index: number) {
+    const { doc, running } = this.state
+    if (running) throw new Error('Attendez la fin du calcul en cours.')
+    if (!cell.parquet || cell.type !== 'data' || cell.source || !/\.parquet$/i.test(file.name))
+      throw new Error('Choisissez un fichier Parquet.')
+    const previous = doc.cells.find((c) => c.id === cell.id)
+    if (previous && !previous.parquet && (previous.type !== 'markdown' || previous.source))
+      throw new Error('Choisissez une cellule vide ou une source Parquet.')
+    const token = ++this.token
+    this.set({ running: cell.id })
+    const start = performance.now()
+    try {
+      const sample = await this.previewFile(file)
+      if (token !== this.token) return false
+      if (!asTable(sample.value)?.length)
+        throw new Error('Aperçu Parquet indisponible. Vérifiez le contenu et le nombre de colonnes.')
+      this.set({ running: undefined })
+      if (!previous) this.dispatch({ type: 'insert', cell, index })
+      else if (!previous.parquet)
+        this.dispatch({
+          type: 'convert',
+          id: cell.id,
+          to: 'data',
+          parquet: true,
+          name: cell.name,
+          dependsOn: [],
+          source: '',
+        })
+      const result = this.publish(
+        previous?.parquet ? previous : cell,
+        sample,
+        Math.round(performance.now() - start),
+      )
+      this.files.set(cell.id, file)
+      const results = this.invalidate(affectedCells(this.state.doc, cell.id))
+      results[cell.id] = result
+      this.set({ results }, this.record('Fichier Parquet lié', cell.id, result.ms))
+      return true
+    } finally {
+      if (token === this.token && this.state.running) this.set({ running: undefined })
+    }
   }
   capture() {
     const { doc, results } = this.state
@@ -216,6 +275,8 @@ export class Session {
         a.source === b.source &&
         a.name === b.name &&
         a.type === b.type &&
+        a.engine === b.engine &&
+        a.parquet === b.parquet &&
         JSON.stringify(a.bindings) === JSON.stringify(b.bindings) &&
         a.dependsOn.length === b.dependsOn.length &&
         b.dependsOn.every((d, i) => a.dependsOn[i] === d && results[d])
@@ -223,6 +284,7 @@ export class Session {
         results[id] = out
       }
     }
+    this.detachMissing(restored)
     this.set(
       {
         doc: restored,
@@ -242,6 +304,7 @@ export class Session {
     const { doc } = this.state
     const { notebook, event } = applyCommand(doc, cmd)
     this.stop()
+    this.detachMissing(notebook)
     const merge = cmd.type === 'update' && Object.keys(cmd.patch).join() === 'source' ? cmd.id : ''
     const coalesce = merge !== '' && merge === this.mergeKey && performance.now() - this.mergeAt < 600
     if (!coalesce) {
@@ -269,6 +332,7 @@ export class Session {
     this.stop()
     this.kernels.dispose()
     this.registry.clear()
+    this.files.clear()
     this.undoStack.length = this.redoStack.length = 0
     this.mergeKey = ''
     this.set(
@@ -303,6 +367,7 @@ export class Session {
       if (this.token !== token) return
       const cell = cells.get(id)!
       const prev = this.state.results[id]
+      if (cell.parquet && id !== target && prev?.revision && !prev.stale && !prev.error) continue
       if ((refresh || (target && id !== target)) && prev && !prev.error && !prev.stale) continue
       const native = cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
       if (preview && !native) {
@@ -332,9 +397,18 @@ export class Session {
         })
         // Une liaison de fonction ne donne pas accès à la valeur de sortie du producteur.
         const functionInputs = new Set(bindings.map((b) => b.cellId))
+        const files: Record<string, File> = {}
+        for (const dep of cell.dependsOn) {
+          const input = cells.get(dep)!
+          if (!input.parquet) continue
+          const file = this.files.get(dep)
+          if (!file || cell.engine !== 'duckdb')
+            throw new Error('Reliez le fichier Parquet « ' + input.name + ' » à DuckDB.')
+          files[input.name] = file
+        }
         const inputs = Object.fromEntries(
           cell.dependsOn
-            .filter((dep) => !functionInputs.has(dep))
+            .filter((dep) => !functionInputs.has(dep) && !cells.get(dep)?.parquet)
             .map((dep) => {
               const input = cells.get(dep)!
               const value = this.state.results[dep]?.value
@@ -345,14 +419,27 @@ export class Session {
             }),
         )
         if (cell.type === 'markdown') continue
+        const parquet = this.files.get(cell.id)
+        if (cell.parquet && !parquet)
+          throw new Error('Reliez un fichier Parquet à « ' + cell.name + ' ».')
         const result =
-          cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
-            ? nativeResult(cell, Object.values(inputs)[0])
-            : bindings.length
-              ? await this.kernels.run(cell.type, cell.source, inputs, this.state.interactive, bindings)
-              : this.state.interactive
-                ? await this.kernels.run(cell.type, cell.source, inputs, true)
-                : await this.kernels.run(cell.type, cell.source, inputs)
+          cell.parquet && parquet
+            ? await this.previewFile(parquet)
+            : cell.engine === 'duckdb'
+              ? await this.kernels.run('duckdb', cell.source, inputs, false, undefined, files)
+              : cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
+                ? nativeResult(cell, Object.values(inputs)[0])
+                : bindings.length
+                  ? await this.kernels.run(
+                      cell.type,
+                      cell.source,
+                      inputs,
+                      this.state.interactive,
+                      bindings,
+                    )
+                  : this.state.interactive
+                    ? await this.kernels.run(cell.type, cell.source, inputs, true)
+                    : await this.kernels.run(cell.type, cell.source, inputs)
         if (token !== this.token) return
         const ms = Math.round(performance.now() - start)
         this.set(

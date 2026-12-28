@@ -118,7 +118,12 @@ export function matchingCommands(prefix: string, type: CellType, hasTextAfter: b
 export function referenceCandidates(doc: Notebook, cell: Cell) {
   if (['data', 'parameter', 'chart'].includes(cell.type)) return []
   const excluded = new Set(affectedCells(doc, cell.id))
-  return doc.cells.filter((candidate) => candidate.type !== 'markdown' && !excluded.has(candidate.id))
+  return doc.cells.filter(
+    (candidate) =>
+      candidate.type !== 'markdown' &&
+      !excluded.has(candidate.id) &&
+      (!candidate.parquet || cell.type === 'sql'),
+  )
 }
 
 export function referenceText(type: CellType, target: Cell) {

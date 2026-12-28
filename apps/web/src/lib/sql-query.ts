@@ -3,6 +3,7 @@ export const calculations = {
   count: 'Nombre de lignes',
   sum: 'Somme',
   avg: 'Moyenne',
+  median: 'Médiane',
   min: 'Minimum',
   max: 'Maximum',
 }
@@ -46,6 +47,7 @@ const aggregations = {
   count: ['COUNT', 'nombre'],
   sum: ['SUM', 'somme'],
   avg: ['AVG', 'moyenne'],
+  median: ['MEDIAN', 'mediane'],
   min: ['MIN', 'minimum'],
   max: ['MAX', 'maximum'],
 } as const
@@ -56,6 +58,7 @@ function quote(name: string) {
 }
 
 export type Query = {
+  engine?: 'sqlite' | 'duckdb'
   calculation: Calculation
   measure?: string
   group?: string
@@ -66,6 +69,8 @@ export type Query = {
 // a perdu un champ, même avec la compatibilité des chaînes entre guillemets doubles.
 export function makeQuery(table: string, columns: Column[], query: Query): string {
   const { calculation, measure, group, filter } = query
+  if (calculation === 'median' && query.engine !== 'duckdb')
+    throw new Error('Choisissez DuckDB pour calculer la médiane.')
   const fields = new Map(columns.map((c) => [c.name, c.kind]))
   if (
     !fields.size ||

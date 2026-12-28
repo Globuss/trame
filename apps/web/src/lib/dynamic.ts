@@ -26,6 +26,7 @@ export function displayValue(doc: Notebook, results: Outputs, name: string) {
   const out = results[cell.id]
   if (!out || out.stale) return '⟨' + name + ' à calculer⟩'
   if (out.error) return '⟨' + name + ' en erreur⟩'
+  if (cell.parquet) return 'Aperçu Parquet · ' + describeValue(out.value)
   return describeValue(out.value)
 }
 // Interpolate only parsed text nodes. Results cannot introduce links, HTML or new Markdown.
