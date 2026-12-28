@@ -22,7 +22,7 @@ function precedingTable(
   if (type !== 'chart' && type !== 'sql') return
   for (let i = index - 1; i >= 0; i--) {
     const cell = doc.cells[i]
-    if (excluded?.has(cell.id) || (type === 'chart' && cell.parquet)) continue
+    if (cell.disabled || excluded?.has(cell.id) || (type === 'chart' && cell.parquet)) continue
     if (cell.type === 'data' || asTable(results[cell.id]?.value)) return cell
   }
 }
@@ -47,7 +47,9 @@ const outputName = (type: CellType) =>
 export const isNewNote = (c: Cell) => c.type === 'markdown' && /^note(?:_\d+)?$/.test(c.name)
 export function emptyNote(doc: Notebook) {
   const first = doc.cells[0]
-  return doc.cells.length === 1 && isNewNote(first) && !first.source ? first : undefined
+  return doc.cells.length === 1 && isNewNote(first) && !first.disabled && !first.source
+    ? first
+    : undefined
 }
 
 export function planInsertion(state: Context, type: CellType, index: number, from?: Cell) {

@@ -14,7 +14,7 @@ it('indexe les références dans les deux sens en conservant l’ordre du carnet
   const a = makeCell('sql', 'total', 'SELECT * FROM ventes', [source.id])
   const b = makeCell('python', 'compte', 'len(ventes)', [source.id])
   const links = indexCells([a, source, b])
-  expect(links.names.get(source.id)).toBe('ventes')
+  expect(links.byId.get(source.id)).toBe(source)
   expect(links.consumers.get(source.id)).toEqual([a, b])
   expect(links.consumers.has(a.id)).toBe(false)
 })
@@ -38,6 +38,7 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
         session,
         reading,
         autoFocus,
+        jump: noop,
         convert: noop,
         onNext: noop,
         upload: noop,
@@ -186,5 +187,24 @@ describe('Afficher une cellule sans exposer de code en lecture', () => {
     expect(html).not.toContain('Exécuter evolution')
     expect(render(cell, false, { ...result, stale: true })).toContain('Exécuter evolution')
     expect(render(cell, true, result)).not.toMatch(/Configurer evolution|Type de graphique/)
+  })
+})
+
+describe('Désactiver sans effacer', () => {
+  it('garde la cellule et une action de reprise sans résultat ni bouton de calcul', () => {
+    const cell = makeCell('python', 'produit', '2*21')
+    cell.disabled = true
+    const html = render(cell, false, { value: 'ancien résultat', stdout: '', ms: 10 })
+    expect(html).toContain('Cellule désactivée')
+    expect(html).toContain('aria-label="Réactiver produit"')
+    expect(html).not.toContain('ancien résultat')
+    expect(html).not.toContain('Exécuter produit')
+    expect(render(cell, true)).toBe('')
+  })
+  it('masque aussi les notes explicitement désactivées en lecture', () => {
+    const cell = makeCell('markdown', 'brouillon', 'Ne pas publier')
+    cell.disabled = true
+    expect(render(cell, true)).toBe('')
+    expect(render(cell, false)).toContain('Réactiver brouillon')
   })
 })

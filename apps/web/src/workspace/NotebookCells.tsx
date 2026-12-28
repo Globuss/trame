@@ -14,7 +14,7 @@ type Props = { navigation: Navigation; workspace: Workspace; files: FileImport; 
 
 export function NotebookCells(props: Props) {
   const { reading, appMode, active, focus, renaming } = props.navigation
-  const { session, state } = props.workspace
+  const { session, state, blocks } = props.workspace
   const { doc, results, environment, running } = state
   const [selectContext] = useState(createCellContext)
   const { doc: graph, links, visibleResults } = useMemo(() => selectContext(doc), [selectContext, doc])
@@ -28,12 +28,15 @@ export function NotebookCells(props: Props) {
   return doc.cells.map((c, i) => {
     // Actualiser également les entrées masquées lors d'un effacement en mode Application.
     const outputs = visibleResults(c, results, active === c.id)
+    const blockedBy = blocks.get(c.id)?.id
+    if (reading && blockedBy) return null
     if (appMode && (c.type === 'parameter' || c.type === 'data')) return null
     return (
       <NotebookRow
         key={doc.id + '/' + c.id}
         latest={latest}
         cell={c}
+        blockedBy={blockedBy}
         index={i}
         links={links}
         doc={graph}
@@ -133,6 +136,7 @@ const NotebookRow = memo(function NotebookRow({
         <CellView
           key={c.type}
           {...view}
+          jump={latest.current.navigation.jump}
           onNext={() => latest.current.commands.add('markdown', i + 1)}
           convert={(type, text) => latest.current.commands.convert(c, type, text)}
           upload={(csv) => latest.current.files.uploadCell(i, c.id, csv)}

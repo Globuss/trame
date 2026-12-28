@@ -1,8 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useMemo, useEffect, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type { Cell, Notebook } from '@trame/domain'
 import { useDrafts } from '@/features/Versions'
 import { blank, examples, makeCell } from '@/lib/templates'
+import { executionBlocks } from '@/lib/executionPlan'
 import { Session } from '@/lib/session'
 import type { Navigation } from './useNavigation'
 import { ProfileRequired } from '@/runners/application/capabilities'
@@ -25,8 +26,10 @@ export function useWorkspace(navigation: Navigation) {
   const state = useSyncExternalStore(session.subscribe, session.snapshot)
   const { doc } = state
   const reportFailure = useCalculationFeedback(state.results, jump)
+  const blocks = useMemo(() => executionBlocks(doc), [doc])
+  const canRun = doc.cells.some((c) => c.type !== 'markdown' && !blocks.has(c.id))
   const missing = doc.cells.filter(
-    (c) => c.type === 'data' && !c.source.trim() && !session.hasFile(c.id),
+    (c) => c.type === 'data' && !c.disabled && !c.source.trim() && !session.hasFile(c.id),
   )
   const [origin] = useState(() => new SessionOrigin())
 
@@ -71,6 +74,17 @@ export function useWorkspace(navigation: Navigation) {
   }
 
   function run(id?: string, refresh = false) {
+    const cause = id && blocks.get(id)
+    if (cause) {
+      toast.info('La cellule « ' + cause.name + ' » est désactivée.', {
+        action: { label: 'Voir la cellule', onClick: () => jump(cause.id) },
+      })
+      return
+    }
+    if (!id && !canRun) {
+      toast.info('Aucune cellule active à exécuter.')
+      return
+    }
     if (!id && missing.length) {
       jump(missing[0].id)
       toast.error('Chargez les données de « ' + missing[0].name + ' » avant de lancer tous les calculs.')
@@ -160,6 +174,8 @@ export function useWorkspace(navigation: Navigation) {
     session,
     state,
     missing,
+    blocks,
+    canRun,
     untrusted: origin.requiresTrust(session),
     change,
     createNotebook,

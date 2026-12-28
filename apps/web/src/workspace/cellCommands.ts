@@ -83,6 +83,7 @@ export function cellCommands(
       const { command, preview } = planConversion(session.snapshot(), cell, to, text, focus)
       session.dispatch(command)
       setFocus(id)
+      if (cell.disabled) return
       if (to === 'parameter' || (to === 'data' && command.source)) void session.run(id).catch(failed)
       if (preview) void session.previewChart(id).catch(failed)
     }

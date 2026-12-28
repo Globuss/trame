@@ -6,6 +6,7 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { parseParameter, type Cell, type Notebook } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { type Outputs, describeValue } from '@/lib/dynamic'
+import { executionBlocks } from '@/lib/executionPlan'
 import { chartConfig } from '@/lib/session'
 import { asTable } from '@/lib/tabular'
 import { Note } from './OutputView'
@@ -93,9 +94,11 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
 
 export function Report({ doc, results, close }: { doc: Notebook; results: Outputs; close: () => void }) {
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
-  const cells = doc.cells.filter((c) => reportable(c, results))
+  const blocks = executionBlocks(doc)
+  const cells = doc.cells.filter((c) => !blocks.has(c.id) && reportable(c, results))
   const unavailable = doc.cells.some(
     (c) =>
+      !blocks.has(c.id) &&
       !['data', 'markdown', 'parameter'].includes(c.type) &&
       (!results[c.id] || results[c.id].error || results[c.id].stale),
   )

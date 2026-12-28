@@ -16,7 +16,14 @@ function setup(appMode = false) {
   }))
   const props = {
     navigation: { jump, mode: appMode ? 'app' : 'edit', appMode },
-    workspace: { createNotebook, run, state: { doc: { cells } }, books: [] },
+    workspace: {
+      createNotebook,
+      run,
+      canRun: true,
+      blocks: new Map(),
+      state: { doc: { cells } },
+      books: [],
+    },
     files: { busy: false },
     add,
   } as unknown as PaletteProps

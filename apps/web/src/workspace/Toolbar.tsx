@@ -132,7 +132,7 @@ export function Toolbar({ navigation, workspace }: Props) {
         <Button
           size="sm"
           className="ml-1.5 h-9 min-w-32 gap-2 rounded-lg text-cell font-semibold has-[>svg]:px-3.5 max-[690px]:ml-1 max-[690px]:min-w-0 max-[690px]:gap-1 max-[690px]:text-xs max-[420px]:px-2! max-[390px]:[&_svg]:hidden [&_svg]:size-3.5!"
-          disabled={!running && !doc.cells.some((c) => c.type !== 'markdown')}
+          disabled={!running && !workspace.canRun}
           aria-keyshortcuts={running ? undefined : ariaShortcut('run')}
           title={
             running

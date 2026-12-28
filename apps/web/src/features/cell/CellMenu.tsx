@@ -4,6 +4,8 @@ import type { CellType } from '@trame/domain'
 import {
   ArrowDown,
   Play,
+  PauseCircle,
+  PlayCircle,
   Braces,
   History,
   ChevronUp,
@@ -70,9 +72,13 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
           <Settings2 />
           {view.settings.open ? 'Fermer les réglages' : 'Configurer'}
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={actions.toggleDisabled} disabled={view.running}>
+          {cell.disabled ? <PlayCircle /> : <PauseCircle />}
+          {cell.disabled ? 'Réactiver la cellule' : 'Désactiver la cellule'}
+        </DropdownMenuItem>
         {compact && (
           <>
-            <DropdownMenuItem onSelect={actions.run} disabled={view.running}>
+            <DropdownMenuItem onSelect={actions.run} disabled={view.running || !!view.blocker}>
               <Play />{' '}
               <span className="truncate">
                 {cell.type === 'chart' ? 'Actualiser le graphique' : 'Actualiser le tableau'}
@@ -122,7 +128,7 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
           </DropdownMenuItem>
         )}
         {cell.type === 'data' && (
-          <DropdownMenuItem onSelect={replace}>
+          <DropdownMenuItem onSelect={replace} disabled={!!cell.disabled}>
             <FileInput />
             Remplacer les données
           </DropdownMenuItem>

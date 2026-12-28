@@ -11,8 +11,13 @@ function reportError(error: unknown) {
   toast.error(asError(error))
 }
 
-export function cellCommands(cell: Cell, index: number, session: CellSession) {
-  const preview = () => session.previewChart(cell.id).catch(reportError)
+export function cellCommands(
+  cell: Cell,
+  index: number,
+  session: CellSession,
+  blocked = !!cell.disabled,
+) {
+  const preview = () => !blocked && session.previewChart(cell.id).catch(reportError)
 
   function send(command: Command) {
     try {
@@ -39,7 +44,7 @@ export function cellCommands(cell: Cell, index: number, session: CellSession) {
   function updateTable(source: string) {
     try {
       session.dispatch({ type: 'update', id: cell.id, patch: { source } })
-      void session.run(cell.id).catch(reportError)
+      if (!blocked) void session.run(cell.id).catch(reportError)
     } catch (error) {
       reportError(error)
     }
@@ -86,7 +91,7 @@ export function cellCommands(cell: Cell, index: number, session: CellSession) {
     // Le formulaire affiche les erreurs de validation sans perdre le brouillon.
     session.dispatch({ type: 'update', id: cell.id, patch })
     if (cell.type === 'chart') void preview()
-    if (cell.type === 'parameter') void session.run(cell.id).catch(reportError)
+    if (!blocked && cell.type === 'parameter') void session.run(cell.id).catch(reportError)
   }
 
   function chooseChartKind(kind: ChartConfig['kind']) {
@@ -98,6 +103,14 @@ export function cellCommands(cell: Cell, index: number, session: CellSession) {
   return {
     move: (n: number) => send({ type: 'move', id: cell.id, index: index + n }),
     stop: () => session.stop(),
+    toggleDisabled() {
+      const current = session.snapshot()
+      const target = current.doc.cells.find((c) => c.id === cell.id)
+      if (!target || target.disabled !== cell.disabled || current.running) return
+      send({ type: 'update', id: cell.id, patch: { disabled: cell.disabled ? undefined : true } })
+      if (current.interactive && !cell.disabled && cell.type !== 'markdown')
+        toast.info('Cellule désactivée. La mémoire partagée du mode interactif a été réinitialisée.')
+    },
     update,
     attachImage,
     updateTable,

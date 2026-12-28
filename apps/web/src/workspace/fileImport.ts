@@ -25,6 +25,7 @@ export async function readImport(
 ): Promise<FileContents> {
   const previous = doc.cells.find((c) => c.id === target.replace)
   if (target.replace && !previous) throw new Error('La destination de cet import a changé.')
+  if (previous?.disabled) throw new Error('Réactivez la cellule avant de remplacer son contenu.')
   if (previous?.parquet || /\.parquet$/i.test(file.name)) {
     if (previous?.type === 'data' && !previous.parquet)
       throw new Error(

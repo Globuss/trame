@@ -126,3 +126,14 @@ describe('Modifier les données et le graphique', () => {
     expect(chartRows(makeCell('python', 'ventes', 'code'), old)).toEqual(old)
   })
 })
+
+it('suspend et réactive depuis le menu sans perdre les liaisons ni exécuter de code', () => {
+  const source = makeCell('python', 'source_a', '42')
+  const consumer = makeCell('typescript', 'total', 'source_a * 2', [source.id])
+  const { commands, cell, kernel } = setup(consumer, source)
+  commands().toggleDisabled()
+  expect(cell()).toEqual({ ...consumer, disabled: true })
+  commands().toggleDisabled()
+  expect(cell()).toEqual(consumer)
+  expect(kernel.run).not.toHaveBeenCalled()
+})

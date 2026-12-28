@@ -86,6 +86,18 @@ describe('Références Markdown', () => {
     expect(displayValue(doc, outputs, 'total_ht')).toBe('Calcul en erreur (total_ht)')
   })
 
+  it('masque la valeur des paramètres désactivés et exclut les branches suspendues du rapport', () => {
+    const paused: Notebook = {
+      ...doc,
+      cells: doc.cells.map((c) => (['d', 'p', 'm'].includes(c.id) ? { ...c, disabled: true } : c)),
+    }
+    const results = { p: result(99), a: result('ancien total') }
+    expect(displayValue(paused, results, 'objectif')).toBe('Cellule désactivée (objectif)')
+    const html = renderToStaticMarkup(createElement(Report, { doc: paused, results, close() {} }))
+    expect(html).not.toMatch(/ancien total|synthese|objectif|total_ht|Des calculs sont manquants/)
+    expect(html).toContain('Ajoutez une note')
+  })
+
   it('rend le texte injecté littéralement sans créer de HTML, lien, formatage ou nouvelle interpolation', () => {
     const unsafe = '<em>privé</em> [clic](https://example.test/) **gras** {{ objectif }}'
     const html = renderToStaticMarkup(

@@ -6,7 +6,7 @@ import { useCellSettings } from './useCellSettings'
 
 // Un seul parcours du graphe pour toutes les cellules.
 export function indexCells(cells: readonly Cell[]) {
-  const names = new Map(cells.map((cell) => [cell.id, cell.name]))
+  const byId = new Map(cells.map((cell) => [cell.id, cell]))
   const consumers = new Map<string, Cell[]>()
   for (const cell of cells) {
     for (const input of cell.dependsOn) {
@@ -15,12 +15,13 @@ export function indexCells(cells: readonly Cell[]) {
       else consumers.set(input, [cell])
     }
   }
-  return { names, consumers }
+  return { byId, consumers }
 }
 
 export type CellViewInput = {
   links: ReturnType<typeof indexCells>
   cell: Cell
+  blockedBy?: string
   index: number
   doc: Notebook
   results: Record<string, Output>
@@ -32,6 +33,7 @@ export type CellViewInput = {
 }
 
 export type CellViewProps = CellViewInput & {
+  jump: (id: string) => void
   convert: (type: CellType, source: string) => void
   onNext: () => void
   upload: (csv?: string) => void
@@ -49,6 +51,7 @@ export type CellViewProps = CellViewInput & {
 
 export function useCellView({
   cell,
+  blockedBy,
   index,
   doc,
   results,
@@ -60,7 +63,8 @@ export function useCellView({
   links,
   ...callbacks
 }: CellViewProps) {
-  const out = results[cell.id]
+  const blocker = cell.disabled ? cell : blockedBy ? links.byId.get(blockedBy) : undefined
+  const out = blocker ? undefined : results[cell.id]
   const settings = useCellSettings(cell.type === 'parameter' && autoFocus, reading)
   const [collapsed, collapse] = useState(false)
   const [editing, edit] = useState(cell.type === 'markdown' && !cell.source)
@@ -68,7 +72,7 @@ export function useCellView({
   const executing = execution === 'running'
   const consumers = links.consumers.get(cell.id) ?? []
   const inputs = cell.dependsOn
-    .map((id) => links.names.get(id))
+    .map((id) => links.byId.get(id)?.name)
     .filter(Boolean)
     .join(', ')
 
@@ -79,6 +83,7 @@ export function useCellView({
     doc,
     results,
     out,
+    blocker,
     running: execution !== 'idle',
     reading,
     autoFocus,
@@ -89,16 +94,17 @@ export function useCellView({
     executing,
     inputs,
     consumers,
+    links,
     isolated,
     ready: out && !out.error && !out.stale,
     actions: {
       ...callbacks,
-      ...cellCommands(cell, index, session),
+      ...cellCommands(cell, index, session, !!blocker),
       toggleCollapse: () => collapse(!collapsed),
       startEditing: () => edit(true),
       finishEditing: () => edit(false),
       toggleDataEditor() {
-        if (editing) callbacks.run()
+        if (editing && !blocker) callbacks.run()
         edit(!editing)
       },
       next() {

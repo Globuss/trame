@@ -1,3 +1,4 @@
+import { ExecutionNotice } from './cell/ExecutionNotice'
 import { readable } from './labels'
 import { Disclosure } from '@/components/ui/disclosure'
 import { types } from '@/lib/templates'
@@ -14,6 +15,7 @@ import { useCellView, type CellViewProps } from './cell/useCellView'
 export function CellView(props: CellViewProps) {
   const view = useCellView(props)
   const { cell, reading, editing, collapsed, executing, actions } = view
+  if (reading && view.blocker) return null
   const isParam = cell.type === 'parameter'
   const isChart = cell.type === 'chart'
   const visual =
@@ -41,6 +43,7 @@ export function CellView(props: CellViewProps) {
   if (cell.type === 'markdown' && (!editing || reading)) {
     return (
       <NotePreview view={view} menu={menu}>
+        <ExecutionNotice view={view} />
         {settings}
       </NotePreview>
     )
@@ -53,6 +56,7 @@ export function CellView(props: CellViewProps) {
       aria-label={types[cell.type] + ' ' + cell.name}
     >
       {!reading && !visual && <CellToolbar view={view}>{menu}</CellToolbar>}
+      <ExecutionNotice view={view} />
       {!visual && settings}
       {reading && !isParam && !isChart && (
         <div className="animate-in fade-in duration-150 px-6 pt-5 pb-2 text-[1.0625rem] font-semibold tracking-tight text-heading wrap-anywhere @max-[720px]:px-4">
@@ -61,14 +65,16 @@ export function CellView(props: CellViewProps) {
       )}
       <Disclosure open={reading || (!collapsed && !(isParam && view.settings.open))}>
         {isParam ? (
-          <ParameterField cell={cell} session={props.session} disabled={reading} />
+          <ParameterField cell={cell} session={props.session} disabled={reading || !!cell.disabled} />
         ) : (
           <>
             {!reading && <LinkedFunctions view={view} />}
             {!reading && !isChart && (cell.type !== 'data' || editing) && <CellEditor view={view} />}
-            <CellOutput view={view} visual={visual}>
-              {visual && settings}
-            </CellOutput>
+            {!view.blocker && (
+              <CellOutput view={view} visual={visual}>
+                {visual && settings}
+              </CellOutput>
+            )}
             <PublishedFunctions view={view} />
             {!reading && <DependencySummary view={view} />}
           </>

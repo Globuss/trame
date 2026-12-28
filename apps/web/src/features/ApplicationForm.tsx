@@ -14,8 +14,8 @@ type Props = {
 
 export function ApplicationForm({ session, state, untrusted, upload }: Props) {
   const { doc, results, running } = state
-  const fields = doc.cells.filter((c) => c.type === 'parameter')
-  const files = doc.cells.filter((c) => c.type === 'data')
+  const fields = doc.cells.filter((c) => c.type === 'parameter' && !c.disabled)
+  const files = doc.cells.filter((c) => c.type === 'data' && !c.disabled)
   const attached = (cell: Cell) => !!cell.source.trim() || session.hasFile(cell.id)
   const missing = files.filter((c) => !attached(c)).length
   const stale = doc.cells.some((c) => results[c.id]?.stale)

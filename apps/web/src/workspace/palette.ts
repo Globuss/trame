@@ -46,7 +46,7 @@ type Item = {
 function actions({ navigation, workspace, files }: PaletteProps) {
   const { mode, appMode, switchView, openPanel, setOverlay } = navigation
   const {
-    state: { running, doc, interactive },
+    state: { running, interactive },
     run,
   } = workspace
   const items: Item[] = []
@@ -127,7 +127,7 @@ function actions({ navigation, workspace, files }: PaletteProps) {
       icon: AppWindow,
       perform: () => switchView('app'),
     })
-  if (!running && doc.cells.some((c) => c.type !== 'markdown')) {
+  if (!running && workspace.canRun) {
     if (!appMode)
       items.push({
         id: 'run',
@@ -185,14 +185,20 @@ export function paletteIndex(props: PaletteProps) {
   groups.push(
     group(
       'Cellules',
-      doc.cells.map(({ name, id, type }, index) => ({
-        id: 'cell-' + id,
-        title: readable(name),
-        type,
-        number: index + 1,
-        keywords: name + ' ' + types[type] + ' #' + (index + 1),
-        perform: () => navigation.jump(id),
-      })),
+      doc.cells.flatMap(({ name, id, type }, index) =>
+        navigation.reading && props.workspace.blocks.has(id)
+          ? []
+          : [
+              {
+                id: 'cell-' + id,
+                title: readable(name),
+                type,
+                number: index + 1,
+                keywords: name + ' ' + types[type] + ' #' + (index + 1),
+                perform: () => navigation.jump(id),
+              },
+            ],
+      ),
       12,
     ),
     group(

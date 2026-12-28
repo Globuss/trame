@@ -251,7 +251,9 @@ export function useFileImport(
     if (text !== undefined) return paste(text, { index, replace: id, pastedSource: text })
     const current = session.snapshot().doc.cells.find((cell) => cell.id === id)
     askImport(
-      current?.type === 'markdown' && !current.source ? { index, replace: id } : { index: index + 1 },
+      current?.type === 'markdown' && !current.disabled && !current.source
+        ? { index, replace: id }
+        : { index: index + 1 },
     )
   }
 

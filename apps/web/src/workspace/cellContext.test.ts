@@ -60,7 +60,7 @@ describe('Limiter le rendu aux cellules concernées', () => {
     }).notebook
     const updated = select(renamed)
     expect(updated).not.toBe(initial)
-    expect(updated.links.names.get(table.id)).toBe('ventes_2026')
+    expect(updated.links.byId.get(table.id)?.name).toBe('ventes_2026')
     const moved = applyCommand(renamed, { type: 'move', id: table.id, index: 1 }).notebook
     expect(select(moved).doc.cells[0].id).toBe(query.id)
     const unlinked = applyCommand(moved, {
@@ -84,4 +84,17 @@ describe('Limiter le rendu aux cellules concernées', () => {
     }).notebook
     expect(select(next).doc.cells[0].source).toBe(source(0))
   })
+})
+
+it('propage les désactivations au contexte partagé de l’éditeur', () => {
+  const doc = notebook()
+  const select = createCellContext()
+  const initial = select(doc)
+  const after = applyCommand(doc, {
+    type: 'update',
+    id: doc.cells[0].id,
+    patch: { disabled: true },
+  }).notebook
+  expect(select(after)).not.toBe(initial)
+  expect(select(after).doc.cells[0].disabled).toBe(true)
 })

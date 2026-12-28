@@ -5,6 +5,7 @@ import { readable } from '@/features/labels'
 import {
   CircleAlert,
   CircleHelp,
+  PauseCircle,
   History,
   Search,
   LoaderCircle,
@@ -26,8 +27,11 @@ type Props = { navigation: Navigation; workspace: Workspace; files: FileImport }
 
 export function Sidebar({ navigation, workspace, files }: Props) {
   const { side, toggleSide, active, jump, togglePanel, panel, setOverlay, appMode } = navigation
-  const { state, session } = workspace
+  const { state, session, blocks } = workspace
   const { doc } = state
+  const visible = (c: Cell) =>
+    !(navigation.reading && blocks.has(c.id)) &&
+    !(appMode && (c.type === 'data' || c.type === 'parameter'))
   const { busy, askImport } = files
   return (
     <>
@@ -105,21 +109,32 @@ export function Sidebar({ navigation, workspace, files }: Props) {
             >
               <BookList workspace={workspace} />
             </NavigationGroup>
-            <NavigationGroup title="Sommaire" current={active} count={doc.cells.length} outline>
-              {doc.cells.map((c, i) => (
-                <OutlineItem
-                  key={c.id}
-                  name={c.name}
-                  id={c.id}
-                  index={i}
-                  type={c.type}
-                  active={active === c.id}
-                  stale={state.results[c.id]?.stale}
-                  failed={!!state.results[c.id]?.error}
-                  running={state.running === c.id}
-                  jump={jump}
-                />
-              ))}
+            <NavigationGroup
+              title="Sommaire"
+              current={active}
+              count={doc.cells.filter(visible).length}
+              outline
+            >
+              {doc.cells.map(
+                (c, i) =>
+                  visible(c) && (
+                    <OutlineItem
+                      key={c.id}
+                      name={c.name}
+                      id={c.id}
+                      index={i}
+                      type={c.type}
+                      status={
+                        c.disabled ? 'Désactivée' : blocks.has(c.id) ? 'Calcul suspendu' : undefined
+                      }
+                      active={active === c.id}
+                      stale={state.results[c.id]?.stale}
+                      failed={!!state.results[c.id]?.error}
+                      running={state.running === c.id}
+                      jump={jump}
+                    />
+                  ),
+              )}
               {!doc.cells.length && <p className="pl-2 text-sidebar-label">Aucune cellule</p>}
             </NavigationGroup>
           </div>
@@ -157,6 +172,7 @@ type OutlineProps = Pick<Cell, 'id' | 'name' | 'type'> & {
   index: number
   active: boolean
   stale?: boolean
+  status?: string
   failed: boolean
   running: boolean
   jump: Navigation['jump']
@@ -168,6 +184,7 @@ const OutlineItem = memo(function OutlineItem({
   type,
   index,
   active,
+  status,
   stale,
   failed,
   running,
@@ -183,7 +200,9 @@ const OutlineItem = memo(function OutlineItem({
       <span className="truncate" title={'Cellule ' + (index + 1) + ', ' + name}>
         {readable(name)}
       </span>
-      {failed ? (
+      {status ? (
+        <PauseCircle role="img" aria-label={status} className="ml-auto shrink-0 text-sidebar-label!" />
+      ) : failed ? (
         <CircleAlert role="img" aria-label="En erreur" className="ml-auto shrink-0 text-negative!" />
       ) : stale ? (
         <span

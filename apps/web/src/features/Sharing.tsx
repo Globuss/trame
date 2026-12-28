@@ -73,12 +73,22 @@ export function Sharing({
   const [includeData, include] = useState(false)
   const tables = doc.cells.filter((c) => c.type === 'data')
   const embedded = tables.filter((c) => !!c.source.trim())
-  const required = tables.length - (includeData ? embedded.length : 0)
-  const parameters = doc.cells.filter((c) => c.type === 'parameter')
-  const imageNotice = doc.cells.some((c) => c.images) && (
-    <p className="text-xs leading-relaxed text-subtle">
-      Les images des notes sont incluses, y compris leurs éventuelles métadonnées de localisation.
-    </p>
+  const required = tables.filter((c) => !c.disabled && (!includeData || !c.source.trim())).length
+  const parameters = doc.cells.filter((c) => c.type === 'parameter' && !c.disabled)
+  const notice = (
+    <>
+      {doc.cells.some((c) => c.disabled) && (
+        <p className="text-xs leading-relaxed text-subtle">
+          Les cellules désactivées restent dans les fichiers de travail et les applications. Le rapport
+          PDF les exclut.
+        </p>
+      )}
+      {doc.cells.some((c) => c.images) && (
+        <p className="text-xs leading-relaxed text-subtle">
+          Les images des notes sont incluses, y compris leurs éventuelles métadonnées de localisation.
+        </p>
+      )}
+    </>
   )
   const save = (format: keyof typeof formats | 'app') => {
     try {
@@ -122,11 +132,13 @@ export function Sharing({
                   <li className="flex items-center justify-between gap-2 py-1" key={c.id}>
                     <code className="truncate">{c.name}</code>
                     <span className="shrink-0 text-muted-foreground">
-                      {c.parquet
-                        ? 'Parquet à relier'
-                        : includeData && c.source.trim()
-                          ? 'Inclus'
-                          : 'Tableau à fournir'}
+                      {c.disabled
+                        ? 'Désactivé'
+                        : c.parquet
+                          ? 'Parquet à relier'
+                          : includeData && c.source.trim()
+                            ? 'Inclus'
+                            : 'Tableau à fournir'}
                     </span>
                   </li>
                 ))}
@@ -149,7 +161,7 @@ export function Sharing({
             partager. Les résultats, le journal et les fichiers Parquet restent ici.
           </p>
         </div>
-        {imageNotice}
+        {notice}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" className="mr-auto" onClick={() => configure(false)}>
             Retour
@@ -169,7 +181,7 @@ export function Sharing({
       close={close}
       body="Choisissez ce que la personne pourra faire avec votre travail. Aucun fichier n’est envoyé automatiquement."
     >
-      {imageNotice}
+      {notice}
       <div className="grid gap-2">
         <button className={fileFormat} onClick={() => configure(true)}>
           <AppWindow />

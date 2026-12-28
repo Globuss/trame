@@ -2,6 +2,7 @@ import * as ui from '@/components/ui/notebook'
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Search, Network, SlidersHorizontal, Columns2, ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
+import { executionBlocks } from '@/lib/executionPlan'
 import { planExecution, type Cell } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
@@ -439,6 +440,7 @@ function Graph({
   jump,
 }: Pick<ReturnType<Session['snapshot']>, 'doc' | 'results'> & Pick<Props, 'jump'>) {
   const lookup = new Map(doc.cells.map((c) => [c.id, c]))
+  const blocks = executionBlocks(doc)
   const order = [
     ...planExecution(doc),
     ...doc.cells.filter((c) => c.type === 'markdown').map((c) => c.id),
@@ -477,16 +479,20 @@ function Graph({
                     <Tile c={c} click={() => jump(id)}>
                       <small>
                         {types[c.type]}
-                        {c.type !== 'markdown' && (
-                          <span className="ml-2">
-                            {r?.stale
-                              ? 'À relancer'
-                              : r?.error
-                                ? 'Erreur'
-                                : r
-                                  ? r.ms + ' ms'
-                                  : 'Non calculé'}
-                          </span>
+                        {blocks.has(id) ? (
+                          <span className="ml-2">{c.disabled ? 'Désactivée' : 'Calcul suspendu'}</span>
+                        ) : (
+                          c.type !== 'markdown' && (
+                            <span className="ml-2">
+                              {r?.stale
+                                ? 'À relancer'
+                                : r?.error
+                                  ? 'Erreur'
+                                  : r
+                                    ? r.ms + ' ms'
+                                    : 'Non calculé'}
+                            </span>
+                          )
                         )}
                       </small>
                     </Tile>

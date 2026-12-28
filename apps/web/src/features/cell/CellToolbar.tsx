@@ -41,7 +41,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
   const kind = isChart ? readConfig(cell).kind : undefined
   return (
     <div className="flex h-11 items-center gap-1.5 border-b bg-background animate-in fade-in duration-150 ease-paper px-2.5 text-xs last:border-0 @max-[545px]:gap-1 @max-[545px]:px-1.5">
-      {!isMd && !isParam && (
+      {!isMd && !isParam && !view.blocker && (
         <IconButton
           className="size-7 rounded-md text-primary hover:bg-active hover:text-primary [&>svg]:size-3.5!"
           disabled={!!running && !executing}
@@ -90,6 +90,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         ) : out?.stale ? (
           <span className="mr-1 text-xs text-warning @max-[545px]:text-caption">À relancer</span>
         ) : (
+          out &&
           ready &&
           !isParam &&
           !isData &&
@@ -120,7 +121,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         )}
         {isData && (
           <>
-            <IconButton label="Remplacer les données" onClick={replace}>
+            <IconButton label="Remplacer les données" disabled={!!cell.disabled} onClick={replace}>
               <FileInput />
             </IconButton>
             {!cell.parquet && (

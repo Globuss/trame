@@ -114,7 +114,7 @@ export function CellOutput({
 
 export function PublishedFunctions({ view }: { view: CellViewState }) {
   const { out, ready, reading, actions } = view
-  if (!ready) return null
+  if (!ready || !out) return null
   return out.functions?.map((fn) => (
     <div key={fn.name} className={ui.fnRow}>
       <div>

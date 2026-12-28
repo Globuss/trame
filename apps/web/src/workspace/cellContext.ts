@@ -15,6 +15,7 @@ function matches(item: Cell, current: Cell) {
     item.name === current.name &&
     item.engine === current.engine &&
     item.parquet === current.parquet &&
+    item.disabled === current.disabled &&
     item.source === contextSource(current) &&
     item.dependsOn.length === current.dependsOn.length &&
     item.dependsOn.every((id, i) => id === current.dependsOn[i])
