@@ -1,7 +1,6 @@
 import { shortcutText } from '@/lib/shortcuts'
-import { useRef, useState } from 'react'
-import { FileText, FileUp, Layers3, Pencil, SlidersHorizontal } from 'lucide-react'
-import { toast } from 'sonner'
+import { useRef } from 'react'
+import { FileText, Layers3, Pencil, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
 import { AddBlock } from '@/features/Common'
@@ -13,6 +12,7 @@ import { RunnerControl } from '@/runners/RunnerControl'
 import { emptyNote } from './cellPlans'
 import { Horizon } from './Horizon'
 import { NotebookCells } from './NotebookCells'
+import { NotebookDropArea } from './NotebookDropArea'
 import type { CellCommands } from './cellCommands'
 import type { FileImport } from './useFileImport'
 import type { Navigation } from './useNavigation'
@@ -26,7 +26,6 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
   const { doc } = state
   const { askImport, busy, importFile } = files
   const { add } = commands
-  const [dropping, showDrop] = useState(false)
   const titleButton = useRef<HTMLButtonElement>(null)
   const intro = doc.cells[0]
   const missingCell = doc.cells.find((c) => missingKernel(c, state.environment))
@@ -40,38 +39,12 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
     !(intro?.type === 'markdown' && intro.source.includes('\n'))
   const firstSteps = !reading && emptyNote(doc)
   return (
-    <div
-      className="@container relative isolate min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain scroll-pt-4 bg-canvas"
-      ref={notebook}
-      onDragOverCapture={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return
-        e.preventDefault()
-        e.stopPropagation()
-        e.dataTransfer.dropEffect = reading || busy ? 'none' : 'copy'
-        if (!reading && !busy) showDrop(true)
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) showDrop(false)
-      }}
-      onDropCapture={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return
-        e.preventDefault()
-        e.stopPropagation()
-        showDrop(false)
-        if (reading || busy) return
-        if (e.dataTransfer.files.length !== 1) {
-          toast.error('Déposez un seul fichier à la fois.')
-          return
-        }
-        void importFile(e.dataTransfer.files[0], { index: doc.cells.length })
-      }}
+    <NotebookDropArea
+      notebook={notebook}
+      disabled={reading || !!navigation.overlay}
+      busy={busy}
+      onFile={(file) => void importFile(file, { index: doc.cells.length })}
     >
-      {dropping && (
-        <div className="pointer-events-none sticky top-4 z-10 mx-auto -mb-13 flex h-13 w-9/10 items-center justify-center gap-2 rounded-lg border border-dashed border-primary bg-active text-primary">
-          <FileUp />
-          Déposer le fichier pour l’importer
-        </div>
-      )}
       {cover && <Horizon />}
       <main
         id="document"
@@ -212,6 +185,6 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
           </div>
         )}
       </main>
-    </div>
+    </NotebookDropArea>
   )
 }

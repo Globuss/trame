@@ -1,7 +1,9 @@
 import { createElement, type ComponentProps, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { ImportDialog } from './Panels'
+import { ImportDialog } from './ImportDialog'
+import { FileDropZone } from './FileDropZone'
+import { DropOverlay } from '@/workspace/NotebookDropArea'
 
 // Le contenu du formulaire est indépendant du portail et du focus gérés par Radix.
 vi.mock('@/components/ui/dialog', () => {
@@ -29,6 +31,41 @@ function render(options: Partial<ComponentProps<typeof ImportDialog>> = {}) {
     }),
   )
 }
+
+describe('Indications de dépôt de fichiers', () => {
+  it('garde une seule cible de sélection au clavier et nomme les formats attendus', () => {
+    const zone = renderToStaticMarkup(
+      createElement(FileDropZone, { state: 'idle', choose: vi.fn(), busy: false, formats: 'CSV' }),
+    )
+    expect(zone.match(/<button\b/g)).toHaveLength(1)
+    expect(zone).toMatch(/aria-label="Choisir un fichier" aria-describedby="([^"]+)".*id="\1"[^>]*>CSV</)
+    expect(zone).toContain('<svg aria-hidden="true"')
+    expect(zone).toContain('role="status"></span>')
+  })
+
+  it.each([
+    ['ready', 'Relâchez pour importer'],
+    ['multiple', 'Déposez un seul fichier à la fois.'],
+  ] as const)('annonce la même consigne dans les deux zones en état %s', (state, message) => {
+    const layer = renderToStaticMarkup(createElement(DropOverlay, { state, busy: false }))
+    const zone = renderToStaticMarkup(
+      createElement(FileDropZone, { state, choose: vi.fn(), busy: false }),
+    )
+    expect(layer).toContain('data-active=')
+    expect(zone).toContain('data-' + state + '=')
+    for (const html of [zone, layer]) {
+      expect(html.slice(html.indexOf('role="status"'))).toContain(message)
+    }
+  })
+
+  it('masque la consigne au repos et signale une lecture en cours', () => {
+    const layer = (busy: boolean) =>
+      renderToStaticMarkup(createElement(DropOverlay, { state: 'idle', busy }))
+    expect(layer(false)).toContain('aria-hidden="true"')
+    expect(layer(false)).not.toContain('Lecture du fichier')
+    expect(layer(true)).toContain('Lecture du fichier…')
+  })
+})
 
 describe('Importer des données depuis le carnet', () => {
   it('propose le sélecteur et le collage au clavier avant les limites de formats', () => {
