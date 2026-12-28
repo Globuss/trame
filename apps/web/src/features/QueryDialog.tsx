@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { ListFilter, Play, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -6,18 +6,67 @@ import { calculations, columnsOf, makeQuery, type Calculation } from '@/lib/sql-
 import { asError } from '@/lib/session'
 import { Modal } from './Panels'
 import { IconButton } from './Common'
+import './explorer.css'
+
+export const sqlEngines = { sqlite: 'SQLite', duckdb: 'DuckDB' } as const
+export type SqlEngine = keyof typeof sqlEngines
+
+export function SqlEngineField({
+  engine,
+  onChange,
+  requireDuckDB = false,
+}: {
+  engine: SqlEngine
+  onChange: (engine: SqlEngine) => void
+  requireDuckDB?: boolean
+}) {
+  const id = useId()
+  return (
+    <fieldset className="sql-engine-field" aria-describedby={id}>
+      <legend>Moteur SQL</legend>
+      <div>
+        {(Object.keys(sqlEngines) as SqlEngine[]).map((value) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name={id}
+              value={value}
+              checked={engine === value}
+              disabled={value === 'sqlite' && requireDuckDB}
+              onChange={() => onChange(value)}
+            />
+            {sqlEngines[value]}
+          </label>
+        ))}
+      </div>
+      <p className="muted" id={id} aria-live="polite">
+        {requireDuckDB
+          ? 'Cette source Parquet nécessite DuckDB. Chaque requête est isolée.'
+          : engine === 'duckdb'
+            ? 'Analyse en mémoire avec médiane. Chaque requête reste isolée, même en mode interactif.'
+            : 'Moteur par défaut. En mode interactif, les tables créées restent disponibles.'}
+      </p>
+    </fieldset>
+  )
+}
 
 export function QueryDialog({
   name,
   rows,
   close,
   create,
+  initialEngine = 'sqlite',
+  requireDuckDB = false,
 }: {
   name: string
   rows: Record<string, unknown>[]
   close: () => void
-  create: (source: string, run: boolean) => void
+  create: (source: string, run: boolean, engine: SqlEngine) => void
+  initialEngine?: SqlEngine
+  requireDuckDB?: boolean
 }) {
+  const [selectedEngine, setEngine] = useState(initialEngine)
+  const engine = requireDuckDB ? 'duckdb' : selectedEngine
   const columns = useMemo(() => columnsOf(rows), [rows])
   const measures = columns.filter((c) => c.kind === 'Nombre')
   const filters = columns.filter((c) => c.kind === 'Nombre' || c.kind === 'Texte')
@@ -30,7 +79,7 @@ export function QueryDialog({
   let sql = '',
     error = ''
   try {
-    sql = makeQuery(name, columns, { calculation, measure, group, filter })
+    sql = makeQuery(name, columns, { calculation, measure, group, filter, engine })
   } catch (e) {
     error = asError(e)
   }
@@ -47,6 +96,7 @@ export function QueryDialog({
       <div className="query-builder">
         <details className="query-fields">
           <summary>
+            {requireDuckDB && 'Aperçu · '}
             {rows.length.toLocaleString('fr-FR')} ligne{rows.length > 1 ? 's' : ''} · {columns.length}{' '}
             colonne{columns.length > 1 ? 's' : ''}
           </summary>
@@ -59,6 +109,12 @@ export function QueryDialog({
             ))}
           </dl>
         </details>
+        {requireDuckDB && (
+          <p className="muted">
+            Les types sont déduits de l’aperçu. Le calcul porte sur le fichier complet.
+          </p>
+        )}
+        <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requireDuckDB} />
         <div className="flex flex-wrap gap-3">
           <label className="form-field">
             Résultat
@@ -73,9 +129,12 @@ export function QueryDialog({
                 <option
                   key={key}
                   value={key}
-                  disabled={!measures.length && !['rows', 'count'].includes(key)}
+                  disabled={
+                    (!measures.length && !['rows', 'count'].includes(key)) ||
+                    (key === 'median' && engine !== 'duckdb')
+                  }
                 >
-                  {title}
+                  {key === 'median' && engine !== 'duckdb' ? 'Médiane (DuckDB)' : title}
                 </option>
               ))}
             </select>
@@ -173,10 +232,10 @@ export function QueryDialog({
         )}
       </div>
       <DialogFooter>
-        <Button variant="outline" disabled={!sql} onClick={() => create(sql, false)}>
+        <Button variant="outline" disabled={!sql} onClick={() => create(sql, false, engine)}>
           Créer sans exécuter
         </Button>
-        <Button disabled={!sql} onClick={() => create(sql, true)}>
+        <Button disabled={!sql} onClick={() => create(sql, true, engine)}>
           <Play /> Créer et exécuter
         </Button>
       </DialogFooter>

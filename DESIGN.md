@@ -70,6 +70,8 @@ Employer les verbes « Importer », « Exécuter », « Remplacer » et « Expor
 
 ## Du tableau à la provenance
 
+Indiquer le moteur sur la cellule SQL. Le formulaire de requête et les réglages utilisent le même sélecteur. Quand une source Parquet est liée, sélectionner DuckDB et expliquer pourquoi SQLite est indisponible. Distinguer l’aperçu limité à 50 lignes du fichier interrogé. Proposer le graphique sur la sortie SQL pour éviter de présenter l’échantillon comme un total.
+
 Dans le pied du tableau, regrouper les actions **Interroger en SQL** et **Graphique** avant la pagination et le téléchargement. Sur un petit écran, conserver le nom accessible complet quand le bouton est réduit à **SQL**. Le formulaire de requête montre les types détectés à la demande, le calcul choisi et son SQL. L’utilisateur choisit séparément de créer ou de créer et exécuter.
 
 Le numéro de version dans l’entête ouvre **Données et fonctions**. Le panneau présente les mêmes tableaux triables que le carnet. Distinguer visuellement un résultat historique, sa copie dans une nouvelle cellule et le résultat actif. Une fonction liée affiche sa signature en police monospace, le langage d’origine, la cellule et le numéro de version. Réserver la couleur verte aux actions et aux indications de calcul réussi.

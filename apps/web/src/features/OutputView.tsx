@@ -114,7 +114,7 @@ export function OutputView({
   if (isChart && rows?.length) return <Plot rows={rows} config={chartConfig(cell)} />
   const simple = typeof value === 'number',
     text = typeof value === 'string'
-  const small = rows && rows.length <= 1000 && !output.stale ? rows : null
+  const small = rows && rows.length <= 1000 && !output.stale && !cell.parquet ? rows : null
   const graph = suggestChart(small)
   const fields = Object.keys(small?.[0] ?? {})
   const lat = fields.find((k) => /^(lat|latitude)$/i.test(k)),
@@ -161,7 +161,13 @@ export function OutputView({
         </div>
       )}
       {view === 'Tableau' && rows ? (
-        <DataTable rows={rows} name={cell.name} onSql={onSql} onChart={onChart} onEdit={onEdit} />
+        <DataTable
+          rows={rows}
+          name={cell.parquet ? cell.name + '_apercu' : cell.name}
+          onSql={onSql}
+          onChart={onChart}
+          onEdit={onEdit}
+        />
       ) : view === 'Position' && small && lat && lon ? (
         <Coordinates rows={small} lat={lat} lon={lon} />
       ) : (view === 'Courbe' || view === 'Barres') && small ? (

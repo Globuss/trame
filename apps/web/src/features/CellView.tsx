@@ -1,6 +1,7 @@
 import { useState, Suspense, lazy, type ReactNode } from 'react'
 import { Note, OutputView } from './OutputView'
 import { ParameterField, ParameterSettings } from './Parameter'
+import { SqlEngineField, sqlEngines, type SqlEngine } from './QueryDialog'
 import {
   ArrowUp,
   ArrowRightLeft,
@@ -100,15 +101,20 @@ function CellSettings({
   cell: Cell
   doc: Notebook
   results: DocState['results']
-  save: (patch: Partial<Pick<Cell, 'source' | 'name' | 'dependsOn'>>) => void
+  save: (patch: Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'engine'>>) => void
   onClose: () => void
 }) {
   const [name, setName] = useState(cell.name)
   const [deps, setDeps] = useState(cell.dependsOn)
+  const [preferred, setEngine] = useState<SqlEngine>(cell.engine ?? 'sqlite')
+  const requiresDuckDB = doc.cells.some((c) => c.parquet && deps.includes(c.id))
+  const engine = requiresDuckDB ? 'duckdb' : preferred
   const [config, setConfig] = useState<ReturnType<typeof chartConfig>>(() => readConfig(cell))
   const [error, setError] = useState('')
   const desc = new Set(affectedCells(doc, cell.id))
-  const options = doc.cells.filter((c) => c.type !== 'markdown' && !desc.has(c.id))
+  const options = doc.cells.filter(
+    (c) => c.type !== 'markdown' && !desc.has(c.id) && (!c.parquet || cell.type === 'sql'),
+  )
   const source = doc.cells.find((c) => c.id === deps[0])
   let rows = asTable(results[deps[0]]?.value)
   if (source?.type === 'data') {
@@ -157,6 +163,7 @@ function CellSettings({
               save({
                 name: name.trim(),
                 dependsOn: deps,
+                ...(cell.type === 'sql' ? { engine } : {}),
                 ...(chart ? { source: JSON.stringify(config) } : {}),
               })
               onClose()
@@ -176,6 +183,9 @@ function CellSettings({
               spellCheck={false}
             />
           </label>
+          {cell.type === 'sql' && (
+            <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requiresDuckDB} />
+          )}
           {chart ? (
             <>
               <label className="form-field">
@@ -242,6 +252,7 @@ function CellSettings({
                         />
                         <Glyph type={c.type} />
                         {c.name}
+                        {c.parquet && <span className="muted"> · Parquet</span>}
                         {cell.bindings?.some((b) => b.cellId === c.id) && (
                           <span className="muted">
                             {' '}
@@ -310,6 +321,7 @@ export function CellView({
     isData = cell.type === 'data',
     isChart = cell.type === 'chart'
   const isParam = cell.type === 'parameter'
+  const hasData = !!cell.source.trim() || session.hasFile(cell.id)
   const executing = running === cell.id
   const preview = () => session.previewChart(cell.id).catch((e) => toast.error(asError(e)))
   function send(command: Command) {
@@ -424,8 +436,14 @@ export function CellView({
           if (name && !current.bindings?.some((b) => b.cellId === id && b.name === name)) {
             const bindings = [...(current.bindings ?? []), { cellId: id, name, alias: alias ?? name }]
             send({ type: 'update', id: cell.id, patch: { dependsOn, bindings } })
-          } else if (dependsOn !== current.dependsOn)
-            send({ type: 'update', id: cell.id, patch: { dependsOn } })
+          } else if (dependsOn !== current.dependsOn) {
+            const parquet = doc.cells.find((c) => c.id === id)?.parquet
+            send({
+              type: 'update',
+              id: cell.id,
+              patch: { dependsOn, ...(parquet && { engine: 'duckdb' }) },
+            })
+          }
         }}
         onNext={() => {
           if (isMd) edit(false)
@@ -500,10 +518,16 @@ export function CellView({
             className="type-label"
             onClick={() => showSettings(true)}
             aria-label={'Configurer ' + cell.name}
+            aria-description={
+              cell.type === 'sql' ? 'Moteur SQL · ' + sqlEngines[cell.engine ?? 'sqlite'] : undefined
+            }
             aria-haspopup="dialog"
           >
             <Glyph type={cell.type} />
-            {isMd && autoFocus ? 'Texte' : types[cell.type]}
+            {isMd && autoFocus ? 'Texte' : cell.parquet ? 'Parquet' : types[cell.type]}
+            {cell.type === 'sql' && (
+              <span className="cell-sql-engine">{sqlEngines[cell.engine ?? 'sqlite']}</span>
+            )}
             <span className="cell-name">{cell.name}</span>
             <Settings2 className="settings-hint" size={14} />
           </button>
@@ -555,15 +579,17 @@ export function CellView({
                 <IconButton label="Remplacer les données" onClick={replace}>
                   <Upload />
                 </IconButton>
-                <IconButton
-                  label={editing ? 'Aperçu' : 'Modifier les données JSON'}
-                  onClick={() => {
-                    if (editing) run()
-                    edit(!editing)
-                  }}
-                >
-                  {editing ? <Eye /> : <Braces />}
-                </IconButton>
+                {!cell.parquet && (
+                  <IconButton
+                    label={editing ? 'Aperçu' : 'Modifier les données JSON'}
+                    onClick={() => {
+                      if (editing) run()
+                      edit(!editing)
+                    }}
+                  >
+                    {editing ? <Eye /> : <Braces />}
+                  </IconButton>
+                )}
               </>
             )}
             {isChart && (
@@ -594,17 +620,19 @@ export function CellView({
             <strong>{cell.name}</strong> ·{' '}
             {out?.error
               ? out.error
-              : !cell.source.trim()
+              : !hasData
                 ? 'Fichier attendu'
-                : out?.stale
-                  ? 'Données modifiées'
-                  : Array.isArray(out?.value)
-                    ? out.value.length + ' lignes'
-                    : 'Données chargées'}
+                : cell.parquet
+                  ? 'Parquet lié'
+                  : out?.stale
+                    ? 'Données modifiées'
+                    : Array.isArray(out?.value)
+                      ? out.value.length + ' lignes'
+                      : 'Données chargées'}
           </span>
           <Button variant="outline" size="sm" onClick={replace}>
             <Upload />
-            {cell.source.trim() ? 'Changer le fichier' : 'Charger un fichier'}
+            {hasData ? 'Changer le fichier' : 'Charger un fichier'}
           </Button>
         </div>
       )}
@@ -657,21 +685,30 @@ export function CellView({
             {!reading && !isChart && (!isData || editing) && <div className="editor">{editor}</div>}
             {out?.stale && reading ? (
               <p className="stale px-4 py-3">Résultat à actualiser</p>
-            ) : isData && !cell.source.trim() && !editing && !reading ? (
+            ) : isData && !hasData && !editing && !reading ? (
               <div className="empty-out">
                 <Button variant="outline" size="sm" onClick={replace}>
                   <Upload />
-                  Charger un fichier pour {cell.name}
+                  {cell.parquet ? 'Relier un fichier Parquet pour ' : 'Charger un fichier pour '}
+                  {cell.name}
                 </Button>
               </div>
             ) : out && !isMd && (!isData || !editing || reading || out.error) ? (
-              <OutputView
-                output={out}
-                cell={cell}
-                onEdit={isData && ready && !reading ? updateTable : undefined}
-                onSql={reading || !ready || running ? undefined : onSql}
-                onChart={reading || !ready ? undefined : onChart}
-              />
+              <>
+                {cell.parquet && ready && (
+                  <p className="muted px-4 py-2">
+                    Aperçu de 50 lignes maximum · DuckDB interroge le fichier complet. Le fichier reste
+                    lié à cet onglet.
+                  </p>
+                )}
+                <OutputView
+                  output={out}
+                  cell={cell}
+                  onEdit={isData && !cell.parquet && ready && !reading ? updateTable : undefined}
+                  onSql={reading || !ready || running ? undefined : onSql}
+                  onChart={reading || !ready || cell.parquet ? undefined : onChart}
+                />
+              </>
             ) : (
               !out &&
               (reading || isChart || (isData && !editing)) && (

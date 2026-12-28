@@ -18,12 +18,14 @@ export function ImportDialog({
   choose,
   paste,
   busy,
+  parquet,
   replace,
 }: {
   close: () => void
   choose: () => void
   paste: (csv: string) => void
   busy: boolean
+  parquet?: boolean
   replace?: string
 }) {
   const [csv, setCsv] = useState('')
@@ -67,16 +69,31 @@ export function ImportDialog({
             </>
           )}
           <p>
-            CSV ou Excel (.xlsx) jusqu’à 5 Mio, avec une ligne de titres. Chaque tableau converti peut
-            occuper jusqu’à 2 Mio. Sous le tableau, choisissez « Interroger en SQL » pour filtrer ou
-            regrouper les lignes dans le navigateur.
+            {!parquet && (
+              <>
+                CSV ou Excel (.xlsx) jusqu’à 5 Mio, avec une ligne de titres. Chaque tableau converti
+                peut occuper jusqu’à 2 Mio. Sous le tableau, choisissez « Interroger en SQL » pour
+                filtrer ou regrouper les lignes dans le navigateur.
+              </>
+            )}
           </p>
+          {(!replace || parquet) && (
+            <>
+              <h3>Parquet</h3>
+              <p>
+                Reliez un fichier .parquet à DuckDB. L’aperçu montre jusqu’à 50 lignes. Le fichier reste
+                dans cet onglet et devra être choisi à nouveau à la réouverture du carnet.
+              </p>
+            </>
+          )}
         </div>
       )}
       <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={() => setManual(!manual)}>
-          {manual ? 'Retour' : 'Coller un tableau'}
-        </Button>
+        {!parquet && (
+          <Button variant="outline" disabled={busy} onClick={() => setManual(!manual)}>
+            {manual ? 'Retour' : 'Coller un tableau'}
+          </Button>
+        )}
         {manual ? (
           <Button disabled={busy || !csv.trim()} onClick={() => paste(csv)}>
             Importer les lignes

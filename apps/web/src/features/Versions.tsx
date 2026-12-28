@@ -40,6 +40,13 @@ function Environments() {
             <dd>Tables en mémoire. La dernière sélection fournit le résultat.</dd>
           </div>
           <div>
+            <dt>DuckDB 1.5.4 · WebAssembly</dt>
+            <dd>
+              Chaque requête repart de zéro. Après restauration, reliez les fichiers Parquet pour
+              relancer les calculs.
+            </dd>
+          </div>
+          <div>
             <dt>JavaScript · QuickJS Emscripten 0.32.0</dt>
             <dd>Scripts synchrones, sans accès au navigateur ni à Node.js. Tas limité à 64 Mio.</dd>
           </div>
@@ -49,7 +56,7 @@ function Environments() {
           </div>
         </dl>
         <p>
-          Par cellule, 30 secondes chargement compris, 8 Mio d’entrées, 2 Mio de résultat et 64 Kio
+          Par cellule, 30 secondes chargement compris, 8 Mio d’entrées JSON, 2 Mio de résultat et 64 Kio
           d’affichage.
         </p>
         <p>Exécutez uniquement du code de confiance.</p>

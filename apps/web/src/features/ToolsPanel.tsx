@@ -252,8 +252,8 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
           >
             Interactif{' '}
             <small>
-              Les cellules d’un même langage partagent leurs variables ou tables en mémoire. Une
-              exécution complète redémarre les moteurs.
+              Les cellules d’un même langage partagent leurs variables en mémoire. SQLite conserve les
+              tables créées. Une exécution complète redémarre les moteurs.
             </small>
           </button>
           {interactive && (
@@ -264,13 +264,22 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
               </p>
               <p>
                 En JavaScript et TypeScript, préférez une affectation ou <code>var</code> si vous comptez
-                rejouer la cellule. Terminez les transactions SQL dans la cellule qui les ouvre.
+                rejouer la cellule. Terminez les transactions SQLite dans la cellule qui les ouvre.
               </p>
               <Button variant="outline" onClick={() => session.setInteractive(true)}>
                 Redémarrer les moteurs
               </Button>
             </>
           )}
+          <h3>Moteurs SQL</h3>
+          <p>
+            Choisissez le moteur à la création de la requête ou dans les réglages de la cellule. SQLite
+            est le moteur par défaut.
+          </p>
+          <p>
+            DuckDB analyse les données en mémoire. Il se charge localement à la demande, sans extension à
+            installer. Chaque requête utilise une instance isolée, même en mode interactif.
+          </p>
         </>
       )}
     </div>

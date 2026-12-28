@@ -119,7 +119,9 @@ function App() {
       : state.dirty
         ? 'Non exporté'
         : 'Fichier local'
-  const missing = doc.cells.filter((c) => c.type === 'data' && !c.source.trim())
+  const missing = doc.cells.filter(
+    (c) => c.type === 'data' && !c.source.trim() && !session.hasFile(c.id),
+  )
   const [side, toggleSide] = useState(!mobile())
   const [mode, setMode] = useState<keyof typeof views>('edit')
   const reading = mode !== 'edit'
@@ -216,7 +218,7 @@ function App() {
     setOverlay({
       title: 'Effacer les résultats ?',
       description:
-        'Les résultats, leurs versions, le journal et les actions annulables seront effacés. Les cellules et leurs données resteront dans le carnet.',
+        'Les résultats, leurs versions, le journal et les actions annulables seront effacés. Les fichiers Parquet seront détachés. Les données intégrées resteront dans le carnet.',
       confirm: 'Effacer',
       action: () => session.clear(),
     })
@@ -228,7 +230,12 @@ function App() {
   function chooseFile() {
     const target = importTo.current
     if (!input.current) return
-    input.current.accept = target.replace ? '.csv,.xlsx' : '.json,.ipynb,.csv,.xlsx'
+    const previous = doc.cells.find((c) => c.id === target.replace)
+    input.current.accept = previous?.parquet
+      ? '.parquet'
+      : previous?.type === 'data'
+        ? '.csv,.xlsx'
+        : '.json,.ipynb,.csv,.xlsx,.parquet'
     input.current.click()
   }
   function insert(cell: Cell, index: number) {
@@ -246,8 +253,14 @@ function App() {
     }
     setOverlay({ query: cell, rows })
   }
-  function createQuery(table: Cell, source: string, execute: boolean) {
+  function createQuery(
+    table: Cell,
+    source: string,
+    execute: boolean,
+    engine: NonNullable<Cell['engine']>,
+  ) {
     const cell = makeCell('sql', freshName(doc, 'requete_' + table.name), source, [table.id])
+    cell.engine = engine
     insert(cell, doc.cells.findIndex((c) => c.id === table.id) + 1)
     close()
     if (execute) run(cell.id)
@@ -312,6 +325,25 @@ function App() {
     const target = importTo.current
     setBusy(true)
     try {
+      const previous = doc.cells.find((c) => c.id === target.replace)
+      if (previous?.parquet || /\.parquet$/i.test(file.name)) {
+        if (previous?.type === 'data' && !previous.parquet)
+          throw new Error(
+            'Importez le fichier Parquet dans une nouvelle cellule pour conserver les liaisons existantes.',
+          )
+        const first = doc.cells[0]
+        const empty =
+          previous ?? (doc.cells.length === 1 && isNewNote(first) && !first.source ? first : undefined)
+        const name = freshName(doc, 'table_parquet')
+        const source = empty?.parquet ? empty : makeCell('data', name, '')
+        const cell: Cell = { ...source, id: empty?.id ?? source.id, parquet: true }
+        if (await session.attachParquet(cell, file, Math.min(doc.cells.length, target.index))) {
+          close()
+          jump(cell.id)
+          toast.success('Fichier Parquet lié à cet onglet. Seul un aperçu est affiché.')
+        }
+        return
+      }
       if (/\.ipynb$/i.test(file.name) && !target.replace) {
         if (file.size > 16 * 1024 * 1024) throw new Error('Ce carnet Jupyter dépasse 16 Mio.')
         const { doc, warnings } = importJupyter(await file.text(), file.name)
@@ -352,7 +384,11 @@ function App() {
       doc.cells
         .slice(0, index)
         .reverse()
-        .find((c) => c.type === 'data' || asTable(state.results[c.id]?.value))
+        .find(
+          (c) =>
+            (type !== 'chart' || !c.parquet) &&
+            (c.type === 'data' || asTable(state.results[c.id]?.value)),
+        )
     const key = sourceDoc?.name
     const output = sourceDoc && state.results[sourceDoc.id]
     const rows = output && !output.stale ? asTable(output.value) : null
@@ -381,6 +417,7 @@ function App() {
       sources[type],
       sourceDoc && ['chart', 'sql'].includes(type) ? [sourceDoc.id] : [],
     )
+    if (type === 'sql' && (sourceDoc?.parquet || sourceDoc?.engine === 'duckdb')) cell.engine = 'duckdb'
     safe(() => {
       const start = doc.cells[0]
       if (
@@ -409,12 +446,19 @@ function App() {
           current.doc.cells.findIndex((c) => c.id === id),
         )
         .reverse()
-        .find((c) => !excluded.has(c.id) && (c.type === 'data' || asTable(current.results[c.id]?.value)))
-      let dependsOn = cell.dependsOn
+        .find(
+          (c) =>
+            !excluded.has(c.id) &&
+            (to === 'sql' || !c.parquet) &&
+            (c.type === 'data' || asTable(current.results[c.id]?.value)),
+        )
+      let dependsOn = cell.dependsOn.filter(
+        (dep) => to === 'sql' || !current.doc.cells.find((c) => c.id === dep)?.parquet,
+      )
       let source = text
       let preview = false
       if (to === 'chart') {
-        const candidate = cell.dependsOn.find((dep) => asTable(current.results[dep]?.value)) ?? table?.id
+        const candidate = dependsOn.find((dep) => asTable(current.results[dep]?.value)) ?? table?.id
         dependsOn = candidate ? [candidate] : []
         const output = candidate ? current.results[candidate] : undefined
         const rows = output && !output.stale ? asTable(output.value) : null
@@ -429,7 +473,12 @@ function App() {
         dependsOn = [table.id]
       }
       const name = isNewNote(cell) && focus === id ? freshName(current.doc, outputName(to)) : undefined
-      session.dispatch({ type: 'convert', id, to, source, dependsOn, name })
+      const engine =
+        to === 'sql' &&
+        current.doc.cells.some((c) => dependsOn.includes(c.id) && (c.parquet || c.engine === 'duckdb'))
+          ? 'duckdb'
+          : undefined
+      session.dispatch({ type: 'convert', id, to, source, dependsOn, name, engine })
       setFocus(id)
       if (to === 'parameter' || (to === 'data' && source)) void session.run(id).catch(failed)
       if (preview) void session.previewChart(id).catch(failed)
@@ -889,7 +938,9 @@ function App() {
               )}
               {!!missing.length && !reading && (
                 <div className="pending-files">
-                  <p>Pour utiliser ce modèle, chargez les tableaux attendus au format CSV ou Excel.</p>
+                  <p>
+                    Pour utiliser ce carnet, chargez les fichiers attendus dans les cellules de données.
+                  </p>
                   <div className="flex flex-wrap gap-2 mt-3">
                     {missing.map((c) => (
                       <Button
@@ -1114,6 +1165,7 @@ function App() {
         <ImportDialog
           close={close}
           busy={busy}
+          parquet={doc.cells.find((c) => c.id === importTo.current.replace)?.parquet}
           replace={doc.cells.find((c) => c.id === importTo.current.replace)?.name}
           choose={chooseFile}
           paste={(csv) => void importFile(new File([csv], 'tableau.csv', { type: 'text/csv' }))}
@@ -1187,8 +1239,12 @@ function App() {
           <QueryDialog
             name={overlay.query.name}
             rows={overlay.rows}
+            initialEngine={overlay.query.engine}
+            requireDuckDB={overlay.query.parquet}
             close={close}
-            create={(sql, execute) => safe(() => createQuery(overlay.query, sql, execute))}
+            create={(sql, execute, engine) =>
+              safe(() => createQuery(overlay.query, sql, execute, engine))
+            }
           />
         ) : 'tables' in overlay ? (
           <Modal

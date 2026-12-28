@@ -92,7 +92,7 @@ export function Explorer({
                 <span>
                   {c.name}
                   <small>
-                    {types[c.type]} ·{' '}
+                    {c.parquet ? 'Aperçu Parquet' : c.engine === 'duckdb' ? 'DuckDB' : types[c.type]} ·{' '}
                     {result?.error
                       ? 'En erreur'
                       : result?.stale
@@ -162,7 +162,12 @@ export function Explorer({
           ) : (
             <>
               <p>
-                {types[version.type]} · {date(version.at)}
+                {version.parquet
+                  ? 'Parquet · aperçu'
+                  : version.engine === 'duckdb'
+                    ? 'SQL · DuckDB'
+                    : types[version.type]}{' '}
+                · {date(version.at)}
                 <br />
                 {version.ms} ms · {version.bytes.toLocaleString('fr-FR')} octets
                 {version.interactive && ' · Mode interactif'}
@@ -205,7 +210,7 @@ export function Explorer({
                               disabled={!!running}
                               onClick={() => copy(version.name + '_v' + version.revision, rows)}
                             >
-                              <Copy /> Copier dans le carnet
+                              <Copy /> {version.parquet ? 'Copier l’aperçu' : 'Copier dans le carnet'}
                             </Button>
                             <span className="muted">
                               La copie devient un tableau indépendant, inclus dans les exports du carnet.
@@ -219,7 +224,9 @@ export function Explorer({
                         <DataTable
                           key={version.cellId + ':' + version.revision}
                           rows={rows}
-                          name={version.name + '_v' + version.revision}
+                          name={
+                            version.name + (version.parquet ? '_apercu' : '') + '_v' + version.revision
+                          }
                         />
                         {!!rows.length && (
                           <details className="query-fields mt-3">
