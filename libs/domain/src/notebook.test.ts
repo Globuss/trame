@@ -101,6 +101,15 @@ describe('Maîtriser les calculs déclenchés par une cellule', () => {
     ]
     const doc = { ...example(), cells: [data, python, rust, caller] }
     expect(parseNotebook(serializeNotebook(doc))).toEqual(doc)
+    const [fn, member] = caller.bindings
+    for (const bindings of [
+      [member, { ...fn, alias: 'outils' }],
+      [{ ...fn, alias: 'outils' }, member],
+    ]) {
+      expect(() => applyCommand(doc, { type: 'update', id: caller.id, patch: { bindings } })).toThrow(
+        /fonction Python.*module Rust/,
+      )
+    }
     for (const name of ['parseInt', 'globalThis', 'globalthis']) {
       expect(() => applyCommand(doc, { type: 'update', id: data.id, patch: { name } })).toThrow(
         /Nom de cellule/,

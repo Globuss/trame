@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   cellLanguages,
   isKernelLanguage,
+  isPythonManifest,
   isRustManifest,
   kernelLanguages,
+  readPythonManifest,
   supportsBrowser,
 } from './index'
 
@@ -29,6 +31,35 @@ describe('Moteurs de calcul', () => {
     for (const value of ['constructor', '__proto__', ['rust'], null, 'Rust', 'rust:latest']) {
       expect(isKernelLanguage(value)).toBe(false)
     }
+  })
+})
+
+describe('Interfaces Python', () => {
+  const fn = { name: 'total', signature: 'total(prix: int) -> int', documentation: 'En euros' }
+  it('filtre les mots réservés du producteur avant de publier des signatures utilisables en JS', () => {
+    const raw = [fn, { ...fn, name: 'parseInt', signature: 'parseInt(x)' }]
+    expect(readPythonManifest(raw)).toEqual([fn])
+    expect(isPythonManifest(raw)).toBe(false)
+    expect(isPythonManifest([fn])).toBe(true)
+  })
+
+  it('refuse les champs inattendus, doublons, signatures incohérentes et dépassements', () => {
+    for (const patch of [
+      { source: 'source' },
+      { signature: 'autre(prix)' },
+      { signature: 'total(' + 'x'.repeat(506) + ')' },
+      { documentation: 'x'.repeat(513) },
+      { name: '__proto__', signature: '__proto__()' },
+    ])
+      expect(readPythonManifest([{ ...fn, ...patch }])).toBeUndefined()
+    expect(isPythonManifest([fn, fn])).toBe(false)
+    const list = Array.from({ length: 64 }, (_, i) => ({
+      name: 'f' + i,
+      signature: 'f' + i + '()',
+      documentation: '',
+    }))
+    expect(isPythonManifest(list)).toBe(true)
+    expect(isPythonManifest([...list, fn])).toBe(false)
   })
 })
 

@@ -62,6 +62,35 @@ describe('Interopérabilité Python vers QuickJS', () => {
     ).toEqual({ value: 600, stdout: '150\n' })
   })
 
+  it('borne les signatures et les documents en unités UTF-16 et le manifeste en octets UTF-8', async () => {
+    const pair = '\u{10437}'
+    const doc = 'a'.repeat(511)
+    const program = [
+      'def tropLong(x="' + pair.repeat(260) + '"): return x',
+      'def calcul(x):\n    """' + doc + pair + '"""\n    return x',
+      ...Array.from(
+        { length: 70 },
+        (_, i) => 'def prix' + i + '(x):\n    """' + 'é'.repeat(512) + '"""\n    return x',
+      ),
+    ].join('\n')
+    const { functions } = await runPython(program, {}, py)
+    expect(functions?.[0]).toEqual({ name: 'calcul', signature: 'calcul(x)', documentation: doc })
+    expect(functions!.length).toBeGreaterThan(1)
+    expect(functions!.length).toBeLessThan(64)
+    expect(new TextEncoder().encode(JSON.stringify(functions)).length).toBeLessThanOrEqual(65536)
+  })
+
+  it('plafonne les fonctions autonomes sans publier les noms privés ni les variables du carnet', async () => {
+    const program = [
+      'def _prive(): return 10',
+      'def relire(): return seuil',
+      'def dependre(x): return sum(x)',
+      ...Array.from({ length: 70 }, (_, i) => 'def prix' + i + '(x): return x'),
+    ].join('\n')
+    const { functions } = await runPython(program, { seuil: 10, sum: 0 }, py)
+    expect(functions?.map((fn) => fn.name)).toEqual(Array.from({ length: 64 }, (_, i) => 'prix' + i))
+  })
+
   it('borne les liaisons et accepte les données structurées et les alias en JavaScript', async () => {
     const other = `def resume(lignes: list[dict]) -> dict:
     return {"montant": sum(x["prix"] for x in lignes), "nom": lignes[0]["nom"]}

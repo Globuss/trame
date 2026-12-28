@@ -1,9 +1,11 @@
 import {
   type KernelLanguage,
+  type PythonBindingGroup,
   isPythonAlias,
   isPythonFunctionName,
   MAX_INPUTS,
   MAX_LOG,
+  MAX_PYTHON_FUNCTIONS,
   MAX_RESULT,
   MAX_SOURCE,
 } from '@trame/execution-contract'
@@ -22,10 +24,7 @@ export interface FunctionBinding {
   name: string
   alias: string
 }
-export interface FunctionGroup {
-  source: string
-  names: Record<string, string>
-}
+export type FunctionGroup = PythonBindingGroup
 export interface KernelResult {
   value: unknown
   stdout: string
@@ -43,8 +42,6 @@ export interface KernelRequest {
 
 export type KernelResponse = { result: KernelResult } | { error: string }
 
-export const MAX_BINDINGS = 64
-
 const encoder = new TextEncoder()
 function checkSize(text: string, bytes: number, message: string): void {
   if (text.length > bytes || encoder.encode(text).length > bytes) throw new Error(message)
@@ -53,7 +50,8 @@ function checkSize(text: string, bytes: number, message: string): void {
 // Une source par cellule lors de la copie structurée vers le worker, même
 // lorsqu'une cellule fournit plusieurs dizaines de fonctions.
 export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs): FunctionGroup[] {
-  if (bindings.length > MAX_BINDINGS) throw new Error('Limitez les liaisons à 64 fonctions Python.')
+  if (bindings.length > MAX_PYTHON_FUNCTIONS)
+    throw new Error('Limitez les liaisons à ' + MAX_PYTHON_FUNCTIONS + ' fonctions Python.')
   const sources = new Map<string, FunctionGroup>()
   const aliases = new Set(Object.keys(inputs))
   let bytes = 0

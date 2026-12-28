@@ -109,6 +109,8 @@ function validateFunctions(cell: Cell, cells: Map<string, Cell>) {
     producers.set(producer.id, space)
   }
   if (!spaces.size) return
+  if (cell.bindings?.some(({ alias }) => spaces.has(alias)))
+    throw new Error('Une fonction Python utilise déjà le nom d’un module Rust.')
   for (const id of cell.dependsOn) {
     if (!producers.has(id) && spaces.has(lookup(cells, id).name))
       throw new Error('Une entrée utilise déjà le nom d’une fonction Rust liée.')

@@ -9,5 +9,11 @@
     "outDir": "../../dist/apps/api/node_modules/@trame/execution-contract",
     "tsBuildInfoFile": "../../dist/apps/api/execution-contract.tsbuildinfo"
   },
-  "include": ["src/index.ts", "src/identifiers.ts", "src/instructions.ts", "src/rust.ts"]
+  "include": [
+    "src/index.ts",
+    "src/identifiers.ts",
+    "src/instructions.ts",
+    "src/python.ts",
+    "src/rust.ts"
+  ]
 }

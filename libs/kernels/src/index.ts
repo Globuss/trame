@@ -1,4 +1,4 @@
-export { encodeRequestInputs, validateRequest, validateResult } from './protocol'
+export { encodeRequestInputs, groupBindings, validateRequest, validateResult } from './protocol'
 import { supportsBrowser } from '@trame/execution-contract'
 import type {
   FunctionBinding,
@@ -10,6 +10,7 @@ import type {
 import { groupBindings, validateRequest } from './protocol'
 export type {
   FunctionBinding,
+  FunctionGroup,
   FunctionDescriptor,
   KernelInputs,
   KernelLanguage,
