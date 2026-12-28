@@ -87,6 +87,18 @@ export function CellSettings({
   )
 }
 
+function inputHint(type: Cell['type'], options: Cell[]) {
+  if (type === 'sql')
+    return 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
+  if (type === 'python' && options.some((c) => c.parquet))
+    return 'Avec Jupyter en mode reproductible, un fichier Parquet devient une relation DuckDB. Pour compter les lignes, utilisez ventes.count("*").fetchone()[0] en adaptant le nom.'
+  if (type === 'rust')
+    return 'Tapez @ pour ajouter une entrée sous la forme inputs["nom"]. Déclarez une fonction avec pub fn pour l’appeler depuis JavaScript ou TypeScript.'
+  if ((type === 'javascript' || type === 'typescript') && options.some((c) => c.type === 'rust'))
+    return 'Tapez @ dans l’éditeur pour choisir la valeur d’une cellule Rust ou ses fonctions.'
+  return 'Utilisez le nom de chaque entrée comme variable dans votre code.'
+}
+
 function InputChoices({
   cell,
   options,
@@ -101,15 +113,7 @@ function InputChoices({
   return (
     <fieldset className="min-w-0">
       <legend className="font-medium text-sm">Entrées liées</legend>
-      <p className="my-1.5 text-cell text-subtle">
-        {cell.type === 'sql'
-          ? 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
-          : cell.type === 'python' && options.some((c) => c.parquet)
-            ? 'Avec Jupyter en mode reproductible, un fichier Parquet devient une relation DuckDB. Pour compter les lignes, utilisez ventes.count("*").fetchone()[0] en adaptant le nom.'
-            : cell.type === 'rust'
-              ? 'Tapez @ dans l’éditeur pour insérer une entrée sous la forme inputs["nom"].'
-              : 'Utilisez le nom de chaque entrée comme variable dans votre code.'}
-      </p>
+      <p className="my-1.5 text-cell text-subtle">{inputHint(cell.type, options)}</p>
       <div className="grid max-h-40 grid-cols-1 gap-1 overflow-auto overscroll-contain @min-[545px]:grid-cols-2">
         {options.length ? (
           options.map((c) => (

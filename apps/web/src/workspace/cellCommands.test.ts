@@ -19,6 +19,19 @@ function setup(cell: Cell) {
 }
 
 describe('Commandes de cellule', () => {
+  it('insère un appel TypeScript qualifié juste après sa cellule Rust, sans l’exécuter', () => {
+    const rust = makeCell('rust', 'finance', 'pub fn calcul() -> i32 { 42 }')
+    const { session, commands, run } = setup(rust)
+    commands.insertCall(rust, 'calcul')
+    expect(session.snapshot().doc.cells[1]).toMatchObject({
+      type: 'typescript',
+      source: 'finance.calcul()',
+      dependsOn: [rust.id],
+      bindings: [{ name: 'calcul', cellId: rust.id, alias: 'finance.calcul' }],
+    })
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it('ouvre le formulaire sur une version précise même sans résultat actif et sans copier les données', () => {
     const table = makeCell('data', 'ventes', '')
     const { session, commands, setOverlay, run } = setup(table)

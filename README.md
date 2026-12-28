@@ -18,7 +18,7 @@ Ouvrir [Trame en local](http://127.0.0.1:3333/). L’installation récupère les
 
 Pour utiliser Docker à la place du serveur Node local, libérer le port 3333 puis lancer `docker compose up --build`. L’adresse reste la même. Voir [Déploiement et configuration de l’assistant](./apps/api/README.md).
 
-Pour développer, arrêter le serveur de production puis lancer `npm run dev`. Ouvrir [Vite](http://127.0.0.1:5173/). Le proxy transmet les requêtes de l’API à NestJS sur le port 3333. `npm run check` lance les contrôles TypeScript, `npm test` les quatre suites Nx et `npm run test:tools` les tests de la passerelle MCP et du contrôle des secrets. Les tests emploient des moteurs réels pour les langages et des doubles de test pour les fournisseurs IA.
+Pour développer, arrêter le serveur de production puis lancer `npm run dev`. Ouvrir [Vite](http://127.0.0.1:5173/). Le proxy transmet les requêtes de l’API à NestJS sur le port 3333. `npm run check` lance les contrôles TypeScript, `npm test` les cinq suites Nx et `npm run test:tools` les tests de la passerelle MCP et du contrôle des secrets. Les tests emploient des moteurs réels pour les langages et des doubles de test pour les fournisseurs IA.
 
 ## Exécuter avec Podman
 
@@ -62,7 +62,30 @@ const somme: number = calcul.total
 somme * 2
 ```
 
-Exécuter la cellule TypeScript. Le résultat attendu est **1 001 000**. Les lignes produites par `println!` restent dans l’affichage. La dernière expression de la cellule Rust fournit la valeur transmise. Les liaisons échangent des données JSON et les fonctions Rust restent locales à leur cellule. Voir les [limites du moteur](./runners/README.md#cellules-rust).
+Exécuter la cellule TypeScript. Le résultat attendu est **1 001 000**. Les lignes produites par `println!` restent dans l’affichage. La dernière expression de la cellule Rust fournit la valeur transmise.
+
+### Appeler une fonction Rust depuis TypeScript ou JavaScript
+
+Ouvrir **De Rust à TypeScript** et choisir **Tout exécuter**. Le contrôle TypeScript appelle deux fois la même fonction Rust. Il vérifie qu’un panier moyen de 30 € est obtenu pour trois commandes et que le calcul accepte une journée sans vente.
+
+Pour un essai à partir de zéro, nommer une cellule Rust `rust` et exécuter le code suivant avec Podman.
+
+```rust
+/// Message de bienvenue.
+pub fn main() -> &'static str {
+    "Hello World!"
+}
+```
+
+Cliquer sur **Utiliser en TypeScript** sous la fonction, ou taper `rust.` dans une cellule JavaScript ou TypeScript et sélectionner **main**. La sélection crée le lien vers la cellule et affiche sa version. Coller le code seul ne crée aucun lien.
+
+```typescript
+const message: string = rust.main()
+console.log(message)
+message
+```
+
+Le calcul renvoie **Hello World!**. L’appel est synchrone. Les fonctions publiques compatibles apparaissent après exécution de la cellule Rust. Une fonction privée reste locale. Pour récupérer uniquement la valeur de la cellule, terminer la cellule Rust par `main()` et choisir sa valeur via `@` dans une autre cellule. Pour une même source et un même destinataire, choisir entre la valeur et les fonctions. Voir les [types et limites](./runners/README.md#fonctions-rust).
 
 ## Cinq essais de prise en main
 
@@ -72,6 +95,7 @@ Exécuter la cellule TypeScript. Le résultat attendu est **1 001 000**. Les lig
 | Suivi des livraisons | Choisir **Application** puis **Actualiser**. Passer le seuil de 48 à 72 heures et actualiser à nouveau. | Les trois relances passent à une, la commande 1841. La commande 1843 reste signalée sans suivi. Les brouillons restent dans le carnet. |
 | Atelier multilangage | Lancer le carnet puis ouvrir le menu du bloc `bulletin` et choisir **Voir les dépendances**. | Python crée les données, SQL les classe, JavaScript calcule la moyenne, TypeScript affiche 16.3 °C. |
 | De Python à TypeScript | Exécuter la cellule `commande`. | TypeScript appelle la fonction Python `total(150, 4)` et vérifie que le retour vaut 600. |
+| De Rust à TypeScript | Exécuter le carnet avec Podman. | TypeScript appelle deux fois la moyenne écrite en Rust et vérifie aussi le cas du tableau vide. |
 | Simulation Rust | Autoriser Podman, ouvrir **Application**, cliquer sur **Actualiser**, puis passer le stock de 80 à 85 unités et actualiser à nouveau. | Sur dix millions de scénarios fictifs, le risque à sept jours passe de 50 % à 25,92 %. |
 
 Dans **Analyse des ventes**, le graphique présente le chiffre d’affaires et sa variation annuelle. Le tableau source puis la requête SQL se trouvent plus bas. En édition, cliquer sur le titre du tableau ou du graphique pour le configurer. Ouvrir son menu puis **Versions** pour retrouver son historique. Les en-têtes affichent des libellés lisibles comme « CA 2026 ». L’édition des données et le SQL conservent le nom d’origine `ca_2026`.
@@ -109,7 +133,7 @@ Dans **… → Comparer les résultats**, prendre une référence, remplacer les
 
 ## Versions des résultats et fonctions partagées
 
-Le bouton **Variables** ouvre le panneau **Variables et fonctions**. Il affiche les résultats nommés du carnet et les fonctions Python publiées. La recherche porte sur les noms, langages et signatures. Les variables internes aux moteurs restent en dehors de cet explorateur. Cliquer sur **v1**, **v2** ou une autre version pour consulter son heure, sa valeur et les versions exactes des entrées déclarées. Une erreur laisse la dernière réussite consultable. Consulter une ancienne version ne change pas le résultat actif. **Copier dans le carnet** transforme un ancien tableau en données intégrées et exportables.
+Le bouton **Variables** ouvre le panneau **Variables et fonctions**. Il affiche les résultats nommés du carnet et les fonctions Python et Rust publiées. La recherche porte sur les noms, langages et signatures. Les variables internes aux moteurs restent en dehors de cet explorateur. Cliquer sur **v1**, **v2** ou une autre version pour consulter son heure, sa valeur et les versions exactes des entrées déclarées. Une erreur laisse la dernière réussite consultable. Consulter une ancienne version ne change pas le résultat actif. **Copier dans le carnet** transforme un ancien tableau en données intégrées et exportables.
 
 Le [registre de session](./libs/domain/REGISTRY.md) est temporaire. **Journal d’activité → Effacer les résultats et le journal** le vide aussi pour les cellules supprimées. Les versions locales du document et les exports du carnet excluent le registre. **Exporter les métadonnées** produit à la demande un fichier séparé pour [examiner la provenance dans DuckDB](./tools/REGISTRY.md). Il contient les noms et les liens, sans valeurs, documentation des fonctions ni code.
 

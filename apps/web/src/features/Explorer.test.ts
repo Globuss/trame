@@ -6,16 +6,19 @@ import { Session } from '@/lib/session'
 import { blank, makeCell } from '@/lib/templates'
 import { Explorer } from './Explorer'
 
-function renderExplorer(openDetail = false) {
+function dataSession() {
   const data = makeCell('data', 'ventes', '[{"montant":30}]')
-  const session = new Session(blank('Carnet', [data]), true, { run: vi.fn(), dispose: vi.fn() })
+  return new Session(blank('Carnet', [data]), true, { run: vi.fn(), dispose: vi.fn() })
+}
+
+function renderExplorer(openDetail = false, session = dataSession()) {
   const html = renderToStaticMarkup(
     createElement(
       TooltipProvider,
       null,
       createElement(Explorer, {
         session,
-        initialId: openDetail ? data.id : undefined,
+        initialId: openDetail ? session.snapshot().doc.cells[0].id : undefined,
         close: vi.fn(),
         jump: vi.fn(),
         query: vi.fn(),
@@ -30,6 +33,38 @@ function renderExplorer(openDetail = false) {
 }
 
 describe('Navigation dans les variables', () => {
+  it('identifie la fonction Rust et réserve son appel à la version active', async () => {
+    const rust = makeCell('rust', 'finance', 'pub fn double(n: i32) -> i32 { n * 2 }')
+    const session = new Session(blank('Carnet', [rust]))
+    session.setEnvironment({
+      profile: {
+        id: 'analyse',
+        label: 'Analyse',
+        version: 'a'.repeat(64),
+        languages: ['rust', 'typescript'],
+        rustFunctions: true,
+        timeoutMs: 30000,
+        maxFileMiB: 0,
+        memoryMiB: 512,
+        cpus: 1,
+      },
+      run: async () => ({
+        value: null,
+        stdout: '',
+        functions: [{ name: 'double', signature: 'double(n: i32) -> i32', documentation: '' }],
+      }),
+      dispose: vi.fn(),
+    })
+    await session.run(rust.id)
+    expect(renderExplorer(false, session).body).toContain('Fonction Rust de finance')
+    const { body } = renderExplorer(true, session)
+    expect(body).toContain('Fonctions Rust')
+    expect(body).toContain('finance.double(n: i32)')
+    expect(body).toContain('Utiliser en TypeScript')
+    session.dispatch({ type: 'update', id: rust.id, patch: { source: '42' } })
+    expect(renderExplorer(true, session).body).not.toContain('Utiliser en TypeScript')
+  })
+
   it('garde le titre, la fermeture et la recherche en dehors de la liste qui défile', () => {
     const { header, body } = renderExplorer()
     expect(header).toContain('Variables et fonctions')

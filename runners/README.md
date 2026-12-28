@@ -67,6 +67,20 @@ Dans **Simulation Rust**, choisir un profil qui inclut Python, Rust et TypeScrip
 - L’onglet peut réutiliser jusqu’à quatre modules par carnet et profil. Le serveur authentifie chaque module en le liant à la version du profil et à la source. Il conserve uniquement une clé éphémère. Le cache exclut les entrées du calcul, qui sont relues à chaque exécution. Le binaire peut contenir des constantes du code. Un arrêt en cours de calcul, un changement de profil ou l’effacement des résultats vide ce cache. Les modules restent absents des sauvegardes et du registre.
 - Le protocole Rust permet au runner de renvoyer le module dans `wasm`. L’API remet à l’onglet un champ facultatif `ticket`, qui contient le module authentifié. Seule l’API peut le réinjecter dans le conteneur après vérification. Un redémarrage du serveur invalide le cache et provoque une nouvelle compilation. Les modules dépassant 384 Kio ne sont pas mis en cache. Les limites JSON restent inchangées.
 
+## Fonctions Rust
+
+Avec les profils **Analyse** et **Jupyter** à jour, la cellule Rust fournit à la fois son résultat habituel et les signatures de ses fonctions publiques compatibles. Dans une cellule JavaScript ou TypeScript, sélectionner une fonction avec `@` ou après le nom de cellule suivi d’un point. Chaque liaison donne accès à la fonction choisie. Elle enregistre l’identifiant de la source, le nom de fonction et l’alias dans le carnet. Le registre conserve la révision utilisée. Le code de la cellule Rust, y compris les constantes compilées, fait partie du module. Les cellules liées doivent donc appartenir au même périmètre de confiance.
+
+Le [lecteur de signatures](rust/exports.rs) utilise `syn` pour identifier les `pub fn` définies directement dans la cellule. Le compilateur produit un seul module pour le calcul et ses exports. L’API vérifie le ticket en mémoire de l’onglet et les noms demandés dans `rustModules` avant chaque calcul Node. [L’adaptateur Node](node/rust.mjs) instancie le module dans le conteneur de la cellule appelante, sans relancer le programme principal ni recopier sa sortie. Tous les appels de cette cellule sont synchrones et utilisent cette instance. Une nouvelle exécution démarre un nouveau conteneur. Après éviction ou redémarrage du serveur, relancer la cellule Rust pour obtenir un nouveau ticket.
+
+| Élément | Prise en charge |
+| --- | --- |
+| Fonctions | Jusqu’à 32 fonctions publiques synchrones par module, sans génériques, avec au plus 16 paramètres. Les fonctions privées ou de signature incompatible restent locales. Les commentaires `///` alimentent l’aide. |
+| Arguments | `i32`, `u32`, `f32`, `f64`, `bool` et `&[f64]`. Un tableau JavaScript ou `Float64Array` est copié en mémoire WebAssembly puis libéré après l’appel. Limite cumulée de 8 Mio de tableaux par appel. |
+| Retour | Un scalaire des types ci-dessus, une chaîne `&'static str` ou un `String`. Les valeurs numériques doivent être finies. |
+| Mémoire | L’onglet garde au maximum quatre modules par carnet et profil. Une cellule peut lier au plus 64 fonctions. Les modules de plus de 384 Kio ou les cellules dont la réponse initiale atteint 1,5 Mio restent utilisables par valeur uniquement. |
+| Effets de bord | Les appels liés refusent les opérations WASI, notamment l’affichage, les fichiers et l’horloge. Un `panic!` qui tente de consulter l’environnement peut apparaître comme un refus WASI. Écrire les messages dans la cellule appelante. |
+
 ## Profils personnalisés
 
 Copier le profil généré pour conserver ses propres réglages. Le serveur lit un tableau JSON de 16 profils au plus. Par exemple, préparer une variante SQL avec les mêmes images locales.
@@ -75,7 +89,7 @@ Copier le profil généré pour conserver ses propres réglages. Le serveur lit 
 node --input-type=module <<'JS'
 import {readFileSync, writeFileSync} from 'node:fs'
 const [base] = JSON.parse(readFileSync('.runners.generated.local','utf8'))
-const sql = { ...base, id:'requetes', label:'Requêtes longues',
+const sql = { id:'requetes', label:'Requêtes longues',
   images:{ duckdb:base.images.duckdb }, timeoutMs:240000 }
 writeFileSync('.runners.custom.local', JSON.stringify([base,sql]), {flag:'wx',mode:0o600})
 JS
@@ -87,6 +101,7 @@ TRAME_RUNNERS="$(cat .runners.custom.local)" npm start
 | `id`, `label` | Identifiant unique en minuscules, chiffres et tirets commençant par une lettre. Libellé public de 60 caractères maximum. |
 | `images` | Un identifiant local `sha256:` suivi de 64 chiffres hexadécimaux par moteur autorisé. Noms possibles `python`, `sql`, `duckdb`, `javascript`, `typescript`, `rust`, `r`. |
 | `jupyter` | Liste facultative de moteurs parmi `python` et `r`, avec les images interactives correspondantes. Une image Python de ce profil doit aussi prendre en charge les montages Parquet. |
+| `rustFunctions` | Option `true` pour les appels directs depuis JavaScript ou TypeScript. Requiert les images Rust et Node compatibles. Omettre pour un profil limité au partage des valeurs. |
 | `reuseParquet` | Option `true` pour garder temporairement le dernier lot de fichiers. Nécessite DuckDB. Omettre pour supprimer les fichiers après chaque lecture. |
 | `cpus` | 1 à 8, par défaut 1 |
 | `memoryMiB` | 128 à 8 192, par défaut 512. Analyse utilise 768 Mio. |
@@ -109,7 +124,8 @@ Pour choisir une autre version de Node, construire une image compatible avec [le
 
 - `session` contient un identifiant UUID v4 aléatoire et une action. Les actions `open` et `run` exécutent une cellule, `complete` et `inspect` prennent un curseur en points de code Unicode, `close` libère la session. Une requête par ligne sur le flux JSON du conteneur. Chaque moteur est lié à une version de profil. La session expire après 10 minutes d’inactivité ou 30 minutes au total. HTTP 410 indique qu’il faut repartir d’une session vide. Le client ne rejoue jamais le code d’un kernel expiré.
 - `parquet` contient un autre UUID v4 et une action. `store` dépose les fichiers. `read` reprend les mêmes fichiers dans le même ordre sous des noms de table éventuellement différents, sans envoyer les octets. `close` demande la suppression. Le client conserve une référence au dernier lot du carnet, vérifie l’identité des objets File et redépose un lot expiré uniquement si la lecture a été refusée avant exécution. Le serveur limite le stockage à quatre lots et demande la suppression après 10 minutes d’inactivité ou à la fermeture normale. Dans Python en mode reproductible, `@ventes` insère une relation DuckDB. Utiliser par exemple `ventes.aggregate("sum(prix)").fetchone()[0]`. En interactif, lier à la place une sortie SQL agrégée.
-- Les deux extensions sont mutuellement exclusives. Les identifiants restent en mémoire, hors des exports, du registre et des entrées du code utilisateur. Les traiter comme des secrets temporaires. Cette API locale ne fournit aucune authentification multiutilisateur.
+- `rustModules` contient les tickets, alias de cellules et noms à lier pour JavaScript ou TypeScript uniquement. HTTP 412 indique un ticket expiré ou invalide.
+- Ces extensions sont mutuellement exclusives. Les identifiants restent en mémoire, hors des exports, du registre et des entrées du code utilisateur. Les traiter comme des secrets temporaires. Cette API locale ne fournit aucune authentification multiutilisateur.
 
 ## Limites de sécurité
 

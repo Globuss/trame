@@ -218,13 +218,16 @@ export function Explorer({
               )}
               {!!version.functions.length && (
                 <>
-                  <h3>Fonctions Python</h3>
+                  <h3>Fonctions {types[version.type]}</h3>
                   {version.functions.map((fn) => (
                     <div
                       key={fn.name}
                       className="mb-2.5 [&_code]:text-xs [&_code]:text-primary [&_p]:mt-1 [&_p]:text-muted-foreground"
                     >
-                      <code>{fn.signature}</code>
+                      <code>
+                        {version.type === 'rust' && version.name + '.'}
+                        {fn.signature}
+                      </code>
                       {fn.documentation && <p>{fn.documentation}</p>}
                       {cell && valid && (
                         <Button

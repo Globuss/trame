@@ -1,4 +1,5 @@
 import * as ui from '@/components/ui/notebook'
+import { types } from '@/lib/templates'
 import { ChevronRight, FunctionSquare, GitFork, X } from 'lucide-react'
 import { SqlSources } from './SqlSources'
 import { IconButton } from '../Common'
@@ -14,16 +15,18 @@ export function LinkedFunctions({ view }: { view: CellViewState }) {
       <div key={binding.alias} className={ui.fnRow}>
         <button
           onClick={() => actions.explore(origin.id)}
-          title={fn?.documentation || 'Voir la fonction'}
+          title={fn ? [fn.signature, fn.documentation].filter(Boolean).join('\n') : 'Voir la fonction'}
         >
           <FunctionSquare size={15} />
           <code>
-            {binding.alias === binding.name
-              ? (fn?.signature ?? binding.name)
-              : binding.alias + ' ← ' + binding.name}
+            {origin.type === 'rust'
+              ? binding.alias + (fn?.signature.slice(binding.name.length) || '()')
+              : binding.alias === binding.name
+                ? (fn?.signature ?? binding.name)
+                : binding.alias + ' ← ' + binding.name}
           </code>
           <span>
-            Python ({origin.name}){output?.revision && ' v' + output.revision}
+            {types[origin.type]} ({origin.name}){output?.revision && ' v' + output.revision}
             {output?.stale ? ', à relancer' : !fn && output ? ', indisponible' : ''}
           </span>
         </button>

@@ -121,7 +121,10 @@ export function PublishedFunctions({ view }: { view: CellViewState }) {
     <div key={fn.name} className={ui.fnRow}>
       <div>
         <FunctionSquare size={15} />
-        <code>{fn.signature}</code>
+        <code>
+          {view.cell.type === 'rust' && view.cell.name + '.'}
+          {fn.signature}
+        </code>
         {fn.documentation && <span>{fn.documentation}</span>}
       </div>
       {!reading && (

@@ -26,7 +26,6 @@ import type { Cell, CellType, Notebook } from '@trame/domain'
 import { isKernelLanguage } from '@trame/execution-contract'
 import {
   detectContent,
-  functionAliases,
   matchingCommands,
   referenceCandidates,
   referenceText,
@@ -34,6 +33,7 @@ import {
   tableColumns,
 } from '../lib/detection'
 import type { Output, Session } from '../lib/session'
+import { functionCompletions, revision } from './functionCompletion'
 import { kernelCompletion } from './kernelCompletion'
 import { types } from '../lib/templates'
 import { useNoteTools } from './NoteToolbar'
@@ -103,18 +103,18 @@ function commandPrefix(ctx: CompletionContext) {
   return ctx.pos <= 12 && /^\/[a-z]*$/i.test(ctx.state.sliceDoc(0, ctx.pos))
 }
 
-function referencePrefix(ctx: CompletionContext) {
-  const match = ctx.matchBefore(/(?:^|[^\p{L}\p{N}_@])@[a-z\d_]*$/iu)
+function referencePrefix(ctx: CompletionContext, type: CellType) {
+  const match = ctx.matchBefore(
+    type === 'javascript' || type === 'typescript'
+      ? /(?:^|[^\p{L}\p{N}_@])@[a-z\d_]*(?:\.[a-z\d_]*)?$/iu
+      : /(?:^|[^\p{L}\p{N}_@])@[a-z\d_]*$/iu,
+  )
   if (!match) return null
   const offset = match.text.indexOf('@')
   return { from: match.from + offset, query: match.text.slice(offset + 1).toLowerCase() }
 }
 
 type Current = () => Props
-
-function revision(output?: Output) {
-  return output?.revision === undefined ? '' : ' (v' + output.revision + ')'
-}
 
 function referenceOption(current: Current, target: Cell, explicit: boolean): Completion {
   const { cell } = current()
@@ -134,43 +134,6 @@ function referenceOption(current: Current, target: Cell, explicit: boolean): Com
       if (cell.type !== 'markdown') current().onReference(target.id)
     },
   }
-}
-
-function pythonFunctions(current: Current, query: string, explicit: boolean): Completion[] {
-  const { cell, doc, outputs } = current()
-  if (!outputs || (cell.type !== 'javascript' && cell.type !== 'typescript')) return []
-  const options: Completion[] = []
-  const resolveName = functionAliases(doc, cell)
-  const prefix = explicit ? '@' : ''
-  const search = query.toLowerCase()
-  for (const target of referenceCandidates(doc, cell)) {
-    const result = outputs[target.id]
-    if (target.type !== 'python' || !result?.functions || result.error || result.stale) continue
-    for (const fn of result.functions) {
-      const alias = resolveName(target, fn.name)
-      const match = [fn.name, alias].find((name) => name.toLowerCase().startsWith(search))
-      if (!match) continue
-      options.push({
-        label: prefix + match,
-        displayLabel: prefix + alias + '()',
-        type: 'function',
-        detail: 'Fonction Python de ' + target.name + revision(result),
-        info: [fn.signature, fn.documentation].filter(Boolean).join('\n\n'),
-        boost: 25,
-        apply(view, completion, from, to) {
-          const opening = view.state.sliceDoc(to, to + 1) === '('
-          view.dispatch({
-            changes: { from, to, insert: alias + (opening ? '' : '()') },
-            selection: { anchor: from + alias.length + 1 },
-            annotations: pickedCompletion.of(completion),
-            userEvent: 'input.complete',
-          })
-          current().onReference(target.id, fn.name, alias)
-        },
-      })
-    }
-  }
-  return options
 }
 
 // Repérer les alias de FROM et JOIN dans la requête en cours, sans utiliser
@@ -273,16 +236,25 @@ const memberNames = {
   ],
 }
 
-function members(type: CellType): CompletionSource {
+function members(type: CellType, current: Current): CompletionSource {
   return ifNotIn(['String', 'LineComment', 'BlockComment', 'Comment'], (ctx) => {
     const member = ctx.matchBefore(/(?:[\w$]+|[)\]])\.[a-z_\d]*$/i)
     if (!member) return null
     const receiver = member.text.split('.')[0]
+    const from = member.from + receiver.length + 1
+    if (
+      (type === 'javascript' || type === 'typescript') &&
+      /^[a-z][a-z0-9_]*$/.test(receiver) &&
+      (!member.from || ctx.state.sliceDoc(member.from - 1, member.from) !== '.')
+    ) {
+      const options = functionCompletions(current, { kind: 'member', receiver })
+      if (options.length) return { from, options, validFor: /^\w*$/ }
+    }
     if (type === 'rust' && !ctx.matchBefore(/\binputs(?:\[[^\]\n]+\])+\.[a-z_\d]*$/)) return null
     const group =
       type === 'python' || type === 'rust' ? type : receiver === 'console' ? 'console' : 'javascript'
     return {
-      from: member.from + receiver.length + 1,
+      from,
       options: memberNames[group].map((label) => ({
         label,
         ...(type === 'rust' && { apply: label + '()', detail: 'Valeur JSON' }),
@@ -301,7 +273,7 @@ export function editorCompletions(current: () => Props): CompletionSource[] {
   if (['markdown', 'data', 'parameter', 'chart'].includes(type)) return [notebook]
   const state = EditorState.create({ extensions: [langs[type]] })
   const native = [...state.languageDataAt<CompletionSource>('autocomplete', 0)]
-  if (type !== 'sql' && type !== 'r') native.push(members(type))
+  if (type !== 'sql' && type !== 'r') native.push(members(type, current))
   if (type === 'python' || type === 'r')
     native.push(
       ifNotIn(
@@ -314,7 +286,7 @@ export function editorCompletions(current: () => Props): CompletionSource[] {
     ...native.map(
       (source): CompletionSource =>
         (ctx) =>
-          commandPrefix(ctx) || referencePrefix(ctx) ? null : source(ctx),
+          commandPrefix(ctx) || referencePrefix(ctx, type) ? null : source(ctx),
     ),
   ]
 }
@@ -347,23 +319,32 @@ function notebookCompletions(current: () => Props): CompletionSource {
       return { from: 0, options, filter: false }
     }
 
-    const ref = referencePrefix(ctx)
+    const ref = referencePrefix(ctx, cell.type)
     if (cell.type === 'sql') {
       const suggestions = sqlCompletions(ctx, current, ref)
       if (suggestions || !ref) return suggestions
     }
+    if (!ref && !isKernelLanguage(cell.type)) return null
+    if (!ref || cell.type === 'javascript' || cell.type === 'typescript') {
+      const node = syntaxTree(ctx.state).resolveInner(ctx.pos, -1)
+      if (['String', 'LineComment', 'BlockComment', 'Comment'].includes(node.name)) return null
+    }
     const functionInputs = new Set(cell.bindings?.map((item) => item.cellId))
     if (ref) {
-      const options = referenceCandidates(doc, cell)
-        .filter((target) => !functionInputs.has(target.id) && target.name.startsWith(ref.query))
+      const namespaces = new Set(cell.bindings?.map(({ alias }) => alias.split('.')[0]))
+      const candidates = referenceCandidates(doc, cell)
+      const options = candidates
+        .filter(
+          (target) =>
+            !functionInputs.has(target.id) &&
+            !namespaces.has(target.name) &&
+            target.name.startsWith(ref.query),
+        )
         .map((target) => referenceOption(current, target, true))
-      options.push(...pythonFunctions(current, ref.query, true))
+      options.push(...functionCompletions(current, { kind: 'reference', query: ref.query, candidates }))
       return options.length ? { from: ref.from, options, filter: false } : null
     }
 
-    if (!isKernelLanguage(cell.type)) return null
-    const node = syntaxTree(ctx.state).resolveInner(ctx.pos, -1)
-    if (['String', 'LineComment', 'BlockComment', 'Comment'].includes(node.name)) return null
     const word = ctx.matchBefore(/[a-z_][a-z_\d]*$/i)
     const offset = word?.from ?? ctx.pos
     if (offset > 0 && ctx.state.sliceDoc(offset - 1, offset) === '.') return null
@@ -371,7 +352,7 @@ function notebookCompletions(current: () => Props): CompletionSource {
     const options = doc.cells
       .filter((target) => !functionInputs.has(target.id) && cell.dependsOn.includes(target.id))
       .map((target) => referenceOption(current, target, false))
-    options.push(...pythonFunctions(current, word?.text ?? '', false))
+    options.push(...functionCompletions(current, { kind: 'word', query: word?.text ?? '' }))
     return options.length ? { from: offset, options } : null
   }
 }
@@ -480,7 +461,7 @@ export default function Editor(props: Props) {
             : cell.type === 'data'
               ? 'Collez les lignes au format JSON…'
               : cell.type === 'rust'
-                ? 'Tapez @ pour lier une entrée et terminez par une expression sans point-virgule.'
+                ? 'Terminez par une expression sans point-virgule ou publiez une fonction avec pub fn.'
                 : '/ pour les commandes, @ pour lier une cellule…'
         }
       />

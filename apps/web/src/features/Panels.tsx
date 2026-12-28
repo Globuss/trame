@@ -426,6 +426,17 @@ function QuickGuide() {
         choisissez une entrée pour insérer, par exemple, <code>inputs["ventes"]</code>. Terminez par une
         expression sans point-virgule. Utilisez <code>json!</code> pour renvoyer un tableau ou un objet.
       </p>
+      <h3>Appeler une fonction Rust depuis JavaScript ou TypeScript</h3>
+      <p>
+        Dans une cellule Rust nommée <code>finance</code>, exécutez{' '}
+        <code>{'pub fn double(n: i32) -> i32 { n * 2 }'}</code>. Dans une cellule JavaScript ou
+        TypeScript, tapez <code>finance.</code> puis sélectionnez <code>double</code> pour lier la
+        fonction. L’appel <code>finance.double(21)</code> renvoie 42.
+      </p>
+      <p>
+        Pour récupérer la valeur de la cellule Rust, choisissez son nom avec <kbd>@</kbd>. Une cellule
+        qui utilise ses fonctions ne reçoit pas aussi sa valeur.
+      </p>
       <h3>Afficher un résultat dans une note</h3>
       <p>
         Tapez <kbd>@</kbd> ou cliquez sur « Valeur ». Une requête qui renvoie une seule case affiche

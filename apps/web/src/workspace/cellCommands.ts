@@ -25,9 +25,10 @@ export function cellCommands(
 
   function insertCall(cell: Cell, name: string) {
     safe(() => {
-      const caller = makeCell('typescript', freshName(doc, 'appel_' + name), name + '()', [cell.id])
-      caller.bindings = [{ cellId: cell.id, name, alias: name }]
-      insert(caller, doc.cells.indexOf(cell) + 1)
+      const alias = cell.type === 'rust' ? cell.name + '.' + name : name
+      const caller = makeCell('typescript', freshName(doc, 'appel_' + name), alias + '()', [cell.id])
+      caller.bindings = [{ cellId: cell.id, name, alias }]
+      insert(caller, doc.cells.findIndex((c) => c.id === cell.id) + 1)
     })
   }
   function queryTable(cell: Cell, revision?: number) {

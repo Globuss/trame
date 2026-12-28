@@ -26,7 +26,11 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
     const out = results[c.id]
     if (!out || out.error || out.stale) return []
     return (out.functions ?? [])
-      .filter((fn) => [fn.name, fn.signature, c.name].some((v) => v.toLowerCase().includes(term)))
+      .filter((fn) =>
+        [c.name + '.' + fn.name, fn.signature, types[c.type]].some((v) =>
+          v.toLowerCase().includes(term),
+        ),
+      )
       .map((fn) => ({ fn, c }))
   })
   const matches = cells.filter((c) =>
@@ -58,7 +62,9 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
               <FunctionSquare className="size-4 text-primary" />
               <span>
                 <span className="font-mono">{fn.signature}</span>
-                <small>Fonction Python de {c.name}</small>
+                <small>
+                  Fonction {types[c.type]} de {c.name}
+                </small>
               </span>
               <code>v{results[c.id].revision}</code>
               <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -93,7 +99,7 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
                       ? 'À relancer'
                       : !result
                         ? 'À exécuter'
-                        : result.functions?.length
+                        : result.value === null && result.functions?.length
                           ? result.functions.map((fn) => fn.name + '()').join(', ')
                           : (latest?.summary ?? 'Disponible')}
                 </span>

@@ -340,6 +340,87 @@ describe('Appeler une fonction Python depuis une autre cellule', () => {
   })
 })
 
+function rustResult({ doc, outputs }: ReturnType<typeof fixture>) {
+  doc.cells.push({ id: 'risk', name: 'finance', type: 'rust', source: '', dependsOn: [] })
+  outputs.risk = {
+    value: 42,
+    stdout: '',
+    ms: 1,
+    revision: 3,
+    functions: [
+      { name: 'calcul', signature: 'calcul(prix: i32) -> i32', documentation: 'Prix net.' },
+      { name: 'double', signature: 'double(n: f64) -> f64', documentation: '' },
+    ],
+  }
+}
+
+describe('Appeler une fonction Rust depuis une autre cellule', () => {
+  it.each(['typescript', 'javascript'] as const)(
+    'distingue la valeur de la fonction et attend une sélection explicite en %s',
+    async (type) => {
+      const editor = await complete(type, '@fin', undefined, rustResult)
+      const fn = editor.options.find((item) => item.label === '@finance.calcul')
+      expect(fn?.detail).toBe('Fonction Rust de finance (v3)')
+      expect(fn?.info).toContain('calcul(prix: i32) -> i32')
+      expect(fn?.info).toContain('Prix net.')
+      expect(editor.onReference).not.toHaveBeenCalled()
+      expect(editor.choose('@finance.calcul')).toBe('finance.calcul()')
+      expect(editor.cursor()).toBe('finance.calcul('.length)
+      expect(editor.onReference).toHaveBeenCalledWith('risk', 'calcul', 'finance.calcul')
+      expect(editor.onRun).not.toHaveBeenCalled()
+      const value = await complete(type, '@fin', undefined, rustResult)
+      expect(value.choose('@finance')).toBe('finance')
+      expect(value.onReference).toHaveBeenCalledWith('risk')
+    },
+  )
+
+  it('complète les membres Rust après le point et préserve les arguments', async () => {
+    const prefix = 'const prix = finance.'
+    const member = await complete('typescript', prefix + 'ca(42)', prefix.length + 2, rustResult)
+    expect(member.labels).toContain('calcul')
+    expect(member.labels).not.toContain('map')
+    expect(member.choose('calcul')).toBe(prefix + 'calcul(42)')
+    expect(member.cursor()).toBe((prefix + 'calcul(').length)
+    expect(member.onReference).toHaveBeenCalledWith('risk', 'calcul', 'finance.calcul')
+    for (const search of ['@finance.ca', '@cal']) {
+      const explicit = await complete('javascript', search, undefined, rustResult)
+      expect(explicit.choose('@finance.calcul')).toBe('finance.calcul()')
+    }
+  })
+
+  it('garde le même préfixe après renommage et protège la liaison en cas de réutilisation du nom', async () => {
+    const renamed = (props: ReturnType<typeof fixture>) => {
+      rustResult(props)
+      props.cell.dependsOn = ['risk']
+      props.cell.bindings = [{ cellId: 'risk', name: 'double', alias: 'ancien.double' }]
+      props.doc.cells.push({ id: 'income', name: 'ancien', type: 'rust', source: '', dependsOn: [] })
+      props.outputs.income = props.outputs.risk
+    }
+    const editor = await complete('typescript', 'ancien.', undefined, renamed)
+    expect(editor.choose('calcul')).toBe('ancien.calcul()')
+    expect(editor.onReference).toHaveBeenCalledWith('risk', 'calcul', 'ancien.calcul')
+    const aliases = await complete('typescript', '@', undefined, renamed)
+    expect(aliases.labels).not.toContain('@ancien')
+    expect(aliases.labels).not.toContain('@finance')
+    expect(aliases.choose('@ancien_2.calcul')).toBe('ancien_2.calcul()')
+    expect(aliases.onReference).toHaveBeenCalledWith('income', 'calcul', 'ancien_2.calcul')
+  })
+
+  it('ignore les résultats périmés et les appels dans du texte ou sur un autre objet', async () => {
+    for (const source of ['"finance.', '// finance.', 'objet.finance.', '// @finance.']) {
+      const editor = await complete('javascript', source, undefined, rustResult)
+      expect(editor.options.some((option) => option.detail?.includes('Fonction Rust'))).toBe(false)
+    }
+    for (const source of ['finance.', '@calc']) {
+      const editor = await complete('typescript', source, undefined, (props) => {
+        rustResult(props)
+        props.outputs.risk.stale = true
+      })
+      expect(editor.options.some((option) => option.detail?.includes('Fonction Rust'))).toBe(false)
+    }
+  })
+})
+
 function linkedTable({ cell, outputs }: ReturnType<typeof fixture>) {
   cell.dependsOn = ['prices']
   outputs.prices = {
