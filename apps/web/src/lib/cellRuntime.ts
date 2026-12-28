@@ -27,7 +27,9 @@ export function nativeResult(cell: Cell, input: unknown): KernelResult {
   if (cell.type === 'parameter') return { value: parseParameter(cell.source).value, stdout: '' }
   if (cell.type === 'data') {
     if (!cell.source.trim())
-      throw new Error('Choisissez un fichier CSV ou Excel pour remplir « ' + cell.name + ' ».')
+      throw new Error(
+        'Choisissez un fichier CSV, TSV, Excel ou JSON pour remplir « ' + cell.name + ' ».',
+      )
     const value = JSON.parse(cell.source)
     if (
       !Array.isArray(value) ||

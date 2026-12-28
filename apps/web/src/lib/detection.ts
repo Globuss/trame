@@ -21,8 +21,9 @@ const fencedLanguages: Record<string, Language> = {
 }
 
 // Un échantillon suffit pour proposer un import. Sa validation complète se fait
-// seulement après confirmation, avec les mêmes règles que pour un fichier CSV.
+// seulement après confirmation, avec les mêmes règles que pour un fichier.
 function resemblesTable(sample: string) {
+  if (/^\s*\[\s*\{\s*"(?:[^"\\]|\\.){1,256}"\s*:/.test(sample)) return true
   if (!sample.includes('\n') || !/[,;\t]/.test(sample)) return false
   const { data, errors } = Papa.parse<string[]>(sample, {
     delimitersToGuess: ['\t', ';', ','],
@@ -119,7 +120,7 @@ export const commands: SlashCommand[] = [
   { label: '/param', detail: 'Paramètre', action: 'parameter' },
   { label: '/md', detail: 'Note Markdown', action: 'markdown' },
   { label: '/ai', detail: 'Assistant', action: 'ai' },
-  { label: '/import', detail: 'Importer CSV ou Excel', action: 'upload' },
+  { label: '/import', detail: 'Importer un tableau ou une image', action: 'upload' },
 ]
 
 export function matchingCommands(prefix: string, type: CellType, hasTextAfter: boolean) {

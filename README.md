@@ -185,6 +185,15 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 
 **Pour rejouer le travail avec d’autres données**, importer le [modèle de livraisons](./exemples/livraisons-modele.trame.json). Charger [commandes.csv](./exemples/commandes.csv) et [suivi.csv](./exemples/suivi.csv) aux emplacements du même nom. Le curseur du seuil est déjà inclus. Vérifier le code avant d’autoriser sa première exécution. Un import, une restauration et une proposition IA s’ouvrent sans exécuter le code.
 
+## Importer un tableau ou une image
+
+**Importer un fichier** accepte le dépôt d’un fichier ou le collage de lignes. La lecture des tableaux s’effectue dans un worker local. Chaque tableau retenu devient une cellule de données. Le bouton **Interroger en SQL** sous la table propose une requête sur ces données. La sauvegarde du carnet inclut les valeurs importées.
+
+- **Excel**. Choisir les feuilles dans l’aperçu, vérifier les premières lignes et ajuster **Ligne des titres** si le classeur contient un en-tête de présentation. Les lignes et colonnes entièrement vides sont ignorées. L’aperçu signale les titres renommés et les cellules en erreur ou sans valeur de formule enregistrée. Trame ne recalcule aucune formule. Recalculer puis enregistrer le classeur dans Excel si nécessaire. Pour un ancien fichier `.xls`, enregistrer d’abord une copie en `.xlsx`.
+- **JSON**. Charger une liste d’objets, un objet ou un export contenant des listes nommées comme `{"ventes":[{"id":1}],"clients":[{"nom":"Lina"}]}`. Dans ce dernier cas, seules les listes d’objets à la racine fournissent des tableaux. Les clés absentes donnent `NULL` en SQL. Dans les lignes, les objets et listes deviennent du texte JSON, accessible avec `json_extract` dans SQLite. Pour un objet par ligne, choisir un fichier `.jsonl` ou `.ndjson` en UTF-8.
+- **Plusieurs tableaux**. Cliquer sur un nom affiche l’aperçu. Cocher les tableaux à ajouter puis importer. Une seule annulation retire le lot. Pour remplacer une source existante, choisir un seul tableau. Les calculs liés gardent le même nom de source.
+- **Images**. Utiliser **Insérer une image** ou coller une capture dans une note. Le dépôt sur le carnet crée une nouvelle note. Remplacer le texte « Image » par une description. Les images font partie du carnet et des exports, y compris les modèles et les applications sans tableaux. Retirer au préalable les métadonnées sensibles comme la localisation. Les images distantes ne sont pas téléchargées.
+
 ## Écrire et exécuter
 
 - Dans un nouveau carnet, écrire directement dans la première note ou choisir **Importer un fichier**, **Écrire une requête SQL** ou **Ajouter un paramètre**.
@@ -205,8 +214,9 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 | Élément | Limite |
 | --- | --- |
 | Carnet | 8 Mio, 500 cellules, 2 Mio de source par cellule |
-| CSV et XLSX | 5 Mio par fichier, 20 000 lignes, 200 colonnes et 100 000 valeurs par tableau, sous réserve de la taille de cellule |
-| Excel | Une feuille tabulaire à la fois, première ligne de titres, formules lues via leur valeur enregistrée |
+| CSV, TSV, XLSX, JSON, JSONL et NDJSON | 5 Mio par fichier, 20 000 lignes, 200 colonnes et 100 000 valeurs par tableau, sous réserve de la taille de cellule |
+| Excel | 24 Mio décompressés et 500 entrées dans le fichier XLSX. Jusqu’à 500 000 cases au total, y compris les espaces vides entre les cellules. |
+| Images dans les notes | PNG, JPEG ou WebP, 2 Mio et 16 mégapixels par image, 32 images par note. L’encodage des images compte dans les 8 Mio du carnet. |
 | Parquet | Fichier lié par référence, aperçu non vide de 50 lignes au plus, 200 colonnes et 2 Mio au maximum. La taille exploitable dépend de la requête et de la mémoire disponible. |
 | Graphique | 1 000 observations, une série numérique et une comparaison facultative |
 | Moteurs | Dans le navigateur, 30 secondes par cellule, chargement compris. Avec Podman, délai défini par profil après réception des fichiers. Dans les deux cas, 2 Mio par résultat et 64 Kio d’affichage |

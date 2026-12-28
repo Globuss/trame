@@ -1,31 +1,30 @@
-import { openNotebook, type Cell, type Notebook } from '@trame/domain'
-import { importJupyter } from '@/lib/jupyter'
-import { readTables } from '@/lib/tabular'
+import type { Cell, Notebook, Command } from '@trame/domain'
+import { isNoteImage, noteImageAccept, readNoteImage } from '@/lib/noteImages'
+import type { ImportedTable, ImportReader, Inspection } from '@/imports/contract'
 import { freshName, makeCell } from '@/lib/templates'
-import { emptyNote } from './cellPlans'
+import { emptyNote, isNewNote } from './cellPlans'
 
-export type UploadTarget = { index: number; replace?: string }
-export type Table = Awaited<ReturnType<typeof readTables>>[number]
+export type UploadTarget = { index: number; replace?: string; pastedSource?: string }
 type FileContents =
   | { kind: 'parquet'; cell: Cell; index: number }
-  | { kind: 'notebook'; doc: Notebook; application: boolean; warnings: string[] }
-  | { kind: 'tables'; tables: Table[]; skipped: string[] }
+  | { kind: 'image'; note: Awaited<ReturnType<typeof readNoteImage>> }
+  | Inspection
 
+const dataFormats = '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson'
 export function acceptedFiles(previous?: Cell) {
-  return previous?.parquet
-    ? '.parquet'
-    : previous?.type === 'data'
-      ? '.csv,.xlsx'
-      : '.json,.ipynb,.csv,.xlsx,.parquet'
+  if (previous?.parquet) return '.parquet'
+  if (previous?.type === 'data') return dataFormats
+  return [dataFormats, '.ipynb', '.parquet', noteImageAccept].join(',')
 }
 
-// Ne jamais interpréter un remplacement de données comme l’ouverture d’un carnet.
 export async function readImport(
   file: File,
   doc: Notebook,
   target: UploadTarget,
+  reader: ImportReader,
 ): Promise<FileContents> {
   const previous = doc.cells.find((c) => c.id === target.replace)
+  if (target.replace && !previous) throw new Error('La destination de cet import a changé.')
   if (previous?.parquet || /\.parquet$/i.test(file.name)) {
     if (previous?.type === 'data' && !previous.parquet)
       throw new Error(
@@ -37,17 +36,48 @@ export async function readImport(
     const cell: Cell = { ...source, id: empty?.id ?? source.id, parquet: true }
     return { kind: 'parquet', cell, index: Math.min(doc.cells.length, target.index) }
   }
-  if (/\.ipynb$/i.test(file.name) && !target.replace) {
-    if (file.size > 16 * 1024 * 1024) throw new Error('Ce carnet Jupyter dépasse 16 Mio.')
-    const { doc, warnings } = importJupyter(await file.text(), file.name)
-    return { kind: 'notebook', doc, warnings, application: false }
+  if (isNoteImage(file)) {
+    if (previous && previous.type !== 'markdown')
+      throw new Error('Une image ne peut pas remplacer un tableau.')
+    return { kind: 'image', note: await readNoteImage(file) }
   }
-  if (file.name.toLowerCase().endsWith('.json') && !target.replace) {
-    if (file.size > 8 * 1024 * 1024) throw new Error('Ce carnet dépasse 8 Mio.')
-    const { notebook, application } = openNotebook(await file.text())
-    return { kind: 'notebook', doc: notebook, application, warnings: [] }
+  // Ne jamais ouvrir un carnet lors du remplacement d’une source.
+  return reader.open(file, previous?.type !== 'data' && target.pastedSource === undefined)
+}
+
+export function pastedFile(text: string) {
+  const start = text.trimStart().slice(0, 16384)
+  const json = /^(?:\[\s*\{|\[\s*\]|\{\s*["}])/.test(start)
+  const lines = json && /^\{[^\r\n]*\}[ \t]*[\r\n]+\s*\{/.test(start)
+  return new File([text], lines ? 'tableau.jsonl' : json ? 'tableau.json' : 'tableau.csv')
+}
+
+export function insertTables(
+  doc: Notebook,
+  target: UploadTarget,
+  tables: ImportedTable[],
+): Extract<Command, { type: 'importCells' }> {
+  const note = target.replace ? doc.cells.find((c) => c.id === target.replace) : emptyNote(doc)
+  if (
+    target.replace &&
+    (!note || note.type !== 'markdown' || note.source !== (target.pastedSource ?? ''))
+  )
+    throw new Error('La cellule de destination a changé. Relancez l’import.')
+  const names = { ...doc, cells: [...doc.cells] }
+  const cells = tables.map((t) => {
+    const name = freshName(names, t.name.replace(/\.(csv|tsv|xlsx|json|jsonl|ndjson)$/i, ''))
+    const cell = makeCell('data', name, t.source)
+    names.cells.push(cell)
+    return cell
+  })
+  if (note && cells.length) {
+    cells[0].id = note.id
+    if (!isNewNote(note)) cells[0].name = note.name
   }
-  const skipped: string[] = []
-  const tables = await readTables(file, (message) => skipped.push(message))
-  return { kind: 'tables', tables, skipped }
+  return {
+    type: 'importCells',
+    cells,
+    index: note ? doc.cells.indexOf(note) : Math.min(doc.cells.length, target.index),
+    replaceNote: note && { id: note.id, source: note.source },
+  }
 }

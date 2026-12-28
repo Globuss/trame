@@ -1,8 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { serializeApplication, serializeNotebook } from '@trame/domain'
 import { blank, makeCell } from '@/lib/templates'
-import { acceptedFiles, readImport } from './fileImport'
+import { LocalReader } from '@/imports/reader'
+import { Session } from '@/lib/session'
+import {
+  acceptedFiles,
+  pastedFile,
+  insertTables,
+  readImport as inspect,
+  type UploadTarget,
+} from './fileImport'
 import { SessionOrigin } from './sessionOrigin'
+
+const readImport = (file: File, doc: ReturnType<typeof blank>, target: UploadTarget) =>
+  inspect(file, doc, target, new LocalReader())
 
 describe('Ouverture de carnets dans un nouvel espace de travail', () => {
   const code = makeCell('python', 'calcul', 'raise Exception("pas de calcul à l’ouverture")')
@@ -65,7 +76,7 @@ describe('Ouverture de carnets dans un nouvel espace de travail', () => {
   })
 
   it.each([
-    [{}, /n’est pas un carnet Trame.*\.trame\.json/],
+    [{}, /aucune colonne/],
     [{ schemaVersion: 2 }, /Version de carnet non prise en charge.*compatible avec la version 1/],
   ])('indique comment ouvrir le bon format pour %j', async (data, diagnostic) => {
     const file = new File([JSON.stringify(data)], 'essai.json')
@@ -89,14 +100,15 @@ describe('Choix de la destination des données', () => {
     const table = makeCell('data', 'ventes', '[]')
     const doc = blank('Exemple', [table])
     const target = { index: 0, replace: table.id }
-    expect(acceptedFiles(table)).toBe('.csv,.xlsx')
+    expect(acceptedFiles(table)).toBe('.csv,.tsv,.xlsx,.json,.jsonl,.ndjson')
     const file = new File([serializeNotebook(doc)], 'exemple.json')
-    await expect(readImport(file, doc, target)).rejects.toThrow(/CSV ou XLSX/)
+    await expect(readImport(file, doc, target)).rejects.toThrow(/carnet Trame/)
     const csv = new File(['produit;nombre\nbois;42'], 'tableau.csv')
     await expect(readImport(csv, doc, target)).resolves.toMatchObject({
       kind: 'tables',
-      tables: [{ rows: [{ produit: 'bois', nombre: 42 }] }],
-      skipped: [],
+      tables: [
+        { name: 'tableau.csv', source: JSON.stringify([{ produit: 'bois', nombre: 42 }]), count: 1 },
+      ],
     })
   })
 
@@ -110,5 +122,81 @@ describe('Choix de la destination des données', () => {
     const doc = blank('Exemple', [table])
     expect(acceptedFiles({ ...table, parquet: true })).toBe('.parquet')
     await expect(readImport(file, doc, { index: 0, replace: table.id })).rejects.toThrow(/liaisons/)
+  })
+})
+
+describe('Tables locales', () => {
+  it.each([
+    ['clients.json', '[{"id":42}]'],
+    ['clients.jsonl', '{"id":42}\n'],
+    ['clients.ndjson', '{"id":42}\n'],
+    ['clients.tsv', 'id\n42'],
+  ])('accepte %s pour remplacer les données sans ouvrir un carnet', async (name, content) => {
+    const table = makeCell('data', 'clients', '[]')
+    const result = await readImport(new File([content], name), blank('Clientèle', [table]), {
+      index: 0,
+      replace: table.id,
+    })
+    expect(result).toEqual({ kind: 'tables', tables: [{ name, count: 1, source: '[{"id":42}]' }] })
+  })
+  it('prévisualise cinq lignes et importe la sélection en une seule opération réversible', async () => {
+    const reader = new LocalReader()
+    const ventes = Array.from({ length: 8 }, (_, id) => ({ id }))
+    const file = new File(
+      [JSON.stringify({ ventes, stock: [{ id: 0 }], prix: [{ id: 1 }] })],
+      'ventes.json',
+    )
+    expect(await reader.open(file, true)).toMatchObject({
+      kind: 'collection',
+      sheets: [{ name: 'ventes' }, { name: 'stock' }, { name: 'prix' }],
+    })
+    const sample = await reader.preview({ index: 0 })
+    expect(sample.count).toBe(8)
+    expect(sample.rows).toHaveLength(5)
+    expect(sample.columns).toEqual(['id'])
+    const tables = await reader.collect([{ index: 0 }, { index: 2 }])
+    const doc = blank('Bilan', [makeCell('markdown', 'note', '')])
+    const kernel = { run: vi.fn(), dispose: vi.fn() }
+    const session = new Session(doc, false, kernel)
+    session.dispatch(insertTables(doc, { index: 1 }, tables))
+    const result = session.snapshot().doc.cells
+    expect(result.map((c) => c.name)).toEqual(['ventes', 'prix'])
+    expect(JSON.parse(result[0].source)).toEqual(ventes)
+    session.undo()
+    expect(session.snapshot().doc.cells).toEqual(doc.cells)
+    session.undo(true)
+    expect(session.snapshot().doc.cells).toEqual(result)
+    expect(kernel.run).not.toHaveBeenCalled()
+  })
+  it('guide la conversion des anciens classeurs', async () => {
+    await expect(readImport(new File([], 'ancien.xls'), blank(), { index: 0 })).rejects.toThrow(
+      /xlsx ou CSV/,
+    )
+  })
+})
+
+describe('Conversion de la note active', () => {
+  it.each([
+    ['[Code];Nb\nA;1', 'tableau.csv', 1],
+    ['[{"id":1}]', 'tableau.json', 1],
+    ['{"id":1}\n{"id":2}', 'tableau.jsonl', 2],
+  ])('convertit %s et garde la note intacte si le texte a changé', async (text, name, count) => {
+    const note = makeCell('markdown', 'note', text)
+    const doc = blank('Bilan', [note])
+    const target = { index: 0, replace: note.id, pastedSource: text }
+    const file = pastedFile(text)
+    expect(file.name).toBe(name)
+    const result = await readImport(file, doc, target)
+    if (result.kind !== 'tables') throw new Error('Données attendues.')
+    expect(result.tables[0].count).toBe(count)
+    const cmd = insertTables(doc, target, result.tables)
+    const session = new Session(doc, false, { run: vi.fn(), dispose: vi.fn() })
+    session.dispatch(cmd)
+    expect(session.snapshot().doc.cells).toMatchObject([{ id: note.id, type: 'data' }])
+    session.undo()
+    expect(session.snapshot().doc.cells).toEqual([note])
+    session.dispatch({ type: 'update', id: note.id, patch: { source: 'Correction' } })
+    expect(() => session.dispatch(cmd)).toThrow(/note a changé/)
+    expect(session.snapshot().doc.cells[0].source).toBe('Correction')
   })
 })

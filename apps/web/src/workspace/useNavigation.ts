@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Cell } from '@trame/domain'
 import type { Mode } from '@/features/Workspace'
 import type { ExtraPanel } from '@/features/ToolsPanel'
-import type { UploadTarget, Table } from './fileImport'
+import type { UploadTarget } from './fileImport'
+import type { Collection, ImportReader } from '@/imports/contract'
 
 type Overlay =
   | 'commands'
@@ -14,7 +15,7 @@ type Overlay =
   | { execute: ReadonlySet<string>; target?: string; refresh: boolean }
   | { query: Cell; revision?: number }
   | { title: string; description: string; confirm: string; action: () => void; danger?: boolean }
-  | { tables: Table[]; target: UploadTarget; skipped: string[] }
+  | { collection: Collection; target: UploadTarget; reader: ImportReader; replace: boolean }
 type Drawer = { type: 'ai' | 'journal' | 'trace' | 'versions' | 'explore' | ExtraPanel; id?: string }
 export type Navigation = ReturnType<typeof useNavigation>
 export const mobile = () => window.matchMedia('(max-width: 860px)').matches

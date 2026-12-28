@@ -56,12 +56,14 @@ describe('Reconnaître le contenu d’une nouvelle note', () => {
     })
   })
 
-  it.each(['mois\tca\nmai\t20', 'produit;prix\r\n"café;sucre";2,50', 'nom,qté\nA,2\nB,4'])(
-    'reconnaît le collage tabulaire %# en conservant la ponctuation',
-    (source) => {
-      expect(detectContent(source)).toEqual({ kind: 'table', source })
-    },
-  )
+  it.each([
+    '[{"nom":"Chaise","prix":42}]',
+    'mois\tca\nmai\t20',
+    'produit;prix\r\n"café;sucre";2,50',
+    'nom,qté\nA,2\nB,4',
+  ])('reconnaît le collage tabulaire %# en conservant la ponctuation', (source) => {
+    expect(detectContent(source)).toEqual({ kind: 'table', source })
+  })
 
   it.each([
     '',

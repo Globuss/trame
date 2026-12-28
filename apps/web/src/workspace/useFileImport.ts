@@ -3,23 +3,21 @@ import { toast } from 'sonner'
 import { asError } from '@/lib/session'
 import { schemaChanges } from '@/lib/sql-query'
 import { freshName, makeCell } from '@/lib/templates'
-import { emptyNote, isNewNote, isJsonTable } from './cellPlans'
+import { emptyNote, isJsonTable } from './cellPlans'
 import { failed } from './errors'
-import { readImport, acceptedFiles, type Table, type UploadTarget } from './fileImport'
+import { readImport, acceptedFiles, pastedFile, insertTables, type UploadTarget } from './fileImport'
+import { ImportClient } from '@/imports/client'
+import type { ImportedTable } from '@/imports/contract'
 import type { Workspace } from './useWorkspace'
 import type { Navigation } from './useNavigation'
 
 export type FileImport = ReturnType<typeof useFileImport>
 
 export function useFileImport(
-  {
-    session,
-    state: { doc },
-    insert,
-    openImported,
-  }: Pick<Workspace, 'session' | 'state' | 'insert' | 'openImported'>,
+  { session, state: { doc }, openImported }: Pick<Workspace, 'session' | 'state' | 'openImported'>,
   { jump, setOverlay, close, overlay }: Pick<Navigation, 'jump' | 'setOverlay' | 'close' | 'overlay'>,
 ) {
+  const active = useRef<ImportClient | undefined>(undefined)
   const [importError, setImportError] = useState('')
   const dialogOpen = useRef(false)
   useLayoutEffect(() => {
@@ -30,6 +28,13 @@ export function useFileImport(
   const [target, setTarget] = useState<UploadTarget>({ index: 0 })
   const previous = doc.cells.find((cell) => cell.id === target.replace)
   const request = useRef(0)
+  function cancelImport() {
+    request.current++
+    active.current?.dispose()
+    active.current = undefined
+    setBusy(false)
+    close()
+  }
 
   // Une lecture qui se termine après un changement de carnet ne doit pas
   // proposer les feuilles du classeur au nouveau carnet.
@@ -37,8 +42,21 @@ export function useFileImport(
     setBusy(false)
     return () => {
       request.current++
+      active.current?.dispose()
+      active.current = undefined
     }
   }, [session])
+
+  const collection = typeof overlay === 'object' && 'collection' in overlay ? overlay.reader : undefined
+  useLayoutEffect(
+    () => () => {
+      if (collection && active.current === collection) {
+        active.current.dispose()
+        active.current = undefined
+      }
+    },
+    [collection],
+  )
 
   function askImport(destination: UploadTarget = { index: doc.cells.length }) {
     setImportError('')
@@ -51,54 +69,61 @@ export function useFileImport(
     input.current.click()
   }
 
-  function loadRows(t: Table, target: UploadTarget, confirmed = false) {
-    const source = JSON.stringify(t.rows)
-    const activeDoc = session.snapshot().doc
-    let id = target.replace ?? emptyNote(activeDoc)?.id
-    const tableName = freshName(activeDoc, t.name.replace(/\.(csv|xlsx)$/i, ''))
-    if (id) {
-      const current = activeDoc.cells.find((c) => c.id === id)
-      if (current?.type === 'data') {
-        if (
-          !confirmed &&
-          activeDoc.cells.some((c) => c.dependsOn.includes(current.id)) &&
-          isJsonTable(current.source)
-        ) {
-          const changes = schemaChanges(JSON.parse(current.source), t.rows)
-          if (changes.length) {
-            const details = changes.slice(0, 4).join(', ') + (changes.length > 4 ? '…' : '.')
-            setOverlay({
-              title: 'Les colonnes ont changé',
-              description:
-                'Les calculs liés à « ' +
-                current.name +
-                ' » peuvent échouer ou donner un autre résultat. ' +
-                details,
-              confirm: 'Remplacer quand même',
-              action: () => loadRows(t, target, true),
-            })
-            return
-          }
+  function loadTables(tables: ImportedTable[], destination: UploadTarget, confirmed = false) {
+    const currentDoc = session.snapshot().doc
+    const previous = currentDoc.cells.find((c) => c.id === destination.replace)
+    let ids: string[]
+    if (previous?.type === 'data') {
+      const [table] = tables
+      if (tables.length !== 1 || previous.parquet)
+        throw new Error('Choisissez un seul tableau pour ce remplacement.')
+      if (
+        !confirmed &&
+        currentDoc.cells.some((c) => c.dependsOn.includes(previous.id)) &&
+        isJsonTable(previous.source)
+      ) {
+        const changes = schemaChanges(JSON.parse(previous.source), JSON.parse(table.source))
+        if (changes.length) {
+          const details = changes.slice(0, 4).join(', ') + (changes.length > 4 ? '…' : '.')
+          setOverlay({
+            title: 'Les colonnes ont changé',
+            description:
+              'Les calculs liés à « ' +
+              previous.name +
+              ' » peuvent échouer ou donner un autre résultat. ' +
+              details,
+            confirm: 'Remplacer quand même',
+            action: () => loadTables(tables, destination, true),
+          })
+          return
         }
-        session.dispatch({ type: 'update', id, patch: { source } })
-      } else
-        session.dispatch({
-          type: 'convert',
-          id,
-          to: 'data',
-          source,
-          dependsOn: [],
-          name: current && isNewNote(current) ? tableName : undefined,
-        })
+      }
+      session.dispatch({ type: 'update', id: previous.id, patch: { source: table.source } })
+      ids = [previous.id]
     } else {
-      const data = makeCell('data', tableName, source)
-      insert(data, Math.min(activeDoc.cells.length, target.index))
-      id = data.id
+      const command = insertTables(currentDoc, destination, tables)
+      session.dispatch(command)
+      ids = command.cells.map((c) => c.id)
     }
-    void session.run(id).catch(failed)
-    toast.success(t.rows.length === 1 ? '1 ligne importée' : t.rows.length + ' lignes importées')
-    jump(id)
+    const count = tables[0].count
+    toast.success(
+      ids.length > 1
+        ? ids.length + ' tableaux importés'
+        : count === 1
+          ? '1 ligne importée'
+          : count.toLocaleString('fr-FR') + ' lignes importées',
+    )
+    jump(ids[0])
     close()
+    // Les données ne déclenchent aucun code. Rendre la main entre les grandes feuilles.
+    void (async () => {
+      const doc = session.snapshot().doc
+      for (const id of ids) {
+        if (session.snapshot().doc !== doc || session.snapshot().running) break
+        await session.run(id)
+        if (ids.length > 1) await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+    })().catch(failed)
   }
 
   async function withImport(task: (ticket: number) => Promise<void>) {
@@ -118,8 +143,47 @@ export function useFileImport(
 
   function importFile(file: File, destination = target) {
     return withImport(async (ticket) => {
-      const result = await readImport(file, doc, destination)
+      active.current?.dispose()
+      const reader = new ImportClient()
+      active.current = reader
+      const result = await readImport(file, doc, destination, reader).catch((error) => {
+        reader.dispose()
+        throw error
+      })
       if (request.current !== ticket) return
+      if (result.kind === 'collection') {
+        setOverlay({
+          collection: result,
+          reader,
+          target: destination,
+          replace: doc.cells.some((c) => c.id === destination.replace && c.type === 'data'),
+        })
+        return
+      }
+      reader.dispose()
+      active.current = undefined
+      if (result.kind === 'image') {
+        const current = session.snapshot().doc
+        const note = destination.replace
+          ? current.cells.find((c) => c.id === destination.replace)
+          : emptyNote(current)
+        if (destination.replace && (!note || note.source || note.type !== 'markdown'))
+          throw new Error('La destination a changé. Relancez l’import.')
+        const cell = {
+          ...makeCell('markdown', note?.name ?? freshName(current, 'image'), result.note.source),
+          images: result.note.images,
+        }
+        session.dispatch({
+          type: 'importCells',
+          cells: [cell],
+          index: note ? current.cells.indexOf(note) : Math.min(destination.index, current.cells.length),
+          replaceNote: note && { id: note.id, source: '' },
+        })
+        jump(cell.id)
+        close()
+        toast.success('Image ajoutée à la note.')
+        return
+      }
       if (result.kind === 'parquet') {
         const { cell, index } = result
         const { environment } = session.snapshot()
@@ -175,20 +239,20 @@ export function useFileImport(
           )
         return
       }
-      const { tables, skipped } = result
-      if (tables.length === 1 && !skipped.length) loadRows(tables[0], destination)
-      else setOverlay({ tables, target: destination, skipped })
+      loadTables(result.tables, destination)
     })
   }
 
-  function paste(csv: string, destination = target) {
-    void importFile(new File([csv], 'tableau.csv', { type: 'text/csv' }), destination)
+  function paste(text: string, destination = target) {
+    void importFile(pastedFile(text), destination)
   }
 
-  function uploadCell(index: number, id: string, csv?: string) {
-    if (csv !== undefined) return paste(csv, { index, replace: id })
+  function uploadCell(index: number, id: string, text?: string) {
+    if (text !== undefined) return paste(text, { index, replace: id, pastedSource: text })
     const current = session.snapshot().doc.cells.find((cell) => cell.id === id)
-    askImport(current?.source.trim() ? { index: index + 1 } : { index, replace: id })
+    askImport(
+      current?.type === 'markdown' && !current.source ? { index, replace: id } : { index: index + 1 },
+    )
   }
 
   return {
@@ -202,6 +266,7 @@ export function useFileImport(
     importFile,
     paste,
     uploadCell,
-    loadRows,
+    cancelImport,
+    loadTables,
   }
 }

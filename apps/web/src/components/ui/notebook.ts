@@ -50,3 +50,6 @@ export const registryItem =
 
 export const paramRow =
   'flex items-center justify-between gap-4 px-4 py-4 text-ui @max-[545px]:flex-wrap @max-[545px]:gap-2.5 @max-[545px]:p-3 [&>span]:font-medium [&>span]:wrap-anywhere [&_input]:min-w-0 [&_input]:max-w-full [&_input:not([type=checkbox],[type=range])]:min-h-9 [&_input:not([type=checkbox],[type=range])]:rounded-md [&_input:not([type=checkbox],[type=range])]:border [&_input:not([type=checkbox],[type=range])]:border-input [&_input:not([type=checkbox],[type=range])]:bg-background [&_input:not([type=checkbox],[type=range])]:px-2.5 [&_input:not([type=checkbox],[type=range])]:py-1.5 [&>input:not([type=checkbox])]:w-1/2 [&_input[type=checkbox]]:size-4 [&_:disabled]:cursor-default @max-[545px]:[&>input[type=text]]:w-full'
+
+export const tableScroll =
+  'overflow-x-auto overscroll-x-contain focus-visible:-outline-offset-2 [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar-track]:bg-muted [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-muted [&::-webkit-scrollbar-thumb]:bg-muted-foreground/75 [&::-webkit-scrollbar-thumb:hover]:bg-subtle'

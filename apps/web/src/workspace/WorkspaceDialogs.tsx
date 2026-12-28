@@ -1,14 +1,11 @@
 import { RunWithProfile } from '@/runners/RunnerControl'
 import { CommandPalette } from './CommandPalette'
-import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Summary } from '@/components/ui/disclosure'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
-import * as ui from '@/components/ui/notebook'
 import { Help, Modal, ImportDialog } from '@/features/Panels'
+import { TableImportDialog } from '@/features/TableImportDialog'
 import { Sharing } from '@/features/Sharing'
 import { QueryDialog } from '@/features/QueryDialog'
-import { Glyph } from '@/features/Common'
 import { safe } from './errors'
 import type { CellCommands } from './cellCommands'
 import type { FileImport } from './useFileImport'
@@ -23,7 +20,7 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
     session,
     state: { doc, running },
   } = workspace
-  const { busy, previous, chooseFile, paste, loadRows, input, importFile } = files
+  const { busy, previous, chooseFile, paste, loadTables, input, importFile } = files
   const { createQuery } = commands
   return (
     <>
@@ -42,13 +39,13 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
       )}
       {overlay === 'import' && (
         <ImportDialog
-          close={close}
+          close={files.cancelImport}
           error={files.importError}
           setError={files.setImportError}
           busy={busy}
           parquet={previous?.parquet}
           environment={workspace.state.environment}
-          replace={previous?.name}
+          replace={previous?.type === 'data' ? previous.name : undefined}
           choose={chooseFile}
           drop={importFile}
           paste={paste}
@@ -89,39 +86,14 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
               safe(() => createQuery(overlay.query, sql, execute, engine))
             }
           />
-        ) : 'tables' in overlay ? (
-          <Modal
-            title="Sélectionner une feuille"
-            body="Seule la feuille choisie entrera dans le carnet. Pour croiser deux feuilles, importez le classeur une seconde fois."
-            close={close}
-          >
-            {overlay.tables.map((t) => (
-              <button
-                className={ui.fileFormat + ' ' + 'min-w-0'}
-                key={t.name}
-                onClick={() => safe(() => loadRows(t, overlay.target))}
-              >
-                <Glyph type="data" />
-                <span className="min-w-0">
-                  <b>
-                    {t.name}, {t.rows.length} ligne{t.rows.length > 1 ? 's' : ''}
-                  </b>
-                  <small className="truncate">{Object.keys(t.rows[0]).join(', ')}</small>
-                </span>
-                <ChevronRight />
-              </button>
-            ))}
-            {!!overlay.skipped.length && (
-              <details className={ui.queryFields}>
-                <Summary leading>Feuilles ignorées ({overlay.skipped.length})</Summary>
-                {overlay.skipped.map((message, i) => (
-                  <p key={i} className={ui.muted + ' ' + 'mt-2 wrap-anywhere'}>
-                    {message}
-                  </p>
-                ))}
-              </details>
-            )}
-          </Modal>
+        ) : 'collection' in overlay ? (
+          <TableImportDialog
+            collection={overlay.collection}
+            reader={overlay.reader}
+            replace={overlay.replace}
+            commit={(tables) => loadTables(tables, overlay.target)}
+            close={files.cancelImport}
+          />
         ) : (
           <Modal title={overlay.title} body={overlay.description} close={close}>
             <DialogFooter>

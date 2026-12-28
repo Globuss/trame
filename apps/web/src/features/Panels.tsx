@@ -50,8 +50,8 @@ export function ImportDialog({
   const formats = parquet
     ? 'Parquet (.parquet)'
     : replace
-      ? 'CSV ou Excel (.xlsx)'
-      : 'CSV, Excel (.xlsx), Parquet, Trame (.json) ou Jupyter (.ipynb)'
+      ? 'CSV, TSV, Excel (.xlsx), JSON ou JSON Lines'
+      : 'CSV, TSV, Excel, JSON, Parquet, images ou carnets'
   return (
     <Modal
       close={close}
@@ -59,7 +59,7 @@ export function ImportDialog({
       body={
         replace
           ? 'Gardez les noms de colonnes utilisés par les calculs liés. Le traitement suit l’environnement du carnet.'
-          : 'Un carnet Trame ou Jupyter s’ouvre séparément, sans exécuter son code. Un tableau rejoint le carnet actif.'
+          : 'Les données deviennent des tableaux, les images des notes. Les carnets s’ouvrent séparément sans exécuter de code.'
       }
     >
       {error && (
@@ -73,7 +73,7 @@ export function ImportDialog({
       )}
       {manual ? (
         <label className={ui.formField}>
-          Tableau avec en-têtes
+          Tableau avec titres ou données JSON
           <textarea
             className="mt-2 block w-full rounded-md border p-3 font-mono text-xs font-normal"
             autoFocus
@@ -88,7 +88,7 @@ export function ImportDialog({
             }}
           />
           <span className={ui.muted + ' ' + 'mt-2 block'}>
-            Copiez les lignes d’un tableur ou du texte CSV.
+            Copiez les lignes d’un tableur, du texte CSV ou une liste d’objets JSON.
           </span>
         </label>
       ) : (
@@ -121,8 +121,9 @@ export function ImportDialog({
               <>
                 <h3>Tableaux</h3>
                 <p>
-                  CSV ou Excel (.xlsx) jusqu’à 5 Mio avec une ligne de titres. Chaque tableau converti
-                  peut occuper jusqu’à 2 Mio. Utilisez « Interroger en SQL » pour filtrer les lignes.
+                  CSV, TSV, Excel (.xlsx), JSON et JSON Lines (.jsonl ou .ndjson) jusqu’à 5 Mio. Vérifiez
+                  la ligne des titres dans l’aperçu Excel. Chaque tableau converti peut occuper jusqu’à 2
+                  Mio. Utilisez « Interroger en SQL » pour filtrer les lignes.
                 </p>
               </>
             )}
@@ -136,11 +137,16 @@ export function ImportDialog({
             )}
             {!replace && (
               <>
+                <h3>Images</h3>
+                <p>
+                  PNG, JPEG ou WebP jusqu’à 2 Mio et 16 mégapixels. Les images et leurs métadonnées sont
+                  intégrées aux notes.
+                </p>
                 <h3>Carnets</h3>
                 <p>
-                  Trame (.json) jusqu’à 8 Mio ou Jupyter (.ipynb, format 4) jusqu’à 16 Mio. La conversion
-                  écarte les sorties et les pièces jointes de Jupyter. Le carnet obtenu doit tenir dans 8
-                  Mio. Vérifiez les bibliothèques et les liens entre cellules.
+                  Trame (.json) jusqu’à 8 Mio ou Jupyter (.ipynb) au format 4 jusqu’à 16 Mio. La
+                  conversion conserve les images compatibles des notes et écarte les sorties. Le carnet
+                  obtenu doit tenir dans 8 Mio. Vérifiez les bibliothèques et les liens entre cellules.
                 </p>
               </>
             )}
@@ -395,9 +401,10 @@ function QuickGuide() {
     <>
       <h3>Analyser un fichier</h3>
       <p>
-        Importez un CSV ou un classeur Excel (.xlsx). Sélectionnez une feuille si nécessaire. Choisissez
-        « Interroger en SQL » sous le tableau, puis un calcul, un regroupement ou un filtre. La requête
-        s’insère dans une cellule modifiable. Tapez <kbd>@</kbd> après JOIN pour lier une autre table.
+        Importez un CSV, TSV, JSON, JSON Lines ou un classeur Excel (.xlsx). Sélectionnez les tableaux et
+        vérifiez les titres. Choisissez « Interroger en SQL » sous le tableau, puis un calcul, un
+        regroupement ou un filtre. La requête s’insère dans une cellule modifiable. Tapez <kbd>@</kbd>{' '}
+        après JOIN pour lier une autre table.
       </p>
       <h3>Choisir la version d’un tableau</h3>
       <p>
