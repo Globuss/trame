@@ -291,6 +291,10 @@ Les contrôles recherchent des noms de fichiers sensibles et des motifs connus. 
 
 ## Direction produit
 
-Une seule base fonctionnelle, accessible en auto-hébergement sans abonnement ni quota commercial. Une future offre gérée financerait l’exploitation, les mises à jour et l’assistance. Le logiciel n’intègre aucun verrou par édition. La licence de distribution reste à choisir avant publication.
+Une seule base fonctionnelle, accessible en auto-hébergement sans abonnement ni quota commercial. Une future offre gérée financerait l’exploitation, les mises à jour et l’assistance. Le logiciel n’intègre aucun verrou par édition.
 
 Le [test de reprise du suivi des livraisons](./exemples/essai-livraisons.md) propose cinq séances avec des personnes qui utilisent déjà des exports de commandes. Elles reçoivent une application et deux fichiers du lendemain. Le critère principal est leur capacité à refaire le suivi sans l’auteur, à repérer une commande sans suivi et à expliquer l’effet du seuil. Le protocole inclut une mission, des données fictives et un corrigé séparé. Les résultats des séances restent à recueillir.
+
+## Licence
+
+Le code original de Trame est distribué sous [licence Apache 2.0](./LICENSE). Les composants tiers conservent leurs licences respectives. Voir [les mentions des composants tiers](./THIRD_PARTY_NOTICES.md).
