@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ClipboardPaste } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
 
@@ -10,9 +9,10 @@ type Props = {
   drop: (file: File) => void
   paste?: () => void
   formats: string
+  setError: (message: string) => void
 }
 
-export function FileDropZone({ busy, choose, drop, paste, formats }: Props) {
+export function FileDropZone({ busy, choose, drop, paste, formats, setError }: Props) {
   const [dragging, setDragging] = useState(false)
   return (
     <div
@@ -37,7 +37,7 @@ export function FileDropZone({ busy, choose, drop, paste, formats }: Props) {
         if (busy) return
         const files = event.dataTransfer.files
         if (files.length === 1) drop(files[0])
-        else toast.error('Déposez un seul fichier à la fois.')
+        else setError('Déposez un seul fichier à la fois.')
       }}
     >
       <div role="status" className="space-y-1">

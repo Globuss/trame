@@ -1,7 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Toaster } from 'sonner'
+import { Notifications } from './components/ui/notifications'
 import { TooltipProvider } from './components/ui/tooltip'
 import App from './App'
 import '@fontsource-variable/dm-sans'
@@ -19,7 +19,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={query}>
       <TooltipProvider delayDuration={350}>
         <App />
-        <Toaster className="print:hidden" position="bottom-center" closeButton />
+        <Notifications />
       </TooltipProvider>
     </QueryClientProvider>
   </React.StrictMode>,

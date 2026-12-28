@@ -43,6 +43,8 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
       {overlay === 'import' && (
         <ImportDialog
           close={close}
+          error={files.importError}
+          setError={files.setImportError}
           busy={busy}
           parquet={previous?.parquet}
           replace={previous?.name}

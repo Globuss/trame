@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { asError } from '@/lib/session'
 import { schemaChanges } from '@/lib/sql-query'
 import { freshName, makeCell } from '@/lib/templates'
 import { emptyNote, isNewNote, isJsonTable } from './cellPlans'
@@ -17,8 +18,13 @@ export function useFileImport(
     insert,
     openImported,
   }: Pick<Workspace, 'session' | 'state' | 'insert' | 'openImported'>,
-  { jump, setOverlay, close }: Pick<Navigation, 'jump' | 'setOverlay' | 'close'>,
+  { jump, setOverlay, close, overlay }: Pick<Navigation, 'jump' | 'setOverlay' | 'close' | 'overlay'>,
 ) {
+  const [importError, setImportError] = useState('')
+  const dialogOpen = useRef(false)
+  useLayoutEffect(() => {
+    dialogOpen.current = overlay === 'import'
+  }, [overlay])
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const [target, setTarget] = useState<UploadTarget>({ index: 0 })
@@ -35,6 +41,7 @@ export function useFileImport(
   }, [session])
 
   function askImport(destination: UploadTarget = { index: doc.cells.length }) {
+    setImportError('')
     setTarget(destination)
     setOverlay('import')
   }
@@ -96,11 +103,14 @@ export function useFileImport(
 
   async function withImport(task: (ticket: number) => Promise<void>) {
     const ticket = ++request.current
+    setImportError('')
     setBusy(true)
     try {
       await task(ticket)
     } catch (e) {
-      if (request.current === ticket) failed(e)
+      if (request.current !== ticket) return
+      if (dialogOpen.current) setImportError(asError(e))
+      else failed(e)
     } finally {
       if (request.current === ticket) setBusy(false)
     }
@@ -181,5 +191,17 @@ export function useFileImport(
     askImport(current?.source.trim() ? { index: index + 1 } : { index, replace: id })
   }
 
-  return { input, busy, previous, chooseFile, askImport, importFile, paste, uploadCell, loadRows }
+  return {
+    input,
+    busy,
+    importError,
+    setImportError,
+    previous,
+    chooseFile,
+    askImport,
+    importFile,
+    paste,
+    uploadCell,
+    loadRows,
+  }
 }

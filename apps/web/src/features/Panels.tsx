@@ -1,7 +1,7 @@
 import { shortcutText } from '@/lib/shortcuts'
 import * as ui from '@/components/ui/notebook'
 import { useState, type ReactNode } from 'react'
-import { Clock3, GitFork, ArrowDown, History, ChevronRight } from 'lucide-react'
+import { CircleAlert, Clock3, GitFork, ArrowDown, History, ChevronRight } from 'lucide-react'
 import { parameterKinds, parseParameter, planExecution, type Notebook } from '@trame/domain'
 import {
   ConditionalDialog,
@@ -22,6 +22,8 @@ import { types } from '@/lib/templates'
 export function ImportDialog({
   close,
   choose,
+  error,
+  setError,
   drop,
   paste,
   busy,
@@ -30,6 +32,8 @@ export function ImportDialog({
 }: {
   close: () => void
   choose: () => void
+  error?: string
+  setError: (message: string) => void
   drop: (file: File) => void
   paste: (csv: string) => void
   busy: boolean
@@ -53,6 +57,15 @@ export function ImportDialog({
           : 'Un carnet Trame ou Jupyter s’ouvre séparément, sans exécuter son code. Un tableau rejoint le carnet actif.'
       }
     >
+      {error && (
+        <p
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-negative/20 bg-loss-bg px-3 py-2.5 text-ui font-medium text-negative wrap-anywhere motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
+        >
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {error}
+        </p>
+      )}
       {manual ? (
         <label className={ui.formField}>
           Tableau avec en-têtes
@@ -64,7 +77,10 @@ export function ImportDialog({
             rows={7}
             placeholder={'mois;montant\nJanvier;120\nFévrier;140'}
             value={csv}
-            onChange={(event) => setCsv(event.target.value)}
+            onChange={(event) => {
+              if (error) setError('')
+              setCsv(event.target.value)
+            }}
           />
           <span className={ui.muted + ' ' + 'mt-2 block'}>
             Copiez les lignes d’un tableur ou du texte CSV.
@@ -73,11 +89,19 @@ export function ImportDialog({
       ) : (
         <>
           <FileDropZone
+            setError={setError}
             formats={formats}
             busy={busy}
             choose={choose}
             drop={drop}
-            paste={parquet ? undefined : () => setManual(true)}
+            paste={
+              parquet
+                ? undefined
+                : () => {
+                    setError('')
+                    setManual(true)
+                  }
+            }
           />
           {(!replace || parquet) && (
             <p className="text-xs leading-relaxed text-subtle">

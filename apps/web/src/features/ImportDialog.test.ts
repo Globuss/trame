@@ -16,11 +16,12 @@ vi.mock('@/components/ui/dialog', () => {
   }
 })
 
-function render(options: { busy?: boolean; replace?: string; parquet?: boolean } = {}) {
+function render(options: { error?: string; busy?: boolean; replace?: string; parquet?: boolean } = {}) {
   return renderToStaticMarkup(
     createElement(ImportDialog, {
       busy: false,
       choose: vi.fn(),
+      setError: vi.fn(),
       drop: vi.fn(),
       paste: vi.fn(),
       close: vi.fn(),
@@ -40,6 +41,16 @@ describe('Importer des données depuis le carnet', () => {
     expect(html.match(/<summary\b/g)).toHaveLength(1)
     expect(html.match(/lucide-chevron-right/g)).toHaveLength(1)
     expect(html.indexOf('Avec Podman')).toBeLessThan(html.indexOf('<details'))
+  })
+
+  it('affiche l’erreur dans le formulaire et garde le sélecteur accessible pour réessayer', () => {
+    const error = 'Version de carnet non prise en charge.'
+    const html = render({ error })
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('text-negative')
+    expect(html.indexOf(error)).toBeGreaterThan(0)
+    expect(html.indexOf(error)).toBeLessThan(html.indexOf('Choisir un fichier'))
+    expect(render()).not.toContain('role="alert"')
   })
 
   it('ne suggère que les formats utilisables par la cellule à remplacer', () => {
