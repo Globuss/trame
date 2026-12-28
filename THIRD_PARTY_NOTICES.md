@@ -7,6 +7,10 @@ DM Sans (copyright 2014 The DM Sans Project Authors) et JetBrains Mono (copyrigh
 - [DuckDB-Wasm](https://github.com/duckdb/duckdb-wasm) et [DuckDB avec son extension Parquet](https://github.com/duckdb/duckdb) sont distribués sous licence MIT.
 - [Apache Arrow](https://github.com/apache/arrow) est distribué sous licence Apache 2.0. Les fichiers `LICENSE.txt` et `NOTICE.txt` du paquet JavaScript sont disponibles dans `node_modules/apache-arrow/` après installation.
 
+# Import de tableaux
+
+Papa Parse, read-excel-file, fflate et saxen sont distribués sous licence MIT. Les textes et mentions de copyright sont fournis avec les paquets dans `node_modules/papaparse/LICENSE`, `node_modules/read-excel-file/LICENSE`, `node_modules/fflate/LICENSE` et `node_modules/saxen/LICENSE`.
+
 # Composants shadcn/ui
 
 Les composants de `apps/web/src/components/ui` sont adaptés du [registre shadcn/ui](https://github.com/shadcn-ui/ui). Voici leur licence.
