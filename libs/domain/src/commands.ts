@@ -57,7 +57,7 @@ export function applyCommand(
           ? command.dependsOn
           : command.dependsOn.filter((id) => !current.bindings?.some((b) => b.cellId === id)),
       }
-      if (current.type === 'python' && command.to !== 'python')
+      if ((current.type === 'python' || current.type === 'rust') && command.to !== current.type)
         next.cells = next.cells.map((c) =>
           c.bindings?.some((b) => b.cellId === current.id)
             ? {

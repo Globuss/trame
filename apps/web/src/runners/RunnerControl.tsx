@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import * as ui from '@/components/ui/notebook'
 import type { Session } from '@/lib/session'
 import { useRunnerControl, useRunWithProfile } from './useRunnerControl'
-import { interactiveLabels, labels, missingKernel } from './application/capabilities'
+import { callsPython, interactiveLabels, labels, missingKernel } from './application/capabilities'
 import type { RunnerProfile } from './application/execution'
 import { KernelHelpNotice, parquetNotice } from './profileNotices'
 
@@ -96,8 +96,10 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
             </p>
             <KernelHelpNotice profile={selected} />
             <p className="text-muted-foreground">
-              Les appels de fonctions entre langages nécessitent le navigateur. Utilisez uniquement des
-              carnets de confiance.
+              {selected.rustFunctions &&
+                'Les cellules JavaScript et TypeScript peuvent appeler les fonctions Rust. '}
+              Les appels de fonctions Python nécessitent le navigateur. Utilisez uniquement des carnets
+              de confiance.
             </p>
           </div>
         )}
@@ -207,9 +209,11 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
         <CatalogStatus catalog={catalog} />
         {ready && !selected && (
           <p role="status" className={ui.muted}>
-            {cells.some((cell) => cell.bindings?.length)
-              ? 'Ce calcul appelle une fonction d’un autre langage. Ces appels exigent le navigateur. Transmettez le résultat de la fonction à la place.'
-              : 'Aucun profil ne couvre ce calcul et ses entrées. Vérifiez les langages disponibles sur le serveur.'}
+            {cells.some(callsPython)
+              ? 'Les appels de fonctions Python exigent le navigateur. Transmettez le résultat de la fonction à la place.'
+              : cells.some((cell) => cell.bindings?.length)
+                ? 'Aucun profil compatible avec ces fonctions Rust. Reconstruisez les images Podman puis redémarrez Trame.'
+                : 'Aucun profil ne couvre ce calcul et ses entrées. Vérifiez les langages disponibles sur le serveur.'}
           </p>
         )}
         {selected &&

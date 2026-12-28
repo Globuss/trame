@@ -16,6 +16,8 @@ function service(status: number) {
       return 'Le profil a changé. Sélectionnez de nouveau l’environnement.'
     case 410:
       return 'Les variables en mémoire ont été perdues. Utilisez « Tout exécuter » pour redémarrer les moteurs et relancer le carnet.'
+    case 412:
+      return 'Le module Rust a expiré. Relancez la cellule Rust puis le calcul.'
     case 413:
       return 'Réduisez la taille du code, des entrées ou des fichiers joints.'
     case 415:
@@ -65,6 +67,18 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
   }
   if (cell.type === 'rust' && detail.startsWith('Compilation Rust impossible.'))
     return rustCompilation(detail)
+  if (cell.bindings?.some((binding) => binding.alias.includes('.'))) {
+    if (/module Rust|n’est plus disponible/.test(detail))
+      return {
+        title: 'Fonction Rust indisponible',
+        hint: 'Relancez la cellule Rust puis vérifiez la fonction liée avec @.',
+      }
+    if (detail.startsWith('Fonction Rust « '))
+      return {
+        title: 'Appel Rust impossible',
+        hint: 'Vérifiez la signature et les arguments dans la cellule en vue Édition.',
+      }
+  }
   if (cell.type === 'rust' && detail.startsWith('Échec du calcul Rust.'))
     return {
       title: 'Exécution Rust interrompue',

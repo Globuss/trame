@@ -239,7 +239,40 @@ montant`,
       ),
     ]),
     stockExample(),
+    rustFunctionsExample(),
   ]
+}
+
+function rustFunctionsExample() {
+  const rust = makeCell(
+    'rust',
+    'ventes',
+    `/// Panier moyen en euros. Un jour sans vente vaut zéro.
+pub fn moyenne(montants: &[f64]) -> f64 {
+    if montants.is_empty() { return 0.0; }
+    montants.iter().sum::<f64>() / montants.len() as f64
+}`,
+  )
+  const ts = makeCell(
+    'typescript',
+    'controle',
+    `const lundi: number = ventes.moyenne([20, 30, 40])
+const mardi: number = ventes.moyenne([])
+
+if (lundi !== 30 || mardi !== 0) throw new Error("Vérifiez le calcul du panier moyen.")
+lundi`,
+    [rust.id],
+  )
+  ts.bindings = [{ cellId: rust.id, name: 'moyenne', alias: 'ventes.moyenne' }]
+  return blank('De Rust à TypeScript', [
+    makeCell(
+      'markdown',
+      'guide',
+      'Le panier moyen de lundi doit être de **30 €**. Lancez **Tout exécuter** pour vérifier le calcul et le cas d’une journée sans vente. Pour réutiliser la fonction, tapez `ventes.` dans une nouvelle cellule TypeScript ou JavaScript et choisissez **moyenne**.',
+    ),
+    rust,
+    ts,
+  ])
 }
 
 function stockExample() {

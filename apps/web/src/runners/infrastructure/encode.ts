@@ -29,6 +29,7 @@ export async function encode(profile: RunnerProfile, request: Calculation, signa
   const header = JSON.stringify({
     profile: profile.id,
     ticket: request.ticket,
+    rustModules: request.rustModules,
     session: request.session,
     parquet: request.parquet,
     version: profile.version,

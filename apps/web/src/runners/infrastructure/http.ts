@@ -1,4 +1,4 @@
-import { isKernelLanguage } from '@trame/execution-contract'
+import { isKernelLanguage, isRustManifest, MAX_RUST_TICKET } from '@trame/execution-contract'
 import { KernelCellError } from '../application/interactiveKernels'
 import {
   RunnerRequestError,
@@ -11,6 +11,13 @@ import { validateResult } from '@trame/kernels'
 import { encode } from './encode'
 
 function validCapabilities(profile: RunnerProfile) {
+  if (
+    profile.rustFunctions !== undefined &&
+    (profile.rustFunctions !== true ||
+      !profile.languages.includes('rust') ||
+      !profile.languages.some((lang) => lang === 'typescript' || lang === 'javascript'))
+  )
+    return false
   if (
     profile.reuseParquet !== undefined &&
     (profile.reuseParquet !== true || !profile.languages.includes('duckdb'))
@@ -113,12 +120,15 @@ export class HttpRunners implements RunnerGateway {
     if (typeof data?.error === 'string') throw new KernelCellError(data.error)
     if (!data || typeof data.stdout !== 'string' || !Object.hasOwn(data, 'value'))
       throw new Error('Réponse de calcul invalide.')
-    const result = validateResult({ value: data.value, stdout: data.stdout })
-    if (
-      calculation.language === 'rust' &&
-      typeof data.ticket === 'string' &&
-      data.ticket.length <= 512 * 1024 + 64
-    )
+    const rust = calculation.language === 'rust'
+    if (data.functions !== undefined && (!rust || !isRustManifest(data.functions)))
+      throw new Error('Signatures de fonctions Rust invalides.')
+    const result = validateResult({
+      value: data.value,
+      stdout: data.stdout,
+      ...(profile.rustFunctions && data.functions && { functions: data.functions }),
+    })
+    if (rust && typeof data.ticket === 'string' && data.ticket.length <= MAX_RUST_TICKET)
       return { ...result, ticket: data.ticket }
     return result
   }

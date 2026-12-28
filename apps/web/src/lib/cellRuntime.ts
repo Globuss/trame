@@ -69,7 +69,7 @@ export function runCell(
     const producer = cells.get(binding.cellId)!
     const output = results[producer.id]
     if (
-      producer.type !== 'python' ||
+      (producer.type !== 'python' && producer.type !== 'rust') ||
       output?.stale ||
       output?.error ||
       !output?.functions?.some((fn) => fn.name === binding.name)

@@ -1,5 +1,11 @@
 import type { FunctionBinding, KernelInputs, KernelLanguage, KernelResult } from '@trame/kernels'
-import type { KernelCapabilities, KernelSessionRequest, ParquetRequest } from '@trame/execution-contract'
+import type {
+  KernelCapabilities,
+  KernelSessionRequest,
+  ParquetRequest,
+  RustLink,
+} from '@trame/execution-contract'
+import { RustBuilds } from './rustBuilds'
 import { InteractiveKernels } from './interactiveKernels'
 import { ParquetFiles } from './parquetFiles'
 
@@ -10,6 +16,7 @@ export type RunnerProfile = {
   languages: KernelLanguage[]
   capabilities?: Partial<Record<KernelLanguage, KernelCapabilities>>
   reuseParquet?: true
+  rustFunctions?: true
   timeoutMs: number
   memoryMiB: number
   maxFileMiB: number
@@ -42,6 +49,7 @@ export interface ExecutionPort {
 
 export type Calculation = {
   ticket?: string
+  rustModules?: RustLink[]
   session?: KernelSessionRequest
   parquet?: ParquetRequest
   language: KernelLanguage
@@ -68,8 +76,7 @@ export class IsolatedExecution implements ProfileExecution {
   private pending?: AbortController
   private readonly interactive: InteractiveKernels
   private readonly parquet: ParquetFiles
-  // Cache borné, privé au carnet et au profil. Aucun module dans les versions ou les exports.
-  private readonly builds = new Map<string, string>()
+  private readonly builds = new RustBuilds()
   constructor(
     readonly profile: RunnerProfile,
     private readonly gateway: RunnerGateway,
@@ -89,8 +96,14 @@ export class IsolatedExecution implements ProfileExecution {
     files: Record<string, File> = {},
   ) {
     if (this.pending) throw new Error('Un calcul isolé est déjà en cours.')
-    if (bindings?.length)
-      throw new Error('Ce profil ne gère pas les appels de fonctions entre langages.')
+    if (
+      bindings?.length &&
+      (!this.profile.rustFunctions ||
+        (language !== 'javascript' && language !== 'typescript') ||
+        interactive)
+    )
+      throw new Error('Ce profil ne gère pas ces appels de fonctions entre langages.')
+    const rustModules = bindings?.length ? this.builds.link(bindings) : undefined
     if (!this.profile.languages.includes(language))
       throw new Error('Moteur absent du profil Podman sélectionné (' + language + ').')
     const attachments = Object.values(files)
@@ -119,14 +132,18 @@ export class IsolatedExecution implements ProfileExecution {
       const ticket = language === 'rust' ? this.builds.get(source) : undefined
       const { ticket: compiled, ...result } = await this.gateway.execute(
         this.profile,
-        { language, source, inputs, files, ...(ticket && { ticket }) },
+        {
+          language,
+          source,
+          inputs,
+          files,
+          ...(ticket && { ticket }),
+          ...(rustModules && { rustModules }),
+        },
         controller.signal,
       )
       controller.signal.throwIfAborted()
-      if (language === 'rust' && compiled && source.length <= 256 * 1024) {
-        this.builds.set(source, compiled)
-        if (this.builds.size > 4) this.builds.delete(this.builds.keys().next().value!)
-      }
+      if (language === 'rust' && compiled) this.builds.save(source, compiled)
       return result
     } finally {
       if (this.pending === controller) this.pending = undefined

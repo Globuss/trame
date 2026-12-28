@@ -1,4 +1,4 @@
-import { cellLanguages, MAX_SOURCE, MiB } from '../../execution-contract/src'
+import { cellLanguages, isRustName, MAX_SOURCE, MiB } from '../../execution-contract/src'
 import { planExecution } from './graph'
 import { parseParameter } from './parameter'
 import { coverColors, type Cell, type CellType, type Notebook } from './types'
@@ -68,6 +68,12 @@ export function isValidCellName(value: unknown): value is string {
   )
 }
 
+function validAlias(alias: string, name: string) {
+  if (!alias.includes('.')) return /^[a-z][A-Za-z0-9_]{0,159}$/.test(alias) && !reserved.has(alias)
+  const namespace = alias.slice(0, alias.indexOf('.'))
+  return isValidCellName(namespace) && isRustName(name) && alias === namespace + '.' + name
+}
+
 function readBindings(value: unknown, type: string, inputs: string[]) {
   if (value === undefined) return []
   if (
@@ -85,8 +91,7 @@ function readBindings(value: unknown, type: string, inputs: string[]) {
       typeof name !== 'string' ||
       !/^[a-z][A-Za-z0-9_]{0,63}$/.test(name) ||
       typeof alias !== 'string' ||
-      !/^[a-z][A-Za-z0-9_]{0,159}$/.test(alias) ||
-      reserved.has(alias) ||
+      !validAlias(alias, name) ||
       aliases.has(alias)
     )
       throw new Error('Fonction liée invalide ou nom déjà utilisé.')

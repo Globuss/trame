@@ -36,10 +36,7 @@ export function planExecution(doc: Notebook, targetId?: string): string[] {
       throw new Error('Un graphique ne peut avoir qu’une seule source.')
     }
 
-    for (const binding of cell.bindings ?? []) {
-      if (lookup(cells, binding.cellId).type !== 'python')
-        throw new Error('La fonction liée doit provenir d’une cellule Python.')
-    }
+    if (cell.bindings?.length) validateFunctions(cell, cells)
     pending.add(cell.id)
     for (const id of cell.dependsOn) {
       const input = lookup(cells, id)
@@ -59,6 +56,34 @@ export function planExecution(doc: Notebook, targetId?: string): string[] {
   if (targetId === undefined) doc.cells.forEach(visit)
   else visit(lookup(cells, targetId))
   return [...done]
+}
+
+function validateFunctions(cell: Cell, cells: Map<string, Cell>) {
+  const spaces = new Map<string, string>()
+  const producers = new Map<string, string>()
+  for (const binding of cell.bindings!) {
+    const producer = lookup(cells, binding.cellId)
+    if (!binding.alias.includes('.')) {
+      if (producer.type !== 'python')
+        throw new Error('La fonction liée doit provenir d’une cellule Python.')
+      continue
+    }
+    if (producer.type !== 'rust') throw new Error('Cette fonction doit provenir d’une cellule Rust.')
+    // L’alias reste stable si la cellule d’origine change de nom.
+    const space = binding.alias.split('.')[0]
+    if (
+      (spaces.has(space) && spaces.get(space) !== producer.id) ||
+      (producers.has(producer.id) && producers.get(producer.id) !== space)
+    )
+      throw new Error('Chaque cellule Rust liée doit avoir un nom distinct.')
+    spaces.set(space, producer.id)
+    producers.set(producer.id, space)
+  }
+  if (!spaces.size) return
+  for (const id of cell.dependsOn) {
+    if (!producers.has(id) && spaces.has(lookup(cells, id).name))
+      throw new Error('Une entrée utilise déjà le nom d’une fonction Rust liée.')
+  }
 }
 
 /** Include the edited cell, then all consumers of its previous result. */

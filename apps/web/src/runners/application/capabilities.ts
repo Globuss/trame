@@ -1,5 +1,10 @@
 import type { Cell } from '@trame/domain'
-import { isKernelLanguage, supportsBrowser, type KernelLanguage } from '@trame/execution-contract'
+import {
+  isKernelLanguage,
+  supportsBrowser,
+  MAX_RUST_MODULES,
+  type KernelLanguage,
+} from '@trame/execution-contract'
 import type { RunnerProfile } from './execution'
 
 export const labels: Record<KernelLanguage, string> = {
@@ -49,12 +54,18 @@ function pythonParquet(cells: Cell[]) {
   )
 }
 
+export function callsPython(cell: Cell) {
+  return cell.bindings?.some((binding) => !binding.alias.includes('.'))
+}
+
 export function compatibleProfiles(cells: Cell[], profiles: RunnerProfile[]) {
-  if (cells.some((cell) => cell.bindings?.length)) return []
+  if (cells.some(callsPython)) return []
+  const needsRustFunctions = cells.some((cell) => cell.bindings?.length)
   const needsFiles = cells.some((cell) => cell.parquet)
   const needsPythonFiles = needsFiles && pythonParquet(cells)
   return profiles.filter(
     (profile) =>
+      (!needsRustFunctions || profile.rustFunctions) &&
       (!needsFiles || profile.maxFileMiB > 0) &&
       (!needsPythonFiles || profile.capabilities?.python?.parquet) &&
       cells.every((cell) => !missingKernel(cell, profile)),
@@ -84,11 +95,21 @@ export function checkProfile(plan: Cell[], profile?: RunnerProfile, interactive 
       )
   }
   for (const cell of plan) {
-    if (profile && cell.bindings?.length)
+    if (
+      cell.bindings?.length &&
+      new Set(cell.bindings.filter((b) => b.alias.includes('.')).map((b) => b.cellId)).size >
+        MAX_RUST_MODULES
+    )
       throw new Error(
-        'Les appels de fonctions entre langages nécessitent le navigateur. Vérifiez « ' +
-          cell.name +
-          ' ».',
+        'Dans « ' + cell.name + ' », limitez les appels aux fonctions de quatre cellules Rust.',
+      )
+    if (profile && callsPython(cell))
+      throw new Error(
+        'Les appels de fonctions Python nécessitent le navigateur. Vérifiez « ' + cell.name + ' ».',
+      )
+    if (profile && cell.bindings?.length && !profile.rustFunctions)
+      throw new Error(
+        'Choisissez un profil qui permet les appels de fonctions Rust ou reconstruisez les images Podman.',
       )
     const missing = missingKernel(cell, profile)
     if (!missing) continue
