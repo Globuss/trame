@@ -1,5 +1,6 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, TransactionSpec } from '@codemirror/state'
+import { noteReference } from '@/lib/noteValue'
 
 export type NoteFormat = 'bold' | 'italic' | 'heading' | 'subheading' | 'bullets' | 'numbered' | 'quote'
 type Block = Exclude<NoteFormat, 'bold' | 'italic'>
@@ -46,8 +47,8 @@ function inlineRange(state: EditorState) {
   if (!selection.empty) return selection
   const pos = selection.head
   // Traiter une référence dynamique comme un mot complet, accolades incluses.
-  const start = Math.max(0, pos - 80)
-  for (const match of state.sliceDoc(start, pos + 80).matchAll(/\{\{\s*[a-z][a-z0-9_]*\s*\}\}/g)) {
+  const start = Math.max(0, pos - 1650)
+  for (const match of state.sliceDoc(start, pos + 1650).matchAll(noteReference)) {
     const from = start + match.index
     const to = from + match[0].length
     if (from <= pos && pos <= to) return { from, to }

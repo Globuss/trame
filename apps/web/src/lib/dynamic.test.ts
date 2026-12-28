@@ -4,6 +4,9 @@ import Markdown from 'react-markdown'
 import type { Root } from 'mdast'
 import { describe, expect, it } from 'vitest'
 import type { Notebook } from '@trame/domain'
+import { columnReference } from './noteValue'
+import { Note } from '../features/OutputView'
+import { Report } from '../features/Report'
 import {
   buildReplacements,
   describeValue,
@@ -122,6 +125,130 @@ describe('Références Markdown', () => {
     expect(describeValue(false)).toBe('Non')
     expect(describeValue(null)).toBe('Sans valeur')
     expect(describeValue('a'.repeat(401))).toMatch(/^a{1,399}…$/)
+  })
+})
+
+describe('Citer une valeur de tableau dans une note', () => {
+  const rows = [
+    { ville: 'Lille', 'Prix TTC': 12.5 },
+    { ville: 'Dijon', 'Prix TTC': 0 },
+  ]
+  const outputs: Outputs = { a: result([{ total: 12.5 }]), d: result(rows) }
+  const render = (source: string, results = outputs) =>
+    renderToStaticMarkup(createElement(Note, { source, doc, results }))
+
+  it('affiche automatiquement un scalaire unique et sait citer sa taille séparément', () => {
+    expect(render('**{{total_ht}}** ({{ total_ht.length }})')).toContain('<strong>12,5</strong> (1)')
+    for (const [value, expected] of [
+      [0, '0'],
+      [false, 'Non'],
+      [null, 'Sans valeur'],
+      ['0007', '0007'],
+    ]) {
+      expect(displayValue(doc, { a: result([{ valeur: value }]) }, 'total_ht')).toBe(expected)
+    }
+    expect(displayValue(doc, { d: result([{ ttc: 9 }]) }, 'ventes')).toBe('9')
+  })
+
+  it('conserve le résumé lorsque la ligne ou la colonne serait ambiguë', () => {
+    expect(render('{{ventes}} ({{ventes.length}})')).toContain('2 lignes (2)')
+    expect(render('{{ventes}}', { d: result([rows[0]]) })).toContain('1 ligne')
+    expect(render('{{ventes.ville}}')).toContain('Précisez une ligne')
+    expect(render('{{ventes[2].ville}}')).toContain('Ligne 3 introuvable')
+    expect(render('{{ventes[0].inconnue}}')).toContain('Colonne introuvable')
+    expect(render('{{ventes.length}}', { d: result([]) })).toContain('>0<')
+  })
+
+  it('respecte l’ordre du résultat, la casse et les intitulés avec des espaces', () => {
+    const source = '{{ total_ht.total }} {{ventes[1].ville}} **{{ventes[0]["Prix TTC"]}}**'
+    expect(render(source)).toContain('12,5 Dijon <strong>12,5</strong>')
+    expect(references(doc, source)).toEqual(['a', 'd'])
+    expect(render('{{ventes[0].Ville}}')).toContain('Colonne introuvable')
+    expect(render('{{ventes["Prix TTC"]}}', { d: result([rows[1]]) })).toContain('>0<')
+    expect(render('{{ventes["length"]}}', { d: result([{ length: 42 }]) })).toContain('>42<')
+    expect(render('{{ventes[1]}}', { d: result([0, 'A']) })).toContain('>A<')
+  })
+
+  it('respecte les états des sorties, y compris les aperçus Parquet', () => {
+    expect(render('{{ventes[1].ville}}', { d: { ...outputs.d, stale: true } })).toContain('à calculer')
+    expect(render('{{ventes.length}}', { d: { ...outputs.d, error: 'privé' } })).toContain('en erreur')
+    const file = { ...doc, cells: [{ ...doc.cells[3], parquet: true as const }] }
+    expect(displayValue(file, outputs, 'ventes.length')).toBe('2 dans l’aperçu Parquet')
+  })
+
+  it('ne parcourt pas les autres lignes pour obtenir un compte ou une valeur ciblée', () => {
+    const data = new Array(100_000)
+    Object.defineProperty(data, '0', {
+      get() {
+        throw new Error('lecture inutile de la première ligne')
+      },
+    })
+    data[99_999] = Object.fromEntries(Array.from({ length: 250 }, (_, i) => ['col_' + i, i]))
+    const results = { d: result(data) }
+    expect(displayValue(doc, results, 'ventes')).toBe('100\u202f000 lignes')
+    expect(displayValue(doc, results, 'ventes.length')).toBe('100\u202f000')
+    expect(displayValue(doc, results, 'ventes[99999].col_249')).toBe('249')
+  })
+
+  it('refuse les expressions, les propriétés héritées et les chemins imbriqués', () => {
+    const source = '{{ventes[0].constructor.name}} {{ventes.length()}} {{ventes[0+1].ville}}'
+    expect(references(doc, source)).toEqual([])
+    expect(render(source)).toContain(source)
+    expect(render('{{ventes[0].constructor}}')).toContain('Colonne introuvable')
+    expect(displayValue(doc, outputs, 'ventes[1].__proto__')).toContain('Colonne introuvable')
+    const accessor = Object.defineProperty({}, 'prix', {
+      enumerable: true,
+      get() {
+        throw new Error('appel inattendu')
+      },
+    })
+    expect(render('{{ventes}} {{ventes.prix}}', { d: result([accessor]) })).toContain(
+      'Colonne introuvable',
+    )
+  })
+
+  it('traite les titres importés et les données comme du texte, même au sein d’une note riche', () => {
+    const key = 'CA"]}} [ici](https://example.test/) **danger** {{objectif}} | coût HT'
+    const ref = columnReference('ventes', key, 0)
+    expect(columnReference('ventes', 'Prix TTC', 0)).toBe('ventes[0]["Prix TTC"]')
+    expect(columnReference('ventes', 'ville', 2)).toBe('ventes[2].ville')
+    expect(columnReference('ventes', 'length')).toBe('ventes["length"]')
+    const text = '<div> {{objectif}} [clic](https://test.invalid) **gras**'
+    const source = '**{{' + ref + '}}**'
+    const html = render(source, { d: result([{ [key]: text }]) })
+    expect(references(doc, source)).toEqual(['d'])
+    expect(html).toContain(
+      '<strong>&lt;div&gt; {{objectif}} [clic](https://test.invalid) **gras**</strong>',
+    )
+    expect(html).not.toMatch(/<a |<div>|danger|12,5/)
+  })
+
+  it.each([
+    [0, '0'],
+    [false, 'Non'],
+    [true, 'Oui'],
+    [null, 'Sans valeur'],
+    [0.0000004, '4e-7'],
+    [1.23456789, '1,23456789'],
+  ] as const)('conserve le scalaire SQL %s dans la note et le rapport imprimable', (value, label) => {
+    const results = { ...outputs, a: result([{ total: value }]) }
+    const report = {
+      ...doc,
+      cells: doc.cells.map((c) =>
+        c.type === 'markdown'
+          ? {
+              ...c,
+              source:
+                'Bilan de {{ventes[0].ville}} ({{ventes[0]["Prix TTC"]}} €). Résultat {{total_ht}}.',
+            }
+          : c,
+      ),
+    }
+    const html = renderToStaticMarkup(createElement(Report, { doc: report, results, close() {} }))
+    const text = 'Bilan de Lille (12,5 €). Résultat ' + label + '.'
+    expect(render(report.cells[1].source, results)).toContain(text)
+    expect(html).toContain(text)
+    expect(html).not.toMatch(/SELECT SUM|trace privée|\{\{ventes/)
   })
 })
 

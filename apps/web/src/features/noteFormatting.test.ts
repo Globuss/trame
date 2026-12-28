@@ -87,6 +87,11 @@ describe('Mettre en forme une note sans connaître Markdown', () => {
 })
 
 describe('Conserver des références dynamiques', () => {
+  it('met en forme une référence de colonne entière même si le curseur est sur son libellé', () => {
+    const state = select('Montant {{ventes[2]["Prix TTC"]}}', 24, 24)
+    const bold = apply(state, 'bold')
+    expect(bold.doc.toString()).toBe('Montant **{{ventes[2]["Prix TTC"]}}**')
+  })
   it('remplace le texte sélectionné par le nom de cellule et utilise le rendu habituel dans l’aperçu', () => {
     const state = select('Bilan du jour', 6)
     const inserted = state.update(insertValue(state, 'ventes')).state

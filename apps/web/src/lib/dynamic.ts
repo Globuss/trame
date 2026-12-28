@@ -1,16 +1,16 @@
-import { parseParameter, type Notebook } from '@trame/domain'
+import { parseParameter, type Cell, type Notebook } from '@trame/domain'
 import type { Output } from './session'
 import type { Root, RootContent } from 'mdast'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
+import { noteReference, readNoteValue, type NoteReference } from './noteValue'
+import { tableNumber } from './numbers'
 export type Outputs = Record<string, Output>
-const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 })
 export function describeValue(value: unknown) {
-  if (Array.isArray(value))
-    return number.format(value.length) + (value.length > 1 ? ' lignes' : ' ligne')
+  if (Array.isArray(value)) return tableNumber(value.length) + (value.length > 1 ? ' lignes' : ' ligne')
   if (value === null || value === undefined) return 'Sans valeur'
-  if (typeof value === 'number') return number.format(value)
+  if (typeof value === 'number') return tableNumber(value)
   if (typeof value === 'boolean') return value ? 'Oui' : 'Non'
   if (typeof value === 'object') {
     const n = Object.keys(value).length
@@ -19,36 +19,85 @@ export function describeValue(value: unknown) {
   const text = String(value)
   return text.length > 400 ? text.slice(0, 397) + '…' : text
 }
-export function displayValue(doc: Notebook, results: Outputs, name: string) {
+function referencedValue(value: unknown, ref: NoteReference) {
+  const { row, count, name } = ref
+  let column = ref.column
+  const automatic = row === undefined && column === undefined
+  if (!Array.isArray(value)) return automatic ? describeValue(value) : 'Tableau attendu (' + name + ')'
+  if (count) return tableNumber(value.length)
+  if (automatic) {
+    if (value.length !== 1) return describeValue(value)
+    const first = value[0]
+    if (!first || typeof first !== 'object' || Array.isArray(first)) return describeValue(value)
+    const keys = Object.keys(first)
+    if (keys.length !== 1) return describeValue(value)
+    column = keys[0]
+  }
+  if (row === undefined && value.length > 1) return 'Précisez une ligne (' + name + ')'
+  const index = row ?? 0
+  if (index >= value.length) return 'Ligne ' + (index + 1) + ' introuvable (' + name + ')'
+  const item = value[index]
+  if (column === undefined) return describeValue(item)
+  const field =
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.getOwnPropertyDescriptor(item, column)
+      : undefined
+  if (!field || !Object.hasOwn(field, 'value')) return 'Colonne introuvable (' + name + ')'
+  return describeValue(field.value)
+}
+
+export function displayValue(doc: Notebook, results: Outputs, expression: string) {
+  const ref = readNoteValue(expression)
+  if (!ref) return 'Référence invalide'
+  const { name } = ref
   const cell = doc.cells.find((c) => c.name === name && c.type !== 'markdown')
   if (!cell) return 'Cellule « ' + name + ' » introuvable'
-  if (cell.type === 'parameter') return describeValue(parseParameter(cell.source).value)
+  return displayCellValue(cell, results, ref)
+}
+
+// Le menu connaît déjà la cellule. Éviter de parcourir le carnet pour chaque option.
+export function displayCellValue(
+  cell: Cell,
+  results: Outputs,
+  ref: NoteReference = { name: cell.name },
+) {
+  const name = cell.name
+  if (cell.type === 'parameter') return referencedValue(parseParameter(cell.source).value, ref)
   const out = results[cell.id]
   if (!out || out.stale) return 'Résultat à calculer (' + name + ')'
   if (out.error) return 'Calcul en erreur (' + name + ')'
-  if (cell.parquet) return describeValue(out.value) + ' dans l’aperçu Parquet'
-  return describeValue(out.value)
+  const description = referencedValue(out.value, ref)
+  return cell.parquet ? description + ' dans l’aperçu Parquet' : description
 }
 // Interpolate only parsed text nodes. Results cannot introduce links, HTML or new Markdown.
-function visitReferences(root: Root, render: (name: string) => string) {
+function visitReferences(root: Root, render: (expression: string, name: string) => string) {
   let remaining = 4096
   function visit(node: Root | RootContent) {
     if (node.type === 'text') {
-      node.value = node.value.replace(/\{\{\s*([a-z][a-z0-9_]{0,63})\s*\}\}/g, (token, name) =>
-        remaining-- > 0 ? render(name) : token,
+      node.value = node.value.replace(noteReference, (token, expression, name) =>
+        remaining-- > 0 ? render(expression, name) : token,
       )
     } else if ('children' in node) node.children.forEach(visit)
   }
   visit(root)
 }
 export function interpolate(doc: Notebook, results: Outputs) {
-  return () => (root: Root) => visitReferences(root, (name) => displayValue(doc, results, name))
+  return () => (root: Root) => {
+    const cache = new Map<string, string>()
+    visitReferences(root, (expression) => {
+      const known = cache.get(expression)
+      if (known !== undefined) return known
+      const text = displayValue(doc, results, expression)
+      cache.set(expression, text)
+      return text
+    })
+  }
 }
 const parser = unified().use(remarkParse).use(remarkGfm)
 export function references(doc: Notebook, source: string) {
   if (!source.includes('{{')) return []
   const names = new Set<string>()
-  visitReferences(parser.parse(source), (name) => {
+  visitReferences(parser.parse(source), (_, name) => {
     names.add(name)
     return name
   })

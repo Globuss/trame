@@ -438,9 +438,11 @@ function QuickGuide() {
       </p>
       <h3>Afficher un résultat dans une note</h3>
       <p>
-        Dans le texte Markdown, choisissez une cellule avec <kbd>@</kbd>. La référence{' '}
-        <code>{'{{ventes}}'}</code> affiche sa valeur ou le nombre de lignes d’un tableau. Si le résultat
-        est périmé, actualisez les calculs.
+        Tapez <kbd>@</kbd> ou cliquez sur « Valeur ». Une requête qui renvoie une seule case affiche
+        directement sa valeur avec <code>{'{{total}}'}</code>. Pour les autres tableaux, vous obtenez le
+        nombre de lignes. Dans « Valeur », choisissez une colonne et une ligne pour citer un montant
+        précis. Par exemple, <code>{'{{ventes[0].montant}}'}</code> lit la première ligne et{' '}
+        <code>{'{{ventes.length}}'}</code> compte les lignes.
       </p>
       <h3>Retrouver une valeur ou une fonction</h3>
       <p>

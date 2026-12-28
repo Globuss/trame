@@ -10,6 +10,7 @@ const words = new Map([
   ['temperatures', 'températures'],
   ['mediane', 'médiane'],
   ['resultat', 'résultat'],
+  ['requete', 'requête'],
   ['quantite', 'quantité'],
   ['annee', 'année'],
 ])

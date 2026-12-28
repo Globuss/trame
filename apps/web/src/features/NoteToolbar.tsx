@@ -1,30 +1,14 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { Disclosure } from '@/components/ui/disclosure'
 import { Toolbar } from 'radix-ui'
-import {
-  AtSign,
-  Bold,
-  Eye,
-  Heading1,
-  Heading2,
-  Italic,
-  Link2,
-  List,
-  ListOrdered,
-  Quote,
-} from 'lucide-react'
+import { Bold, Eye, Heading1, Heading2, Italic, Link2, List, ListOrdered, Quote } from 'lucide-react'
 import { Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { closeCompletion } from '@codemirror/autocomplete'
 import type { Cell, Notebook } from '@trame/domain'
-import { displayValue, type Outputs } from '@/lib/dynamic'
+import type { Outputs } from '@/lib/dynamic'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from '@/components/ui/dropdown-menu'
+import { NoteValues } from './NoteValues'
 import {
   ConditionalDialog,
   DialogClose,
@@ -35,14 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Note } from './OutputView'
-import {
-  activeFormats,
-  editLink,
-  formatNote,
-  insertValue,
-  readLink,
-  type NoteFormat,
-} from './noteFormatting'
+import { activeFormats, editLink, formatNote, readLink, type NoteFormat } from './noteFormatting'
 
 const controls = [
   ['heading', 'Titre', Heading1],
@@ -142,35 +119,6 @@ function LinkDialog({
   )
 }
 
-function Values({
-  doc,
-  outputs,
-  choose,
-}: {
-  doc: Notebook
-  outputs: Outputs
-  choose: (name: string) => void
-}) {
-  const sources = doc.cells.filter((cell) => cell.type !== 'markdown')
-  if (!sources.length)
-    return (
-      <DropdownMenuItem disabled>Ajoutez d’abord une cellule de données ou de calcul.</DropdownMenuItem>
-    )
-  return sources.map((cell) => (
-    <DropdownMenuItem
-      key={cell.id}
-      textValue={cell.name}
-      onSelect={() => choose(cell.name)}
-      className="grid min-w-0 gap-0.5 text-left"
-    >
-      <span className="truncate font-mono text-xs">{cell.name}</span>
-      <span className="truncate text-xs text-muted-foreground">
-        {displayValue(doc, outputs, cell.name)}
-      </span>
-    </DropdownMenuItem>
-  ))
-}
-
 function applyFormat(view: EditorView, format: NoteFormat) {
   closeCompletion(view)
   view.dispatch(formatNote(view.state, format))
@@ -258,40 +206,7 @@ export function useNoteTools(cell: Cell, doc: Notebook, outputs: Outputs = {}) {
               </TooltipContent>
             </Tooltip>
           ))}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Toolbar.Button asChild>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label="Insérer une valeur"
-                  title="Insérer une valeur"
-                  className="h-7 min-w-7 gap-1 text-primary has-[>svg]:px-1.5"
-                >
-                  <AtSign aria-hidden="true" />
-                  <span className="hidden sm:inline">Valeur</span>
-                </Button>
-              </Toolbar.Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="max-h-72 w-60 max-w-[85vw] overflow-y-auto"
-              onCloseAutoFocus={(event) => {
-                event.preventDefault()
-                editor.current?.focus()
-              }}
-            >
-              <Values
-                doc={doc}
-                outputs={outputs}
-                choose={(name) => {
-                  const view = editor.current
-                  if (view) view.dispatch(insertValue(view.state, name))
-                }}
-              />
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <NoteValues doc={doc} outputs={outputs} editor={editor} />
           <Toolbar.Button asChild>
             <Button
               type="button"
