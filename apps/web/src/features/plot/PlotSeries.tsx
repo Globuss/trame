@@ -1,10 +1,37 @@
+import { memo } from 'react'
 import type { PlotModel } from './model'
+
 type Props = { model: PlotModel; active?: number; id: string }
+const primary = 'var(--color-chart)'
+const secondary = 'var(--color-comparison)'
+
+function rectangle({ series, span, X, Y }: PlotModel, k: number, i: number) {
+  const groupWidth = Math.min(80, span * 0.72)
+  const size = groupWidth / series.length
+  const spacing = Math.min(3, size * 0.1)
+  const y = Y(series[k][i])
+  const zero = Y(0)
+  return (
+    <rect
+      key={i}
+      fill={k === 0 ? primary : secondary}
+      x={X(i) - groupWidth / 2 + size * k + spacing / 2}
+      y={Math.min(y, zero)}
+      width={size - spacing}
+      height={Math.abs(y - zero)}
+      rx="2"
+    />
+  )
+}
+
+// Le survol et les flèches ne redessinent que la barre active de chaque série.
+const Bars = memo(function Bars({ model, k }: { model: PlotModel; k: number }) {
+  return model.series[k].map((_, i) => rectangle(model, k, i))
+})
+
 export function PlotSeries({ model, active, id }: Props) {
-  const { bar, paths, X, Y, n, span, top, bottom, series, showEnds, lastLabels } = model
+  const { bar, paths, X, Y, n, top, bottom, series, showEnds, lastLabels } = model
   const kind = bar ? 'bar' : 'line'
-  const primary = 'var(--color-chart)',
-    secondary = 'var(--color-comparison)'
   return (
     <g
       key={kind}
@@ -28,29 +55,24 @@ export function PlotSeries({ model, active, id }: Props) {
         />
       )}
       {series.map((arr, k) => {
-        const color = k === 0 ? primary : secondary
         if (bar) {
-          const groupWidth = Math.min(80, span * 0.72)
-          const size = groupWidth / series.length
-          const spacing = Math.min(3, size * 0.1)
           return (
             <g key={k}>
-              {arr.map((v, i) => (
-                <rect
-                  key={i}
-                  className="motion-safe:transition-opacity motion-safe:duration-150 print:opacity-100"
-                  opacity={active !== undefined && active !== i ? '.62' : '1'}
-                  fill={color}
-                  x={X(i) - groupWidth / 2 + size * k + spacing / 2}
-                  y={Math.min(Y(v), Y(0))}
-                  width={size - spacing}
-                  height={Math.abs(Y(v) - Y(0))}
-                  rx="2"
-                />
-              ))}
+              <g
+                className="motion-safe:transition-opacity motion-safe:duration-150 print:opacity-100 print:transition-none"
+                opacity={active === undefined ? '1' : '.62'}
+              >
+                <Bars model={model} k={k} />
+              </g>
+              {active !== undefined && (
+                <g aria-hidden="true" className="pointer-events-none print:hidden">
+                  {rectangle(model, k, active)}
+                </g>
+              )}
             </g>
           )
         }
+        const color = k === 0 ? primary : secondary
         return (
           <g key={k}>
             <path

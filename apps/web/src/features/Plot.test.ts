@@ -5,6 +5,7 @@ import { chartConfig } from '@/lib/session'
 import { examples, makeCell } from '@/lib/templates'
 import { Plot } from './Plot'
 import { buildPlot } from './plot/model'
+import { PlotSeries } from './plot/PlotSeries'
 
 const config = {
   title: 'Prix',
@@ -96,6 +97,22 @@ describe('Choisir l’indicateur principal du graphique', () => {
 })
 
 describe('Lire le graphique et ses valeurs', () => {
+  it('conserve les barres imprimables et superpose uniquement la sélection à l’écran', () => {
+    const values = [rows[0], { ...rows[1], actuel: -12, précédent: 0 }, rows[2]]
+    const model = buildPlot({ config: { ...config, indicator: 'sum' }, rows: values }, 800)
+    const bars = (active?: number) =>
+      renderToStaticMarkup(createElement(PlotSeries, { model, id: 'barres', active }))
+    const idle = bars().match(/<rect [^>]+>/g)!
+    const selected = bars(1)
+    expect(idle).toHaveLength(6)
+    expect(selected.match(/print:opacity-100/g)).toHaveLength(2)
+    const highlights = [...selected.matchAll(/<g [^>]*print:hidden[^>]*>(<rect [^>]+>)/g)]
+    expect(highlights.map((match) => match[1])).toEqual([idle[1], idle[4]])
+    expect(
+      selected.replace(/<g [^>]*print:hidden[^>]*><rect [^>]+>/g, '').match(/<rect [^>]+>/g),
+    ).toEqual(idle)
+  })
+
   it('garde la référence lisible et réserve les annotations aux points séparés', () => {
     const html = render('sum', rows, config.compare, 'line')
     expect(html).toContain('par rapport à précédent (40 €)')
