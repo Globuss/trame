@@ -8,7 +8,6 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/source-serif-4'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
-import './features/workspace.css'
 
 const query = new QueryClient({
   defaultOptions: {
@@ -21,7 +20,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={query}>
       <TooltipProvider delayDuration={350}>
         <App />
-        <Toaster position="bottom-center" closeButton />
+        <Toaster className="print:hidden" position="bottom-center" closeButton />
       </TooltipProvider>
     </QueryClientProvider>
   </React.StrictMode>,

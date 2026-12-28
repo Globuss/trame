@@ -17,16 +17,20 @@
 - L’œil ouvre le choix entre Édition, Lecture et Application. Cette dernière vue donne la priorité aux paramètres, aux fichiers et aux résultats. Le bouton principal affiche « Actualiser » en mode reproductible. Les anciennes sorties périmées disparaissent des vues de consultation.
 - La poignée de déplacement apparaît en marge au survol. Les options « Monter » et « Descendre » restent disponibles au clavier et sur écran tactile.
 
+- Entre deux cellules, centrer un bouton rond de 28 px dans un intervalle de 36 px. Afficher le repère au survol et au focus, garder le bouton visible sur écran tactile.
+- La barre des notes propose des commandes de mise en forme au clavier et à la souris. L’aperçu partage le rendu de la note en lecture.
+- La vue Application regroupe les champs et fichiers avant les résultats. Son export propose explicitement l’inclusion des données intégrées. Le rapport imprimable permet une sélection de sections.
+
 ## Couleurs
 
-Les variables Tailwind définies dans [style.css](./apps/web/src/style.css) et les composants [shadcn/ui](./apps/web/src/components/ui) servent de référence.
+Les variables Tailwind définies dans [style.css](./apps/web/src/style.css) et les composants [shadcn/ui](./apps/web/src/components/ui) servent de référence. Le fichier CSS contient les imports, les tokens et les styles de base appliqués par Tailwind. Composer les vues avec les utilitaires Tailwind et les [styles partagés](./apps/web/src/components/ui/notebook.ts). Les graphiques SVG et CodeMirror emploient ces mêmes variables de couleur.
 
 | Usage | Valeur | Règle |
 | --- | --- | --- |
 | Feuille et encre | `#FFFFFF` et `#202C29` | Lecture et valeurs principales |
 | Sauge et menthe | `#F5F7F4` et `#E1EFE8` | Navigation et sélection |
 | Vert principal | `#166452` | Bouton principal, sélection et confirmation |
-| Fond au survol | `#EDF2EF` | Zone de réglages et provenance d’une cellule |
+| Fond au survol | `#E9EFEA` | Zone de réglages et provenance d’une cellule |
 | Gris secondaire | `#62706A` | Aide et métadonnées |
 | Trait et focus | `#E1E6E1` et `#2A8871` | Séparation, puis repérage au clavier |
 | Ambre et brique | `#945015` et `#B13C2D` | Calcul périmé et erreur ou suppression |
@@ -37,8 +41,8 @@ Une bulle de conversation identifie l’assistant. Les icônes de type aident à
 ## Survol et navigation au clavier
 
 - Aucun texte interactif ne se souligne, y compris au survol. Éviter aussi les pointillés sous les valeurs.
-- Un fond léger délimite la zone active. L’icône apparaît dans un espace réservé, sans décaler le texte. Les transitions de couleur et d’opacité durent 120 ms.
-- Le type et le nom de cellule forment une seule commande de réglage. Le crayon signale une valeur modifiable et le chevron du pied de cellule ouvre la provenance.
+- Un fond léger délimite la zone active. L’icône apparaît dans un espace réservé, sans décaler le texte. Les transitions de couleur et d’opacité restent brèves.
+- Le type et le nom de cellule forment une seule commande de réglage. Le crayon signale une valeur modifiable. Le pied de cellule indique « Calculé à partir de » ou « Utilisé par ». Le panneau Dépendances distingue entrées, cellule sélectionnée et cellules utilisatrices.
 - Dans le Markdown, les liens externes conservent une flèche oblique et annoncent le nouvel onglet aux lecteurs d’écran.
 - Au clavier, le contour de focus s’ajoute au retour visuel du survol. Sur écran tactile, les boutons restent utilisables au premier appui.
 
@@ -74,7 +78,7 @@ Indiquer le moteur sur la cellule SQL. Le formulaire de requête et les réglage
 
 Dans le pied du tableau, regrouper les actions **Interroger en SQL** et **Graphique** avant la pagination et le téléchargement. Sur un petit écran, conserver le nom accessible complet quand le bouton est réduit à **SQL**. Le formulaire de requête montre les types détectés à la demande, le calcul choisi et son SQL. L’utilisateur choisit séparément de créer ou de créer et exécuter.
 
-Le numéro de version dans l’entête ouvre **Données et fonctions**. Le panneau présente les mêmes tableaux triables que le carnet. Distinguer visuellement un résultat historique, sa copie dans une nouvelle cellule et le résultat actif. Une fonction liée affiche sa signature en police monospace, le langage d’origine, la cellule et le numéro de version. Réserver la couleur verte aux actions et aux indications de calcul réussi.
+Le numéro de version dans l’entête ouvre **Variables et fonctions**. Le panneau présente les mêmes tableaux triables que le carnet. Distinguer visuellement un résultat historique, sa copie dans une nouvelle cellule et le résultat actif. Une fonction liée affiche sa signature en police monospace, le langage d’origine, la cellule et le numéro de version. Réserver la couleur verte aux actions et aux indications de calcul réussi.
 
 ## Petits écrans et accessibilité
 

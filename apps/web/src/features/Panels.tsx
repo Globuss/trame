@@ -1,5 +1,6 @@
+import * as ui from '@/components/ui/notebook'
 import { useState, type ReactNode } from 'react'
-import { Clock3, GitFork, X, FolderOpen } from 'lucide-react'
+import { Clock3, GitFork, X, FolderOpen, ArrowDown, History, ChevronRight } from 'lucide-react'
 import { parameterKinds, parseParameter, planExecution, type Notebook } from '@trame/domain'
 import {
   Dialog,
@@ -41,7 +42,7 @@ export function ImportDialog({
       }
     >
       {manual ? (
-        <label className="form-field">
+        <label className={ui.formField}>
           Tableau avec en-têtes
           <textarea
             className="mt-2 block w-full rounded-md border p-3 font-mono text-xs font-normal"
@@ -53,10 +54,12 @@ export function ImportDialog({
             value={csv}
             onChange={(event) => setCsv(event.target.value)}
           />
-          <span className="muted mt-2 block">Copiez les lignes d’un tableur ou du texte CSV.</span>
+          <span className={ui.muted + ' ' + 'mt-2 block'}>
+            Copiez les lignes d’un tableur ou du texte CSV.
+          </span>
         </label>
       ) : (
-        <div className="help">
+        <div className="[&_p]:text-ui [&_p]:leading-relaxed [&_p]:text-subtle [&_h3]:mt-3.5 [&_h3]:mb-1 [&_h3]:font-semibold [&_h3:first-child]:mt-0">
           {!replace && (
             <>
               <h3>Carnets</h3>
@@ -127,7 +130,7 @@ export function Modal({
         if (!v) close()
       }}
     >
-      <DialogContent className="modal">
+      <DialogContent className={ui.modal}>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{body}</DialogDescription>
         {children}
@@ -162,12 +165,12 @@ export function NameDialog({
         }}
         className="grid gap-5"
       >
-        <label className="form-field">
+        <label className={ui.formField}>
           Titre
           <input
             autoFocus
             autoComplete="off"
-            maxLength={120}
+            maxLength={256}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Sans titre…"
@@ -190,43 +193,58 @@ export function Inspector({
   close,
   jump,
   clear,
+  registry,
+  explore,
 }: {
   state: ReturnType<Session['snapshot']>
   id?: string
   close: () => void
   jump: (id: string) => void
   clear: () => void
+  registry: Session['registry']
+  explore: (id: string) => void
 }) {
   const { doc, results, log } = state
   const get = (i: string) => doc.cells.find((c) => c.id === i)
   const cell = id ? get(id) : undefined
-  const order = cell ? planExecution(doc, cell.id) : []
+  const version = cell ? registry.latest(cell.id) : undefined
   const downstream = cell ? doc.cells.filter((c) => c.dependsOn.includes(cell.id)) : []
+  const upstream = cell
+    ? planExecution(doc, cell.id).filter((input) => input !== cell.id && !cell.dependsOn.includes(input))
+    : []
   const link = (i: string) => {
-    const c = get(i)!,
-      r = results[i]
+    const c = get(i)!
+    const r = results[i]
+    const recorded = version?.inputs.find((input) => input.cellId === i)?.revision
     return (
-      <button key={c.id} onClick={() => jump(c.id)} className="trace-card">
+      <button key={i} onClick={() => jump(i)} className={ui.traceCard}>
         <span className="flex items-center gap-2">
           <Glyph type={c.type} />
-          {c.name}
+          <span className="min-w-0 truncate font-mono">{c.name}</span>
+          <ChevronRight className="ml-auto size-4 text-muted-foreground" />
         </span>
         <small>
-          {types[c.type]} ·{' '}
-          {r?.stale ? 'À relancer' : r?.error ? 'En erreur' : r ? 'Résultat disponible' : 'Non exécutée'}
+          {c.parquet ? 'Parquet' : types[c.type]} ·{' '}
+          {r?.stale
+            ? 'À relancer'
+            : r?.error
+              ? 'En erreur'
+              : r?.revision
+                ? 'Version ' + r.revision
+                : 'À exécuter'}
         </small>
-        {!!c.dependsOn.length && (
-          <small>Entrées · {c.dependsOn.map((x) => get(x)?.name).join(', ')}</small>
+        {recorded && recorded !== r?.revision && (
+          <small>Dernier calcul avec la version {recorded}</small>
         )}
       </button>
     )
   }
   return (
-    <div className="inspector">
+    <div className={ui.inspector}>
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2">
           {cell ? <GitFork size={17} /> : <Clock3 size={17} />}
-          {cell ? 'Provenance' : 'Journal'}
+          {cell ? 'Dépendances' : 'Journal'}
         </h2>
         <IconButton label="Fermer le panneau" onClick={close}>
           <X />
@@ -234,14 +252,49 @@ export function Inspector({
       </div>
       {cell ? (
         <>
-          <p>
-            Les calculs nécessaires à <b>{cell.name}</b>, dans l’ordre d’exécution.
-          </p>
-          {order.map((i) => (
-            <div key={i}>{link(i)}</div>
-          ))}
-          <h3>Utilisé par</h3>
-          {downstream.length ? downstream.map((c) => link(c.id)) : <p>Aucune cellule liée en aval.</p>}
+          <h3>Données utilisées</h3>
+          {cell.dependsOn.length ? (
+            cell.dependsOn.map(link)
+          ) : (
+            <p>Cette cellule ne dépend d’aucune autre cellule.</p>
+          )}
+          {!!upstream.length && (
+            <details className="mb-3">
+              <summary className="text-xs font-medium text-primary">
+                Étapes précédentes ({upstream.length})
+              </summary>
+              {upstream.map(link)}
+            </details>
+          )}
+          <ArrowDown className="mx-auto my-2 size-4 text-muted-foreground" />
+          <div className="rounded-lg border border-ring/30 bg-mint p-3">
+            <div className="mb-1 text-xs text-accent-foreground">Cellule sélectionnée</div>
+            <b className="flex items-center gap-2 font-mono text-heading">
+              <Glyph type={cell.type} />
+              {cell.name}
+            </b>
+            <p className="mt-1 text-xs text-subtle">
+              {results[cell.id]?.stale
+                ? 'Résultat à actualiser'
+                : results[cell.id]?.error
+                  ? 'Dernier calcul en erreur'
+                  : (version?.summary ?? 'À exécuter')}
+            </p>
+            {version && (
+              <Button variant="outline" className="mt-3" size="sm" onClick={() => explore(cell.id)}>
+                <History />
+                Résultat et versions · v{version.revision}
+              </Button>
+            )}
+          </div>
+          <ArrowDown className="mx-auto mt-3 size-4 text-muted-foreground" />
+          <h3>Cellules qui utilisent ce résultat</h3>
+          {downstream.length ? (
+            downstream.map((c) => link(c.id))
+          ) : (
+            <p>Aucune autre cellule de calcul liée.</p>
+          )}
+          {state.interactive && <p>Les variables internes des moteurs ne sont pas suivies ici.</p>}
         </>
       ) : (
         <>
@@ -249,12 +302,15 @@ export function Inspector({
             Cette session uniquement. Les événements ne contiennent ni le code ni les valeurs calculées.
           </p>
           {!log.length ? (
-            <div className="trace-card">
+            <div className={ui.traceCard}>
               Les prochaines modifications et exécutions apparaîtront ici.
             </div>
           ) : (
             log.map((e, i) => (
-              <div className="log-row" key={i}>
+              <div
+                className="flex items-baseline gap-3 border-b py-2.5 font-medium [&_small]:block [&_small]:text-xs [&_small]:font-normal [&_small]:text-muted-foreground [&_time]:font-mono [&_time]:text-caption [&_time]:text-muted-foreground"
+                key={i}
+              >
                 <time>{new Date(e.at).toLocaleTimeString('fr-FR')}</time>
                 <div>
                   {e.type}
@@ -287,9 +343,10 @@ function PrivacyGuide() {
       <h3>Versions locales</h3>
       <p>
         Dans « Outils du carnet », ouvrez « Versions locales » pour enregistrer une copie dans ce
-        navigateur (IndexedDB). Elle inclut les données et les paramètres, sans les résultats. Toute
-        personne utilisant ce profil peut la consulter. Vous pouvez la supprimer dans ce panneau. Effacer
-        les données du site peut aussi supprimer vos versions.
+        navigateur (IndexedDB). Activez « Brouillon automatique » pour sauvegarder ce carnet après une
+        pause de frappe. Chaque copie inclut les données intégrées et les paramètres, sans les résultats.
+        Toute personne utilisant ce profil peut la consulter. Vous pouvez la supprimer dans ce panneau.
+        Effacer les données du site peut aussi supprimer vos versions.
       </p>
       <h3>Fichiers partagés</h3>
       <p>
@@ -335,9 +392,11 @@ function QuickGuide() {
       </p>
       <h3>Écrire et convertir</h3>
       <p>
-        En édition, double-cliquez sur une note pour la modifier. Tapez <kbd>/</kbd> au début d’une
-        cellule vide puis choisissez une commande, par exemple <kbd>/sql</kbd> ou <kbd>/param</kbd>. Si
-        vous collez un tableau avec ses titres dans une nouvelle note, Trame propose de l’importer.
+        Double-cliquez sur une note. Sa barre permet de choisir un titre, de mettre en gras, de créer une
+        liste ou de citer une valeur. Cliquez sur « Aperçu » pour contrôler le rendu. Tapez <kbd>/</kbd>{' '}
+        au début d’une cellule vide puis choisissez une commande, par exemple <kbd>/sql</kbd> ou{' '}
+        <kbd>/param</kbd>. Si vous collez un tableau avec ses titres dans une nouvelle note, Trame
+        propose de l’importer.
       </p>
       <h3>Relier les calculs</h3>
       <p>
@@ -353,7 +412,7 @@ function QuickGuide() {
       </p>
       <h3>Retrouver une valeur ou une fonction</h3>
       <p>
-        Ouvrez « Données et fonctions » ou cliquez sur le numéro de version d’un résultat. Pour appeler
+        Ouvrez « Variables et fonctions » ou cliquez sur le numéro de version d’un résultat. Pour appeler
         une fonction Python autonome depuis TypeScript ou JavaScript, exécutez sa définition puis
         sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Les fonctions qui utilisent
         un import ou une variable globale restent en Python.
@@ -361,13 +420,14 @@ function QuickGuide() {
       <h3>Lire ou utiliser le carnet</h3>
       <p>
         La lecture masque le code. En mode Application, vous pouvez aussi changer un fichier ou modifier
-        un paramètre, puis actualiser les résultats.
+        un paramètre, puis actualiser les résultats. « Partager → Application Trame » prépare un fichier
+        à ouvrir directement dans cette vue. « Rapport PDF » permet de choisir les sections à imprimer.
       </p>
       <h3>Comparer deux essais</h3>
       <p>
         Après un calcul, ouvrez « Comparer les résultats » et choisissez « Prendre une référence ».
-        Changez un paramètre et relancez le calcul pour voir les écarts. La référence reste dans
-        l’onglet.
+        Changez un paramètre et relancez le calcul. Pour un tableau, choisissez une clé unique, par
+        exemple le numéro de commande. La référence reste dans l’onglet.
       </p>
       <h3>Choisir le mode de calcul</h3>
       <p>
@@ -410,7 +470,9 @@ export function Help({ close, privacy }: { close: () => void; privacy: boolean }
           : 'Trame réunit du texte, des données, des paramètres, du code et des graphiques dans une même page.'
       }
     >
-      <div className="help">{privacy ? <PrivacyGuide /> : <QuickGuide />}</div>
+      <div className="[&_p]:text-ui [&_p]:leading-relaxed [&_p]:text-subtle [&_h3]:mt-3.5 [&_h3]:mb-1 [&_h3]:font-semibold [&_h3:first-child]:mt-0">
+        {privacy ? <PrivacyGuide /> : <QuickGuide />}
+      </div>
       <DialogFooter>
         <Button onClick={close}>Compris</Button>
       </DialogFooter>

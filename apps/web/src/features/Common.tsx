@@ -1,3 +1,4 @@
+import * as ui from '@/components/ui/notebook'
 import { useState, type ReactNode } from 'react'
 import {
   ArrowUp,
@@ -50,7 +51,17 @@ export const glyphs: Record<CellType, LucideIcon> = {
 }
 export function Glyph({ type }: { type: CellType }) {
   const Icon = glyphs[type]
-  return <Icon className={'type-' + type + ' size-4 shrink-0'} aria-hidden="true" />
+  const tones = {
+    markdown: 'text-muted-foreground!',
+    data: 'text-chart!',
+    chart: 'text-chart!',
+    parameter: 'text-warning!',
+    python: 'text-warning!',
+    sql: 'text-identifier!',
+    javascript: 'text-warning!',
+    typescript: 'text-identifier!',
+  }
+  return <Icon className={cn('size-4 shrink-0', tones[type])} aria-hidden="true" />
 }
 export function IconButton({
   label,
@@ -72,7 +83,7 @@ export function IconButton({
       <TooltipTrigger asChild>
         <Button
           type="button"
-          className={cn('tool', className)}
+          className={cn(ui.tool, className)}
           variant="ghost"
           size="icon-sm"
           aria-label={label}
@@ -107,8 +118,12 @@ export function AddBlock({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          size={small ? 'sm' : 'icon-sm'}
-          className={small ? 'add-btn tiny-add' : 'pick-kind'}
+          size="icon-sm"
+          className={
+            small
+              ? 'size-7 rounded-full border border-input bg-background p-0 text-muted-foreground opacity-0 shadow-xs transition-opacity group-hover/insert:opacity-100 focus-visible:opacity-100 hover:border-ring hover:bg-mint hover:text-primary data-[state=open]:opacity-100 pointer-coarse:opacity-100 [&>svg]:size-4'
+              : 'rounded-l-none border-l-0 text-subtle'
+          }
           variant={small ? 'ghost' : 'outline'}
           aria-label={small ? 'Insérer une cellule ici' : 'Choisir le type de cellule'}
           title={small ? 'Insérer une cellule ici' : 'Choisir le type de cellule'}
@@ -120,23 +135,23 @@ export function AddBlock({
         {(Object.keys(types) as CellType[]).map((t) => (
           <DropdownMenuItem key={t} onSelect={() => onPick(t)}>
             <Glyph type={t} />
-            {t === 'markdown' ? 'Texte · Markdown' : types[t]}
+            {t === 'markdown' ? 'Texte · Markdown' : t === 'parameter' ? 'Paramètre · champ' : types[t]}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => onPick('upload')}>
           <Upload />
-          Importer CSV ou Excel
+          CSV, Excel ou Parquet
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
   if (small) return menu
   return (
-    <div className="add-group">
+    <div className="inline-flex items-end [&_button:focus-visible]:z-1">
       <Button
         size="sm"
-        className="add-btn"
+        className="rounded-r-none text-xs text-subtle @max-[545px]:w-8 @max-[545px]:gap-0 @max-[545px]:px-0! @max-[545px]:text-[0px]"
         variant="outline"
         aria-label="Ajouter une cellule"
         title="Écrire ou coller du contenu"
@@ -170,7 +185,7 @@ function EntryDialog({
         if (!v) close()
       }}
     >
-      <DialogContent className="modal">
+      <DialogContent className={ui.modal}>
         <DialogTitle>Modifier une valeur</DialogTitle>
         <DialogDescription>
           Ligne {edit.row + 1} du tableau d’origine. Les calculs liés seront à relancer.
@@ -185,7 +200,7 @@ function EntryDialog({
             }
           }}
         >
-          <label className="form-field">
+          <label className={ui.formField}>
             {edit.column}
             {numeric ? (
               <input
@@ -243,7 +258,11 @@ export function DataTable({
   const start = page * count
   const values = rows.slice(start, start + count)
   const [order, sort] = useState<{ field: string; dir: number }>()
-  if (!rows.length) return <p className="muted p-4">Aucune ligne dans le résultat.</p>
+  if (order && !keys.includes(order.field)) {
+    sort(undefined)
+    setOffset(0)
+  }
+  if (!rows.length) return <p className={ui.muted + ' ' + 'p-4'}>Aucune ligne dans le résultat.</p>
   const show = order
     ? [...rows]
         .sort((a, b) => {
@@ -258,7 +277,7 @@ export function DataTable({
         .slice(start, start + count)
     : values
   return (
-    <div className="data-table">
+    <div className="[&_table]:w-full [&_table]:text-left [&_table]:text-ui [&_table]:tabular-nums [&_:is(th,td)]:max-w-80 [&_:is(th,td)]:truncate [&_:is(th,td)]:border-b [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-2 [&_th]:bg-sage [&_th]:font-semibold [&_th]:text-subtle [&_th_button]:flex [&_th_button]:w-full [&_th_button]:items-center [&_th_button]:gap-1.5 [&_th_button]:overflow-hidden [&_th_button]:text-left [&_th_button]:-outline-offset-1 [&_th_svg]:size-3.5 [&_th_svg]:text-primary [&_th[aria-sort=none]_button:not(:hover,:focus-visible)_svg]:opacity-0 [&_th:is(:hover,:focus-within)]:bg-accent [&_tbody_tr:hover]:bg-editor">
       <div className="overflow-auto">
         <table aria-label={'Données de ' + name}>
           <thead>
@@ -301,7 +320,7 @@ export function DataTable({
                     <td key={k} title={value.length > 32 ? value : undefined}>
                       {onEdit && (typeof v === 'string' || typeof v === 'number') ? (
                         <button
-                          className="edit-value"
+                          className="flex min-w-10 max-w-full items-center gap-1.5 rounded py-0.5 text-left hover:bg-mint hover:ring-4 hover:ring-mint focus-visible:bg-mint [&_svg]:text-primary [&_svg]:opacity-0 [&:is(:hover,:focus-visible)_svg]:opacity-100"
                           aria-label={'Modifier ' + k + ' · ' + value}
                           onClick={() => setEdit({ row: rows.indexOf(r), column: k, initial: v })}
                         >
@@ -328,7 +347,7 @@ export function DataTable({
           }
         />
       )}
-      <div className="table-bottom">
+      <div className="flex flex-wrap items-center justify-between py-1 pr-2.5 pl-4 text-caption text-subtle [&>div]:ml-auto [&>div]:flex-wrap @max-[385px]:px-1.5">
         <span>
           {start + 1}–{start + values.length} sur {rows.length} ligne{rows.length > 1 ? 's' : ''}
         </span>
@@ -337,18 +356,18 @@ export function DataTable({
             <Button
               size="sm"
               variant="ghost"
-              className="visualize-btn"
+              className={ui.visualizeBtn}
               aria-label="Interroger en SQL"
               onClick={onSql}
             >
               <Database />
               <span>
-                <span className="query-label">Interroger en </span>SQL
+                <span className="@max-[525px]:hidden">Interroger en </span>SQL
               </span>
             </Button>
           )}
           {onChart && rows.length <= 1000 && (
-            <Button size="sm" variant="ghost" className="visualize-btn" onClick={onChart}>
+            <Button size="sm" variant="ghost" className={ui.visualizeBtn} onClick={onChart}>
               <ChartNoAxesCombined />
               Graphique
             </Button>

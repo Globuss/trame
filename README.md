@@ -2,7 +2,7 @@
 
 Trame est un carnet de travail local. Une même page réunit des notes Markdown, des tableaux modifiables, des calculs et des graphiques. Une personne peut préparer une méthode et transmettre à un collègue un modèle à remplir avec ses propres données.
 
-**Par défaut, le carnet reste dans l’onglet.** Pour le conserver, choisir **Exporter le carnet → Carnet Trame** et vérifier le téléchargement, ou **… → Versions locales → Enregistrer une version**. Cette seconde option conserve une copie en clair dans ce profil de navigateur. Le serveur ne sauvegarde aucun carnet. Le projet est un prototype individuel pour poste de confiance.
+**Par défaut, le carnet reste dans l’onglet.** Pour le conserver, choisir **Partager → Carnet Trame** et vérifier le téléchargement, ou cliquer sur l’état du carnet dans la barre du haut pour ouvrir **Versions locales**. Ce panneau permet d’enregistrer une étape ou d’activer un brouillon automatique en clair dans ce profil de navigateur. Le serveur ne sauvegarde aucun carnet. Le projet est un prototype individuel pour poste de confiance.
 
 ## Démarrer
 
@@ -14,7 +14,7 @@ npm run build
 npm start
 ```
 
-Ouvrir [Trame en local](http://127.0.0.1:3333/). L’installation récupère les dépendances. La première compilation télécharge aussi le module Parquet sur `extensions.duckdb.org` et vérifie son empreinte. Les polices et les moteurs sont ensuite servis par l’application locale. Aucun compte ou fournisseur IA n’est nécessaire.
+Ouvrir [Trame en local](http://127.0.0.1:3333/). L’installation récupère les dépendances. La première compilation télécharge aussi le module Parquet sur `extensions.duckdb.org` et les paquets Python sur `cdn.jsdelivr.net` avec vérification de leurs empreintes. Les polices et les moteurs sont ensuite servis par l’application locale. Aucun compte ou fournisseur IA n’est nécessaire.
 
 Pour utiliser Docker à la place du serveur Node local, libérer le port 3333 puis lancer `docker compose up --build`. L’adresse reste la même. Voir [Déploiement et configuration de l’assistant](./apps/api/README.md).
 
@@ -29,7 +29,7 @@ Pour développer, arrêter le serveur de production puis lancer `npm run dev`. O
 | Atelier multilangage | Lancer le carnet puis ouvrir le menu du bloc `bulletin` et choisir **Voir les dépendances**. | Python crée les données, SQL les classe, JavaScript calcule la moyenne, TypeScript affiche 16.3 °C. |
 | De Python à TypeScript | Exécuter la cellule `commande`. | TypeScript appelle la fonction Python `total(150, 4)` et vérifie que le retour vaut 600. |
 
-Pour partir d’une page vide, créer un carnet puis coller directement les lignes de [ventes.csv](./exemples/ventes.csv) avec les titres. Accepter **Importer le tableau** puis choisir **Graphique** sous le tableau. La première série totalise 120 000. Cliquer sur le nom du graphique pour choisir les axes, l’unité et la série de comparaison. Le total est une somme. Vérifier qu’additionner les observations a du sens avant d’interpréter un indicateur.
+Pour partir d’une page vide, créer un carnet puis coller directement les lignes de [ventes.csv](./exemples/ventes.csv) avec les titres. Accepter **Importer le tableau** puis choisir **Graphique** sous le tableau. La première série totalise 120 000. Cliquer sur le nom du graphique pour choisir les axes, l’unité et la série de comparaison. Dans les réglages du graphique, choisir la somme, la moyenne, la dernière valeur dans l’ordre des lignes ou aucun indicateur. Les deux séries utilisent le même calcul.
 
 ## Du fichier à la requête
 
@@ -52,9 +52,15 @@ SQLite reste le choix par défaut. Pour essayer DuckDB, ouvrir **Analyse des ven
 
 Le fichier Parquet reste lié à l’onglet. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, relier le fichier. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
 
+## Analyser un tableau sans code
+
+Ouvrir **Variables** dans la barre du haut, sélectionner le tableau puis la colonne à analyser. Trame compte les valeurs manquantes et distinctes. Pour une colonne numérique, il indique aussi les extrêmes, la médiane et la moyenne. Les valeurs absentes, nulles et les chaînes vides sont exclues des calculs. Pour un fichier Parquet, cette analyse porte sur l’aperçu. Utiliser une requête DuckDB pour calculer sur le fichier entier.
+
+Dans **… → Comparer les résultats**, prendre une référence, remplacer les données ou changer un paramètre puis actualiser. La clé de comparaison identifie une ligne même si sa position a changé. Vérifier le choix proposé, par exemple `id` pour une commande. Les clés absentes ou dupliquées sont signalées. Les compteurs portent sur les résultats disponibles et l’aperçu détaille trois lignes par catégorie et trois colonnes par ligne.
+
 ## Versions des résultats et fonctions partagées
 
-**Données et fonctions** présente les résultats du carnet. Cliquer sur **v1**, **v2** ou une autre version pour consulter son heure, sa valeur et les versions exactes des entrées déclarées. Une erreur laisse la dernière réussite consultable. Consulter une ancienne version ne change pas le résultat actif. **Copier dans le carnet** transforme un ancien tableau en données intégrées et exportables.
+**Variables et fonctions** affiche les résultats nommés du carnet et les fonctions Python publiées. La recherche porte sur les noms, langages et signatures. Les variables internes aux moteurs restent en dehors de cet explorateur. Cliquer sur **v1**, **v2** ou une autre version pour consulter son heure, sa valeur et les versions exactes des entrées déclarées. Une erreur laisse la dernière réussite consultable. Consulter une ancienne version ne change pas le résultat actif. **Copier dans le carnet** transforme un ancien tableau en données intégrées et exportables.
 
 Le [registre de session](./libs/domain/REGISTRY.md) est temporaire. **Journal d’activité → Effacer les résultats et le journal** le vide aussi pour les cellules supprimées. Les versions locales du document et les exports du carnet excluent le registre. **Exporter les métadonnées** produit à la demande un fichier séparé pour [examiner la provenance dans DuckDB](./tools/REGISTRY.md). Il contient les noms et les liens, sans valeurs, documentation des fonctions ni code.
 
@@ -62,7 +68,21 @@ Exécuter une cellule Python qui définit une fonction autonome, puis choisir **
 
 ## Transmettre un travail
 
-Le menu d’export propose quatre formats. Tous excluent le journal et les résultats calculés.
+### Donner un outil à un collègue
+
+Pour essayer le parcours du destinataire, importer [l’application de suivi des livraisons](./exemples/livraisons.app.trame.json) dans Trame. Les deux tableaux fictifs sont inclus. Passer le seuil de 48 à 72 heures puis actualiser pour voir les trois relances se réduire à une.
+
+1. Dans un carnet, ajouter un **Paramètre** depuis la flèche à côté de **Ajouter une cellule** ou avec `/param`. Choisir un nombre, un curseur, une date, un texte, une liste ou une case à cocher. Insérer sa valeur avec `@` dans le calcul et dans les notes.
+2. Choisir **Partager → Application Trame**. Le fichier `.app.trame.json` contient le code, les réglages, les notes et les valeurs des paramètres. Les cellules de données sont vidées par défaut. Activer la case d’inclusion uniquement pour transmettre les tableaux intégrés. Les fichiers Parquet devront être reliés.
+3. Le destinataire utilise **Importer un fichier** dans Trame. Les champs et les fichiers apparaissent en premier. Vérifier le code via **Modifier** avant de faire confiance au carnet, puis lancer **Actualiser**. Cette présentation laisse le code accessible. Elle ne crée ni lien hébergé ni contrôle d’accès.
+
+### Remettre un compte rendu
+
+Exécuter les calculs, ouvrir **Partager → Rapport PDF**, décocher les sections à masquer puis utiliser **Imprimer ou enregistrer en PDF** et choisir la destination PDF du navigateur. Les cellules de données, le code des calculs, les sorties standard et les résultats périmés ou en erreur sont exclus. Les notes peuvent citer une valeur et les résultats peuvent contenir des données sensibles. Les tableaux de résultats présentent un extrait signalé au-delà de 50 lignes ou 8 colonnes. Les textes de plus de 3 000 caractères sont abrégés.
+
+### Exporter les fichiers de travail
+
+Le menu **Partager** propose également quatre formats de travail. Tous excluent le journal et les résultats calculés.
 
 - **Carnet Trame** conserve le document, ses données intégrées et ses liens dans un fichier `.trame.json`. C’est le format de reprise.
 - **Modèle Trame** vide les cellules de données. Le titre, les noms de cellules, les règles, les notes, le code, les paramètres et les réglages graphiques restent dans le document. Vérifier tout contenu sensible écrit à ces endroits. Ce format ne réalise aucune anonymisation.
@@ -76,7 +96,7 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 ## Écrire et exécuter
 
 - **Ajouter une cellule** permet de saisir ou coller du texte. La flèche permet de choisir le type. La détection locale propose une conversion pour le code et les tableaux reconnaissables. Un texte ambigu reste en Markdown. Le menu de cellule permet également une conversion manuelle.
-- Taper `/` en début de cellule pour choisir une commande, par exemple `/python`, `/sql`, `/param` ou `/import`. **Ctrl + Espace** affiche les suggestions et **Tab** les accepte. Double-cliquer sur une note pour l’éditer. **Maj + Entrée** termine la note ou exécute la cellule de code active. **Alt + Entrée** ajoute une cellule sans lancer le calcul.
+- Taper `/` en début de cellule pour choisir une commande, par exemple `/python`, `/sql`, `/param` ou `/import`. **Ctrl + Espace** affiche les suggestions et **Tab** les accepte. Double-cliquer sur une note pour l’éditer. Sélectionner du texte puis utiliser la barre de mise en forme pour les titres, le gras, l’italique, les listes, citations et liens. **Valeur** insère une référence dynamique. **Aperçu** montre le rendu pendant la saisie. **Maj + Entrée** termine la note ou exécute la cellule de code active. **Alt + Entrée** ajoute une cellule sans lancer le calcul.
 - Taper `@` puis choisir une sortie. Dans une note, `{{seuil}}` affiche sa valeur et un tableau donne son nombre de lignes. Les références ne modifient pas les blocs de code. Dans un script, le choix crée un lien et insère le nom de la variable. SQLite reçoit un paramètre dans une table à une ligne et une colonne `value`.
 - **Ctrl ou ⌘ + Entrée** lance le carnet depuis l’éditeur. Ajouter **Maj** pour actualiser les résultats manquants, périmés ou en erreur. **Ctrl ou ⌘ + F** ouvre la recherche et le remplacement groupé dans les notes et le code. **Ctrl ou ⌘ + S** ouvre l’export.
 - **Lecture** masque les éditeurs. **Application** garde les entrées modifiables et masque les tableaux sources. Seul un lancement explicite actualise les calculs. Ces vues ne restreignent pas les droits de la personne qui détient le carnet.
@@ -97,6 +117,21 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 | Moteurs | 30 secondes par cellule, chargement compris, 2 Mio par résultat et 64 Kio d’affichage |
 | Registre | 16 Mio de valeurs sérialisées et 2 Mio de métadonnées, jusqu’à 2 000 révisions par carnet. Les plus anciennes sont évincées en premier. |
 
+## Analyser des données avec Python
+
+NumPy et pandas sont disponibles sur import dans une cellule Python. Par exemple, dans **Analyse des ventes**, relier `ventes` comme entrée avec `@` ou les réglages, puis exécuter ce calcul.
+
+```python
+import pandas as pd
+import numpy as np
+
+df = pd.DataFrame(ventes)
+df["ecart"] = np.subtract(df["ca_2026"], df["ca_2025"])
+df[["mois", "ecart"]].sort_values("ecart", ascending=False)
+```
+
+La dernière expression devient un tableau réutilisable en SQL. Pour conserver un index, appeler `reset_index()`. Les [règles du moteur Python](./libs/kernels/README.md) précisent les conversions et le chargement à la demande.
+
 ## Architecture et confidentialité
 
 | Périmètre | Responsabilité |
@@ -113,7 +148,7 @@ Par défaut, aucune génération distante n’est activée. L’assistant prépa
 
 L’option **Nouveau carnet** de l’assistant prépare de 1 à 10 cellules à relire avant création. Seule la consigne de l’utilisateur accompagne les instructions de format. La [passerelle MCP en lecture seule](./tools/MCP.md) expose les types et dépendances numérotées d’un fichier choisi au démarrage. Elle ne donne aucun accès à la session ouverte.
 
-Seul un enregistrement explicite conserve le document dans IndexedDB, sans les sorties, le journal ni les clés de configuration. L’application ne garantit pas l’effacement physique de la mémoire, des téléchargements, du presse-papiers, des caches du système, des journaux d’un hébergeur ou des données transmises à un tiers. Un worker permet d’interrompre un calcul et ne suffit pas pour isoler du code hostile. **Utiliser uniquement du code de confiance et conserver le service sur le poste local.** Aucune authentification ni séparation entre organisations n’est fournie.
+Seule une action explicite autorise la conservation du document dans IndexedDB. Le brouillon automatique est activé pour un seul carnet dans l’onglet. Trame l’enregistre après une pause de 800 ms, sans sorties, journal ni clés de configuration. Les dernières frappes peuvent être perdues avant confirmation de l’écriture. Désactiver conserve la dernière copie. La corbeille du panneau permet de la supprimer. L’application ne garantit pas l’effacement physique de la mémoire, des téléchargements, du presse-papiers, des caches du système, des journaux d’un hébergeur ou des données transmises à un tiers. Un worker permet d’interrompre un calcul et ne suffit pas pour isoler du code hostile. **Utiliser uniquement du code de confiance et conserver le service sur le poste local.** Aucune authentification ni séparation entre organisations n’est fournie.
 
 ## Contrôle des secrets
 

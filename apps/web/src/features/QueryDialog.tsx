@@ -1,3 +1,4 @@
+import * as ui from '@/components/ui/notebook'
 import { useId, useMemo, useState } from 'react'
 import { ListFilter, Play, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,7 +7,6 @@ import { calculations, columnsOf, makeQuery, type Calculation } from '@/lib/sql-
 import { asError } from '@/lib/session'
 import { Modal } from './Panels'
 import { IconButton } from './Common'
-import './explorer.css'
 
 export const sqlEngines = { sqlite: 'SQLite', duckdb: 'DuckDB' } as const
 export type SqlEngine = keyof typeof sqlEngines
@@ -22,7 +22,10 @@ export function SqlEngineField({
 }) {
   const id = useId()
   return (
-    <fieldset className="sql-engine-field" aria-describedby={id}>
+    <fieldset
+      className="min-w-0 text-ui [&_legend]:font-medium [&>div]:my-1.5 [&>div]:grid [&>div]:grid-cols-2 [&>div]:gap-1 [&>div]:rounded-lg [&>div]:border [&>div]:border-input [&>div]:p-1 [&_label]:flex [&_label]:min-h-8 [&_label]:cursor-pointer [&_label]:items-center [&_label]:justify-center [&_label]:gap-2 [&_label]:rounded-md [&_label]:font-medium [&_label]:text-subtle [&_label:hover]:bg-sage [&_label:has(:checked)]:bg-mint [&_label:has(:checked)]:text-accent-foreground [&_label:has(:disabled)]:cursor-not-allowed [&_label:has(:disabled)]:text-muted-foreground [&_p]:text-xs"
+      aria-describedby={id}
+    >
       <legend>Moteur SQL</legend>
       <div>
         {(Object.keys(sqlEngines) as SqlEngine[]).map((value) => (
@@ -39,7 +42,7 @@ export function SqlEngineField({
           </label>
         ))}
       </div>
-      <p className="muted" id={id} aria-live="polite">
+      <p className={ui.muted} id={id} aria-live="polite">
         {requireDuckDB
           ? 'Cette source Parquet nécessite DuckDB. Chaque requête est isolée.'
           : engine === 'duckdb'
@@ -93,8 +96,8 @@ export function QueryDialog({
         ' » sera liée à une nouvelle cellule. Vous pourrez modifier la requête à tout moment.'
       }
     >
-      <div className="query-builder">
-        <details className="query-fields">
+      <div className="grid min-w-0 grid-cols-1 gap-3 [&_label]:flex-[1_1_132px]">
+        <details className={ui.queryFields}>
           <summary>
             {requireDuckDB && 'Aperçu · '}
             {rows.length.toLocaleString('fr-FR')} ligne{rows.length > 1 ? 's' : ''} · {columns.length}{' '}
@@ -110,13 +113,13 @@ export function QueryDialog({
           </dl>
         </details>
         {requireDuckDB && (
-          <p className="muted">
+          <p className={ui.muted}>
             Les types sont déduits de l’aperçu. Le calcul porte sur le fichier complet.
           </p>
         )}
         <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requireDuckDB} />
         <div className="flex flex-wrap gap-3">
-          <label className="form-field">
+          <label className={ui.formField}>
             Résultat
             <select
               value={calculation}
@@ -140,7 +143,7 @@ export function QueryDialog({
             </select>
           </label>
           {needsNumber && (
-            <label className="form-field">
+            <label className={ui.formField}>
               Colonne
               <select value={measure} onChange={(e) => setMeasure(e.target.value)}>
                 {measures.map((c) => (
@@ -153,7 +156,7 @@ export function QueryDialog({
           )}
         </div>
         {calculation !== 'rows' && (
-          <label className="form-field">
+          <label className={ui.formField}>
             Regrouper par
             <select value={group} onChange={(e) => setGroup(e.target.value)}>
               <option value="">Aucun regroupement</option>
@@ -177,7 +180,7 @@ export function QueryDialog({
         )}
         {filter && (
           <div className="flex flex-wrap items-end gap-2">
-            <label className="form-field">
+            <label className={ui.formField}>
               Filtrer sur
               <select
                 value={filter.column}
@@ -190,7 +193,7 @@ export function QueryDialog({
                 ))}
               </select>
             </label>
-            <label className="form-field query-op">
+            <label className={ui.formField + ' ' + 'flex-[0_0_75px]!'}>
               Condition
               <select
                 value={filter.comparison}
@@ -203,7 +206,7 @@ export function QueryDialog({
                 ))}
               </select>
             </label>
-            <label className="form-field">
+            <label className={ui.formField}>
               Valeur
               <input
                 value={filter.value}
@@ -223,12 +226,12 @@ export function QueryDialog({
             {error}
           </p>
         ) : (
-          <pre className="query-preview" aria-label="Requête SQL">
+          <pre className={ui.queryPreview} aria-label="Requête SQL">
             {sql}
           </pre>
         )}
         {(calculation === 'rows' || group) && (
-          <p className="muted">Affichage limité aux 100 premiers résultats.</p>
+          <p className={ui.muted}>Affichage limité aux 100 premiers résultats.</p>
         )}
       </div>
       <DialogFooter>

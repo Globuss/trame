@@ -1,9 +1,11 @@
+import * as ui from '@/components/ui/notebook'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Copy, Cpu, History, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Notebook } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
+import type { Drafts } from '@/lib/drafts'
 import {
   compareVersions,
   deleteVersion,
@@ -14,6 +16,9 @@ import {
   type LocalVersion,
 } from '@/lib/versions'
 import { Modal } from './Panels'
+import { DraftPanel } from './Drafts'
+
+export { DraftStatus, useDrafts } from './Drafts'
 
 const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'medium' })
 const unavailable = 'Stockage local indisponible. Exportez votre carnet en fichier Trame.'
@@ -33,7 +38,7 @@ function Environments() {
         <dl className="space-y-2 [&_dt]:font-medium [&_dt]:text-foreground">
           <div>
             <dt>Python 3.14.2 · Pyodide 314.0.8</dt>
-            <dd>Bibliothèque standard fournie. Aucune installation automatique de paquets.</dd>
+            <dd>Bibliothèque standard, NumPy et pandas locaux à la demande.</dd>
           </div>
           <div>
             <dt>SQLite 3.54.1 · sql.js 1.17.0</dt>
@@ -105,6 +110,8 @@ function Comparison({ saved, current }: { saved: Notebook; current: Notebook }) 
 
 type Props = {
   doc: Notebook
+  drafts: Drafts
+  onRecover: (doc: Notebook) => void
   onRestore: (doc: Notebook, version: string) => void
   onSaved: (doc: Notebook, id: string) => void
   onDelete: (id: string) => void
@@ -112,7 +119,7 @@ type Props = {
 }
 type Action = { type: 'save'; doc: Notebook } | { type: 'delete'; version: LocalVersion }
 
-export function Versions({ doc, onRestore, onClose, onSaved, onDelete }: Props) {
+export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, onDelete }: Props) {
   const [versions, setVersions] = useState<LocalVersion[]>([])
   const [selected, setSelected] = useState<{ id: string; doc: Notebook }>()
   const [action, setAction] = useState<Action>()
@@ -192,9 +199,10 @@ export function Versions({ doc, onRestore, onClose, onSaved, onDelete }: Props) 
           <X />
         </Button>
       </header>
+      <DraftPanel drafts={drafts} doc={doc} onRecover={onRecover} />
+      <h3 className="mb-1 font-medium">Versions manuelles</h3>
       <p className="mb-3 text-muted-foreground">
-        Enregistrez une étape pour la comparer au carnet actif ou en ouvrir une copie. Aucun
-        enregistrement automatique.
+        Gardez une étape pour la comparer au carnet actif ou en ouvrir une copie.
       </p>
       <Button
         size="sm"
@@ -271,7 +279,7 @@ export function Versions({ doc, onRestore, onClose, onSaved, onDelete }: Props) 
           }
           close={() => !busy && setAction(undefined)}
         >
-          <label className="form-field">
+          <label className={ui.formField}>
             Nom de la version (facultatif)
             <input
               autoComplete="off"
@@ -282,12 +290,12 @@ export function Versions({ doc, onRestore, onClose, onSaved, onDelete }: Props) 
               onChange={(event) => setLabel(event.target.value)}
             />
           </label>
-          <p className="muted">
+          <p className={ui.muted}>
             Les notes, le code, les paramètres et les données incluses seront conservés, y compris les
             informations sensibles saisies dans ces champs. Les résultats, le journal et les clés de
             configuration sont exclus.
           </p>
-          <p className="muted">
+          <p className={ui.muted}>
             Quiconque utilise ce profil pourra lire la version. Effacer les données du site peut la
             supprimer. Exportez un fichier pour garder une sauvegarde indépendante.
           </p>

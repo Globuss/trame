@@ -1,14 +1,23 @@
-import { useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Copy, Database, Download, X } from 'lucide-react'
+import * as ui from '@/components/ui/notebook'
+import { useState, useSyncExternalStore } from 'react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Copy,
+  Database,
+  Download,
+  X,
+  FunctionSquare,
+  Search,
+} from 'lucide-react'
 import type { Cell, RevisionInput } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { type Session } from '@/lib/session'
-import { columnsOf } from '@/lib/sql-query'
+import { ColumnProfile } from './ColumnProfile'
 import { exportRegistry } from '@/lib/registry-export'
 import { types } from '@/lib/templates'
 import { asTable } from '@/lib/tabular'
 import { DataTable, Glyph, IconButton, download } from './Common'
-import './explorer.css'
 
 type Selection = { cellId: string; revision?: number }
 function date(iso: string) {
@@ -27,6 +36,7 @@ export function Explorer({
   close,
   jump,
   query,
+  useFunction,
   copy,
 }: {
   session: Session
@@ -34,11 +44,27 @@ export function Explorer({
   close: () => void
   jump: (id: string) => void
   query: (cell: Cell) => void
+  useFunction: (cell: Cell, name: string) => void
   copy: (name: string, rows: Record<string, unknown>[]) => void
 }) {
-  const { doc, results, running } = session.snapshot()
+  const { doc, results, running, interactive } = useSyncExternalStore(
+    session.subscribe,
+    session.snapshot,
+  )
+  const [filter, setFilter] = useState('')
+  const term = filter.trim().toLowerCase()
   const { registry } = session
   const cells = doc.cells.filter((c) => c.type !== 'markdown')
+  const functions = cells.flatMap((c) => {
+    const out = results[c.id]
+    if (!out || out.error || out.stale) return []
+    return (out.functions ?? [])
+      .filter((fn) => [fn.name, fn.signature, c.name].some((v) => v.toLowerCase().includes(term)))
+      .map((fn) => ({ fn, c }))
+  })
+  const matches = cells.filter((c) =>
+    [c.name, types[c.type], c.engine ?? ''].some((v) => v.toLowerCase().includes(term)),
+  )
   const [selected, select] = useState<Selection | undefined>(
     initialId ? { cellId: initialId } : undefined,
   )
@@ -56,7 +82,7 @@ export function Explorer({
       <button
         key={input.cellId}
         disabled={!source}
-        className="registry-item"
+        className={ui.registryItem}
         onClick={() => select(input)}
       >
         {source && <Glyph type={source.type} />}
@@ -69,11 +95,13 @@ export function Explorer({
     )
   }
   return (
-    <div className="inspector registry">
+    <div
+      className={ui.inspector + ' ' + '[&_table]:border [&_:is(td,th)]:max-w-44! [&_:is(td,th)]:px-2!'}
+    >
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2">
           <Database size={16} />
-          Données et fonctions
+          Variables et fonctions
         </h2>
         <IconButton label="Fermer le panneau" onClick={close}>
           <X />
@@ -81,13 +109,53 @@ export function Explorer({
       </div>
       {!selected ? (
         <>
-          <p>Consultez les valeurs et leurs versions dans cet onglet.</p>
-          {!cells.length && <p>Importez un tableau ou ajoutez un calcul pour commencer.</p>}
-          {cells.map((c) => {
+          <p>
+            Chaque cellule publie un résultat sous son nom. Tapez <kbd>@</kbd> dans une cellule pour le
+            réutiliser.
+          </p>
+          {interactive && <p>Les variables internes des moteurs ne figurent pas dans cette liste.</p>}
+          <label className="flex items-center gap-2 rounded-md border bg-background px-2.5 py-2 focus-within:ring-2 focus-within:ring-ring/40">
+            <Search className="size-4 text-muted-foreground" />
+            <input
+              type="search"
+              aria-label="Filtrer les variables et fonctions"
+              autoComplete="off"
+              className="min-w-0 flex-1 outline-none"
+              placeholder="Nom, fonction ou langage…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </label>
+          {!cells.length ? (
+            <p>Importez un tableau ou ajoutez un calcul pour commencer.</p>
+          ) : (
+            !matches.length && !functions.length && <p>Aucun résultat pour cette recherche.</p>
+          )}
+          {!!functions.length && (
+            <>
+              <h3>Fonctions · {functions.length}</h3>
+              {functions.map(({ fn, c }) => (
+                <button
+                  key={c.id + ':' + fn.name}
+                  className={ui.registryItem}
+                  onClick={() => select({ cellId: c.id })}
+                >
+                  <FunctionSquare className="size-4 text-primary" />
+                  <span>
+                    <span className="font-mono">{fn.signature}</span>
+                    <small>Python · {c.name}</small>
+                  </span>
+                  <code>v{results[c.id].revision}</code>
+                </button>
+              ))}
+            </>
+          )}
+          {!!matches.length && <h3>Variables et tableaux · {matches.length}</h3>}
+          {matches.map((c) => {
             const result = results[c.id]
             const latest = registry.latest(c.id)
             return (
-              <button className="registry-item" key={c.id} onClick={() => select({ cellId: c.id })}>
+              <button className={ui.registryItem} key={c.id} onClick={() => select({ cellId: c.id })}>
                 <Glyph type={c.type} />
                 <span>
                   {c.name}
@@ -108,23 +176,27 @@ export function Explorer({
               </button>
             )
           })}
-          <h3>Registre de la session</h3>
-          <p>
-            Le fichier JSON contient les noms, les dates et les liens entre versions, y compris pour les
-            cellules supprimées encore en mémoire. Les valeurs et le code en sont exclus.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => download(exportRegistry(registry), 'trame-registre.json', 'application/json')}
-          >
-            <Download /> Exporter les métadonnées
-          </Button>
+          <details className="mt-5 space-y-3 border-t pt-4 text-xs text-muted-foreground">
+            <summary className="text-ui font-medium text-foreground">Historique et métadonnées</summary>
+            <p>
+              Le fichier JSON contient les noms, les dates et les liens entre versions, y compris pour
+              les cellules supprimées encore en mémoire. Les valeurs et le code en sont exclus.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                download(exportRegistry(registry), 'trame-registre.json', 'application/json')
+              }
+            >
+              <Download /> Exporter les métadonnées
+            </Button>
+          </details>
         </>
       ) : (
         <>
           <Button className="my-3" size="sm" variant="ghost" onClick={() => select(undefined)}>
-            <ArrowLeft /> Toutes les cellules
+            <ArrowLeft /> Toutes les variables
           </Button>
           <div className="flex items-center justify-between gap-2">
             <b className="text-sm">{version?.name ?? cell?.name ?? 'Cellule supprimée'}</b>
@@ -135,7 +207,7 @@ export function Explorer({
             )}
           </div>
           {!!history.length && (
-            <label className="form-field mt-3">
+            <label className={ui.formField + ' ' + 'mt-3'}>
               Version du résultat
               <select
                 value={selected.revision ?? ''}
@@ -173,15 +245,31 @@ export function Explorer({
                 {version.interactive && ' · Mode interactif'}
               </p>
               {!valid && (
-                <div className="stale">Version historique · le résultat actif reste inchangé.</div>
+                <div className="mr-1 text-xs text-warning @max-[545px]:text-caption">
+                  Version historique · le résultat actif reste inchangé.
+                </div>
               )}
               {!!version.functions.length && (
                 <>
                   <h3>Fonctions Python</h3>
                   {version.functions.map((fn) => (
-                    <div key={fn.name} className="registry-fn">
+                    <div
+                      key={fn.name}
+                      className="mb-2.5 [&_code]:text-xs [&_code]:text-primary [&_p]:mt-1 [&_p]:text-muted-foreground"
+                    >
                       <code>{fn.signature}</code>
                       {fn.documentation && <p>{fn.documentation}</p>}
+                      {cell && valid && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="mt-2"
+                          disabled={!!running}
+                          onClick={() => useFunction(cell, fn.name)}
+                        >
+                          Utiliser en TypeScript
+                        </Button>
+                      )}
                     </div>
                   ))}
                 </>
@@ -212,7 +300,7 @@ export function Explorer({
                             >
                               <Copy /> {version.parquet ? 'Copier l’aperçu' : 'Copier dans le carnet'}
                             </Button>
-                            <span className="muted">
+                            <span className={ui.muted}>
                               La copie devient un tableau indépendant, inclus dans les exports du carnet.
                             </span>
                           </>
@@ -229,21 +317,15 @@ export function Explorer({
                           }
                         />
                         {!!rows.length && (
-                          <details className="query-fields mt-3">
-                            <summary>Colonnes et types</summary>
-                            <dl>
-                              {columnsOf(rows).map((c) => (
-                                <div key={c.name}>
-                                  <dt>{c.name}</dt>
-                                  <dd>{c.kind}</dd>
-                                </div>
-                              ))}
-                            </dl>
-                          </details>
+                          <ColumnProfile
+                            key={version.cellId + ':' + version.revision}
+                            rows={rows}
+                            preview={!!version.parquet}
+                          />
                         )}
                       </>
                     ) : (
-                      <pre className="query-preview">
+                      <pre className={ui.queryPreview}>
                         {preview.length > 1500 ? preview.slice(0, 1500) + '…' : preview}
                       </pre>
                     )}

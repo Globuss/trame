@@ -1,3 +1,4 @@
+import * as ui from '@/components/ui/notebook'
 import { useState, Suspense, lazy, type ReactNode } from 'react'
 import { Note, OutputView } from './OutputView'
 import { ParameterField, ParameterSettings } from './Parameter'
@@ -59,7 +60,6 @@ type Props = {
   index: number
   state: DocState
   session: Session
-  appMode: boolean
   convert: (type: CellType, source: string) => void
   onNext: () => void
   upload: (csv?: string) => void
@@ -127,7 +127,7 @@ function CellSettings({
   const keys = Object.keys(rows?.[0] ?? {})
   const chart = cell.type === 'chart'
   const field = (k: 'x' | 'y' | 'compare', label: string) => (
-    <label className="form-field">
+    <label className={ui.formField}>
       {label}
       <select value={config[k]} onChange={(e) => setConfig({ ...config, [k]: e.target.value })}>
         <option value="">{k === 'compare' ? 'Aucune' : 'Sélectionnez une colonne…'}</option>
@@ -146,7 +146,7 @@ function CellSettings({
         if (!v) onClose()
       }}
     >
-      <DialogContent className="modal">
+      <DialogContent className={ui.modal}>
         <DialogTitle>Configurer la cellule</DialogTitle>
         <DialogDescription>
           Le nom permet de retrouver le résultat dans les cellules liées.
@@ -172,7 +172,7 @@ function CellSettings({
             }
           }}
         >
-          <label className="form-field">
+          <label className={ui.formField}>
             Nom de sortie
             <input
               required
@@ -188,14 +188,14 @@ function CellSettings({
           )}
           {chart ? (
             <>
-              <label className="form-field">
+              <label className={ui.formField}>
                 Titre du graphique
                 <input
                   value={config.title}
                   onChange={(e) => setConfig({ ...config, title: e.target.value })}
                 />
               </label>
-              <label className="form-field">
+              <label className={ui.formField}>
                 Source du graphique
                 <select
                   value={deps[0] ?? ''}
@@ -213,13 +213,13 @@ function CellSettings({
                 </select>
               </label>
               {source && !rows?.length && (
-                <p className="muted">Exécutez la source pour charger ses colonnes.</p>
+                <p className={ui.muted}>Exécutez la source pour charger ses colonnes.</p>
               )}
               <div className="grid grid-cols-2 gap-3">
                 {field('x', 'Axe horizontal')}
                 {field('y', 'Série principale')}
                 {field('compare', 'Comparaison')}
-                <label className="form-field">
+                <label className={ui.formField}>
                   Unité
                   <input
                     value={config.unit}
@@ -228,13 +228,30 @@ function CellSettings({
                   />
                 </label>
               </div>
+              <label className={ui.formField}>
+                Indicateur principal
+                <select
+                  value={config.indicator ?? 'sum'}
+                  onChange={(e) =>
+                    setConfig({ ...config, indicator: e.target.value as typeof config.indicator })
+                  }
+                >
+                  <option value="sum">Somme</option>
+                  <option value="average">Moyenne</option>
+                  <option value="last">Dernière valeur</option>
+                  <option value="none">Aucun</option>
+                </select>
+              </label>
+              {config.indicator === 'last' && (
+                <p className={ui.muted}>La dernière valeur correspond à la dernière ligne du tableau.</p>
+              )}
             </>
           ) : (
             cell.type !== 'data' &&
             cell.type !== 'markdown' && (
               <fieldset>
                 <legend className="font-medium text-sm">Entrées liées</legend>
-                <p className="muted my-2">
+                <p className={ui.muted + ' ' + 'my-2'}>
                   {cell.type === 'sql'
                     ? 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
                     : 'Utilisez le nom de chaque entrée comme variable dans votre code.'}
@@ -242,7 +259,10 @@ function CellSettings({
                 <div className="max-h-48 overflow-auto">
                   {options.length ? (
                     options.map((c) => (
-                      <label key={c.id} className="checkrow">
+                      <label
+                        key={c.id}
+                        className="flex cursor-pointer items-center gap-2 py-1.5 font-mono text-ui wrap-anywhere"
+                      >
                         <input
                           type="checkbox"
                           checked={deps.includes(c.id)}
@@ -252,9 +272,9 @@ function CellSettings({
                         />
                         <Glyph type={c.type} />
                         {c.name}
-                        {c.parquet && <span className="muted"> · Parquet</span>}
+                        {c.parquet && <span className={ui.muted}> · Parquet</span>}
                         {cell.bindings?.some((b) => b.cellId === c.id) && (
-                          <span className="muted">
+                          <span className={ui.muted}>
                             {' '}
                             ·{' '}
                             {cell.bindings
@@ -266,7 +286,7 @@ function CellSettings({
                       </label>
                     ))
                   ) : (
-                    <p className="muted">
+                    <p className={ui.muted}>
                       Aucune source disponible. Ajoutez une cellule de données ou de code.
                     </p>
                   )}
@@ -296,7 +316,6 @@ export function CellView({
   state,
   session,
   reading,
-  appMode,
   convert,
   onNext,
   upload,
@@ -314,7 +333,7 @@ export function CellView({
 }: Props) {
   const { doc, results, running } = state
   const out = results[cell.id]
-  const [settings, showSettings] = useState(false)
+  const [settings, showSettings] = useState(cell.type === 'parameter' && autoFocus && !reading)
   const [collapsed, collapse] = useState(false)
   const [editing, edit] = useState(cell.type === 'markdown' && !cell.source)
   const isMd = cell.type === 'markdown',
@@ -346,7 +365,12 @@ export function CellView({
   const tools = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="icon-sm" variant="ghost" aria-label={'Options de ' + cell.name} className="tool">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={'Options de ' + cell.name}
+          className={ui.tool}
+        >
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
@@ -410,8 +434,8 @@ export function CellView({
       </DropdownMenuContent>
     </DropdownMenu>
   )
+  const consumers = doc.cells.filter((c) => c.dependsOn.includes(cell.id))
   const inputs = cell.dependsOn
-    .filter((id) => !cell.bindings?.some((fn) => fn.cellId === id))
     .map((id) => doc.cells.find((c) => c.id === id)?.name)
     .filter(Boolean)
     .join(', ')
@@ -475,7 +499,7 @@ export function CellView({
   if (isMd && (!editing || reading)) {
     return (
       <article
-        className="md-block"
+        className="group/note relative text-[0.9375rem] leading-relaxed wrap-anywhere text-subtle @max-[545px]:text-sm [&:has(>div:last-child>button)]:pr-16 pointer-coarse:pr-0 pointer-coarse:has-[button]:pb-7"
         aria-label={'Note ' + cell.name}
         onDoubleClick={(e) => {
           if (!reading && !(e.target as Element).closest('a,button')) edit(true)
@@ -483,7 +507,7 @@ export function CellView({
       >
         <Note source={cell.source} doc={doc} results={results} />
         {!reading && (
-          <div className="note-actions">
+          <div className="absolute right-0 -top-1 flex rounded-md bg-background opacity-0 transition-opacity group-hover/note:opacity-100 group-focus-within/note:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:top-auto pointer-coarse:-bottom-1 pointer-coarse:opacity-100">
             <IconButton label="Modifier le Markdown" onClick={() => edit(true)}>
               <Pencil />
             </IconButton>
@@ -499,14 +523,15 @@ export function CellView({
   const kind = isChart ? readConfig(cell) : fallbackConfig
   return (
     <article
-      className={'cell ' + (isChart ? 'chart-cell ' : '') + (executing ? 'running' : '')}
+      aria-busy={executing}
+      className="overflow-hidden rounded-lg border transition-colors focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-mint hover:border-ring/40 aria-busy:border-ring [&>div+div:not(:last-child)]:border-border"
       aria-label={types[cell.type] + ' · ' + cell.name}
     >
       {!reading && (
-        <div className="cell-top">
+        <div className="flex h-11 items-center gap-1.5 border-b px-2.5 text-xs last:border-0 @max-[545px]:gap-1 @max-[545px]:px-1.5">
           {!isMd && !isParam && (
             <IconButton
-              className="play-cell"
+              className="size-7 rounded-md bg-mint text-primary hover:bg-selection [&>svg]:size-3.5!"
               disabled={!!running && !executing}
               label={executing ? 'Arrêter' : 'Exécuter ' + cell.name + ' (Maj + Entrée)'}
               onClick={executing ? () => session.stop() : run}
@@ -515,7 +540,7 @@ export function CellView({
             </IconButton>
           )}
           <button
-            className="type-label"
+            className="group/settings flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-ui font-medium whitespace-nowrap text-subtle transition-colors hover:bg-sage focus-visible:bg-sage @max-[545px]:gap-1 @max-[545px]:px-1 @max-[545px]:text-xs @max-[375px]:[&>svg:first-child]:hidden"
             onClick={() => showSettings(true)}
             aria-label={'Configurer ' + cell.name}
             aria-description={
@@ -526,15 +551,22 @@ export function CellView({
             <Glyph type={cell.type} />
             {isMd && autoFocus ? 'Texte' : cell.parquet ? 'Parquet' : types[cell.type]}
             {cell.type === 'sql' && (
-              <span className="cell-sql-engine">{sqlEngines[cell.engine ?? 'sqlite']}</span>
+              <span className="shrink-0 text-caption font-normal text-muted-foreground">
+                {sqlEngines[cell.engine ?? 'sqlite']}
+              </span>
             )}
-            <span className="cell-name">{cell.name}</span>
-            <Settings2 className="settings-hint" size={14} />
+            <span className="ml-0.5 truncate border-l pl-2.5 font-mono text-xs font-normal text-muted-foreground @max-[545px]:hidden">
+              {cell.name}
+            </span>
+            <Settings2
+              className="text-primary opacity-0 transition-opacity group-hover/settings:opacity-100 group-focus-visible/settings:opacity-100 @max-[545px]:hidden"
+              size={14}
+            />
           </button>
-          <div className="cell-right">
+          <div className="ml-auto flex items-center gap-px @max-[545px]:gap-0 [&_button[data-size=icon-sm]]:size-7.5 @max-[545px]:[&_button[data-size=icon-sm]]:size-7">
             {!isMd && out?.revision && (
               <button
-                className="revision-link"
+                className="mr-1 min-h-7 rounded-md px-1.5 font-mono text-caption text-muted-foreground hover:bg-mint hover:text-primary focus-visible:bg-mint @max-[545px]:mr-0 @max-[545px]:px-1"
                 aria-label={'Voir les versions de ' + cell.name + ' · v' + out.revision}
                 title="Historique du résultat"
                 onClick={() => explore(cell.id)}
@@ -545,20 +577,24 @@ export function CellView({
             {executing ? (
               <LoaderCircle className="animate-spin size-4 text-primary" />
             ) : out?.stale ? (
-              <span className="stale">À relancer</span>
+              <span className="mr-1 text-xs text-warning @max-[545px]:text-caption">À relancer</span>
             ) : (
               ready &&
               !isParam &&
               !isData &&
               !isChart && (
-                <span className="run-time">
+                <span className="mr-2 flex items-center gap-1 text-caption whitespace-nowrap text-primary tabular-nums @max-[545px]:hidden">
                   <Check size={14} />
                   {out.ms > 0 ? out.ms + ' ms' : '< 1 ms'}
                 </span>
               )
             )}
             {isChart && (
-              <div className="chart-switch" role="group" aria-label="Type de graphique">
+              <div
+                className="mr-1 flex gap-0.5 border-r pr-2 @max-[545px]:pr-1"
+                role="group"
+                aria-label="Type de graphique"
+              >
                 {(['line', 'bar'] as const).map((k) => (
                   <IconButton
                     key={k}
@@ -594,7 +630,7 @@ export function CellView({
             )}
             {isChart && (
               <IconButton
-                label={inputs ? 'Voir la provenance · ' + inputs : 'Voir la provenance'}
+                label={inputs ? 'Données du graphique · ' + inputs : 'Voir les dépendances'}
                 onClick={trace}
               >
                 <GitFork />
@@ -614,33 +650,13 @@ export function CellView({
           </div>
         </div>
       )}
-      {appMode && isData && (
-        <div className="app-file">
-          <span>
-            <strong>{cell.name}</strong> ·{' '}
-            {out?.error
-              ? out.error
-              : !hasData
-                ? 'Fichier attendu'
-                : cell.parquet
-                  ? 'Parquet lié'
-                  : out?.stale
-                    ? 'Données modifiées'
-                    : Array.isArray(out?.value)
-                      ? out.value.length + ' lignes'
-                      : 'Données chargées'}
-          </span>
-          <Button variant="outline" size="sm" onClick={replace}>
-            <Upload />
-            {hasData ? 'Changer le fichier' : 'Charger un fichier'}
-          </Button>
+      {reading && !isMd && !isParam && !isChart && (
+        <div className="px-4 pt-3.5 pb-1 text-sm font-medium wrap-anywhere first-letter:uppercase">
+          {cell.name.replace(/^a_/, 'à_').replaceAll('_', ' ')}
         </div>
       )}
-      {reading && !isMd && !isParam && !isChart && !(isData && appMode) && (
-        <div className="read-caption">{cell.name.replace(/^a_/, 'à_').replaceAll('_', ' ')}</div>
-      )}
-      {appMode && isData ? null : visible && isParam ? (
-        <ParameterField cell={cell} session={session} disabled={reading && !appMode} />
+      {visible && isParam ? (
+        <ParameterField cell={cell} session={session} disabled={reading} />
       ) : (
         visible && (
           <>
@@ -650,7 +666,7 @@ export function CellView({
                 const output = results[binding.cellId]
                 const fn = output?.functions?.find((f) => f.name === binding.name)
                 return (
-                  <div key={binding.alias} className="fn-row">
+                  <div key={binding.alias} className={ui.fnRow}>
                     <button
                       onClick={() => explore(origin.id)}
                       title={fn?.documentation || 'Voir la fonction'}
@@ -682,11 +698,17 @@ export function CellView({
                   </div>
                 )
               })}
-            {!reading && !isChart && (!isData || editing) && <div className="editor">{editor}</div>}
+            {!reading && !isChart && (!isData || editing) && (
+              <div className="min-h-11 bg-editor [&_.cm-focused]:inset-ring-2 [&_.cm-focused]:inset-ring-ring/50 [&_.cm-editor]:[font-variant-ligatures:none] @max-[545px]:[&_.cm-scroller]:text-xs [&_.cm-placeholder]:font-sans [&_.cm-placeholder]:text-ui [&_.cm-placeholder]:text-muted-foreground">
+                {editor}
+              </div>
+            )}
             {out?.stale && reading ? (
-              <p className="stale px-4 py-3">Résultat à actualiser</p>
+              <p className="mr-1 text-xs text-warning @max-[545px]:text-caption px-4 py-3">
+                Résultat à actualiser
+              </p>
             ) : isData && !hasData && !editing && !reading ? (
-              <div className="empty-out">
+              <div className="grid min-h-27 place-items-center text-ui text-muted-foreground [&_button]:h-auto [&_button]:max-w-full [&_button]:wrap-anywhere [&_button]:whitespace-normal">
                 <Button variant="outline" size="sm" onClick={replace}>
                   <Upload />
                   {cell.parquet ? 'Relier un fichier Parquet pour ' : 'Charger un fichier pour '}
@@ -696,7 +718,7 @@ export function CellView({
             ) : out && !isMd && (!isData || !editing || reading || out.error) ? (
               <>
                 {cell.parquet && ready && (
-                  <p className="muted px-4 py-2">
+                  <p className={ui.muted + ' ' + 'px-4 py-2'}>
                     Aperçu de 50 lignes maximum · DuckDB interroge le fichier complet. Le fichier reste
                     lié à cet onglet.
                   </p>
@@ -712,7 +734,7 @@ export function CellView({
             ) : (
               !out &&
               (reading || isChart || (isData && !editing)) && (
-                <div className="empty-out">
+                <div className="grid min-h-27 place-items-center text-ui text-muted-foreground [&_button]:h-auto [&_button]:max-w-full [&_button]:wrap-anywhere [&_button]:whitespace-normal">
                   {isChart && !reading ? (
                     <Button variant="outline" size="sm" onClick={() => showSettings(true)}>
                       <Settings2 />
@@ -726,7 +748,7 @@ export function CellView({
             )}
             {ready &&
               out.functions?.map((fn) => (
-                <div key={fn.name} className="fn-row">
+                <div key={fn.name} className={ui.fnRow}>
                   <div>
                     <FunctionSquare size={15} />
                     <code>{fn.signature}</code>
@@ -736,7 +758,7 @@ export function CellView({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="visualize-btn"
+                      className={ui.visualizeBtn}
                       onClick={() => useFunction(fn.name)}
                     >
                       Utiliser en TypeScript
@@ -744,17 +766,23 @@ export function CellView({
                   )}
                 </div>
               ))}
-            {!reading && !isChart && !isMd && (
-              <button className="cell-foot" onClick={trace}>
+            {!reading && !isChart && !isMd && (inputs || consumers.length > 0) && (
+              <button
+                className="flex w-full items-center gap-2 border-t px-4 py-2 text-left text-xs wrap-anywhere text-muted-foreground transition-colors hover:bg-sage focus-visible:bg-sage focus-visible:-outline-offset-2 [&_span]:font-mono [&_span]:text-subtle"
+                onClick={trace}
+              >
                 <GitFork size={13} />
                 {inputs ? (
                   <>
-                    {inputs.includes(',') ? 'Entrées' : 'Entrée'} <span>{inputs}</span>
+                    Calculé à partir de <span className="truncate">{inputs}</span>
                   </>
                 ) : (
-                  'Voir la provenance'
+                  <>
+                    Utilisé par{' '}
+                    <span className="truncate">{consumers.map((c) => c.name).join(', ')}</span>
+                  </>
                 )}
-                <ChevronRight className="trace-hint" size={14} />
+                <ChevronRight className="ml-auto text-muted-foreground" size={14} />
               </button>
             )}
           </>

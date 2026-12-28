@@ -1,3 +1,4 @@
+import * as ui from '@/components/ui/notebook'
 import { useState, useEffect } from 'react'
 import {
   defaultParameter,
@@ -39,7 +40,7 @@ function Control({
     )
   if (kind === 'range')
     return (
-      <div className="range-pair">
+      <div className="flex w-[min(60%,26rem)] items-center gap-3 @max-[545px]:basis-full [&_input[type=range]]:w-full [&_input[type=range]]:cursor-pointer [&_input[type=number]]:w-20 [&_input[type=number]]:shrink-0 [&_input[type=number]]:text-center">
         <input
           {...base}
           type="range"
@@ -113,7 +114,7 @@ export function ParameterField({
     }
   }
   return (
-    <div className="param-row">
+    <div className={ui.paramRow}>
       <span>{config.label}</span>
       <Control config={config} disabled={disabled} change={update} />
     </div>
@@ -165,7 +166,7 @@ export function ParameterSettings({
           }
         }}
       >
-        <label className="form-field">
+        <label className={ui.formField}>
           Libellé
           <input
             required
@@ -175,11 +176,11 @@ export function ParameterSettings({
           />
         </label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="form-field">
+          <label className={ui.formField}>
             Nom de sortie
             <input required value={name} onChange={(e) => rename(e.target.value)} />
           </label>
-          <label className="form-field">
+          <label className={ui.formField}>
             Type
             <select
               value={config.kind}
@@ -198,7 +199,7 @@ export function ParameterSettings({
         {config.kind === 'range' && (
           <div className="grid grid-cols-3 gap-3">
             {(['min', 'max', 'step'] as const).map((field, i) => (
-              <label key={field} className="form-field">
+              <label key={field} className={ui.formField}>
                 {['Minimum', 'Maximum', 'Pas'][i]}
                 <input
                   required
@@ -212,7 +213,7 @@ export function ParameterSettings({
           </div>
         )}
         {config.kind === 'select' && (
-          <label className="form-field">
+          <label className={ui.formField}>
             Choix, un par ligne
             <textarea
               className="w-full border rounded-md p-2 mt-2"
@@ -222,7 +223,7 @@ export function ParameterSettings({
             />
           </label>
         )}
-        <div className="param-row">
+        <div className={ui.paramRow + ' p-0!'}>
           Valeur
           <Control key={draft.kind} config={draft} change={(value) => update({ ...draft, value })} />
         </div>
