@@ -3,6 +3,13 @@ import browserVariant from '@jitl/quickjs-singlefile-browser-release-sync'
 import type { KernelInputs, KernelResult } from './protocol'
 import { MAX_LOG } from './protocol'
 import type { PythonBridge } from './python-bridge'
+import type { CallSummary, ValueKind } from '@trame/execution-contract'
+
+function kind(value: unknown): ValueKind {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'array'
+  return typeof value as ValueKind
+}
 
 async function transpile(source: string): Promise<string> {
   const { default: ts } = await import('typescript')
@@ -91,12 +98,25 @@ export async function runJavaScript(
     // Aucun objet hôte ne traverse la frontière. Chaque rappel ne reconnaît
     // qu'un alias décidé ici. Les deux sens utilisent des chaînes JSON.
     const callbacks = scope.manage(vm.newObject(vm.null))
+    const calls = new Map<string, CallSummary>()
     for (const alias of bridge?.aliases ?? []) {
       const callback = scope.manage(
         vm.newFunction(alias, (args) => {
           if (!bridge || !args || vm.typeof(args) !== 'string')
             throw new Error('Arguments Python invalides.')
-          return vm.newString(bridge.invoke(alias, vm.getString(args)))
+          const sent = vm.getString(args)
+          const received = bridge.invoke(alias, sent)
+          // Hors du contexte de cellule. Ne retenir aucune valeur ni clé métier.
+          const values: unknown[] = JSON.parse(sent)
+          const types: CallSummary['arguments'] = values.slice(0, 16).map(kind)
+          if (values.length > 16) types.push('more')
+          calls.set(alias, {
+            alias,
+            count: (calls.get(alias)?.count ?? 0) + 1,
+            arguments: types,
+            result: kind(JSON.parse(received)),
+          })
+          return vm.newString(received)
         }),
       )
       vm.setProp(callbacks, alias, callback)
@@ -124,7 +144,8 @@ export async function runJavaScript(
       }
       const value = scope.manage(vm.unwrapResult(vm.evalCode(code, 'cellule.js', { type: 'global' })))
       const result = scope.manage(vm.unwrapResult(vm.callFunction(encode, vm.undefined, value)))
-      return JSON.parse(vm.getString(result))
+      const { value: output, stdout } = JSON.parse(vm.getString(result))
+      return { value: output, stdout, ...(bridge && { calls: [...calls.values()] }) }
     } finally {
       vm.unwrapResult(vm.callFunction(restore, vm.undefined)).dispose()
     }

@@ -3,6 +3,7 @@
 Seules les définitions autonomes demandées sont reconstruites côté appelant.
 Ne jamais rejouer les instructions du module d'origine.
 """
+import __future__
 import ast
 import builtins
 import dis
@@ -104,11 +105,20 @@ def _definitions(tree, requested=None, workspace=None, inputs=()):
                 continue
             scope = {"__builtins__": {key: getattr(builtins, key) for key in _safe_names}}
             unit = ast.Module(body=[fn], type_ignores=[])
-            exec(compile(unit, "fonction.py", "exec", dont_inherit=True), scope)
+            # Les annotations restent du texte, y compris dans le conteneur de l'appelant.
+            code = compile(unit, "fonction.py", "exec", flags=__future__.annotations.compiler_flag,
+                           dont_inherit=True)
+            exec(code, scope)
             if _known_globals(scope[name].__code__, shadowed):
                 yield name, scope[name]
         except Exception:
             continue
+
+
+class _TypeText(str):
+    """Afficher les annotations sans guillemets, y compris avec inspect de Python 3.13."""
+    def __repr__(self):
+        return str(self)
 
 
 def describe(source, workspace, inputs=()):
@@ -125,12 +135,19 @@ def describe(source, workspace, inputs=()):
         if not re.fullmatch(r"[a-z][A-Za-z0-9_]{0,63}", name):
             continue
         try:
+            # Cette copie autonome ne modifie pas la fonction du carnet.
+            annotations = fn.__annotations__
+            fn.__annotations__ = {key: _TypeText(value) for key, value in annotations.items()}
+            info = inspect.signature(fn)
+            signature = name + str(info)
             # L'éditeur et l'API mesurent les longueurs en unités UTF-16.
-            signature = name + str(inspect.signature(fn))
             if len(signature.encode("utf-16-le")) > 1024:
                 continue
             doc = (fn.__doc__ or "").strip()[:512].encode("utf-16-le")[:1024].decode("utf-16-le", "ignore")
             entry = {"name": name, "signature": signature, "documentation": doc}
+            if annotations:
+                entry["params"] = [annotations.get(key, "unknown") for key in info.parameters]
+                entry["returns"] = annotations.get("return", "unknown")
             size += len(json.dumps(entry, ensure_ascii=False, separators=(",", ":")).encode()) + 1
         except Exception:
             continue

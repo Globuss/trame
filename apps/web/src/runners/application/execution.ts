@@ -6,7 +6,7 @@ import {
   type KernelResult,
 } from '@trame/kernels'
 import {
-  MAX_PYTHON_FUNCTIONS,
+  MAX_BINDINGS,
   type KernelCapabilities,
   type KernelSessionRequest,
   type ParquetRequest,
@@ -16,7 +16,6 @@ import {
 import { RustBuilds } from './rustBuilds'
 import { InteractiveKernels } from './interactiveKernels'
 import { ParquetFiles } from './parquetFiles'
-import { isRustBinding } from './capabilities'
 
 export type RunnerProfile = {
   id: string
@@ -156,10 +155,10 @@ export class IsolatedExecution implements ProfileExecution {
     }
   }
   private link(bindings: FunctionBinding[], inputs: KernelInputs) {
-    if (bindings.length > MAX_PYTHON_FUNCTIONS)
+    if (bindings.length > MAX_BINDINGS)
       throw new Error('Limitez les liaisons à 64 fonctions par cellule.')
-    const rust = bindings.filter(isRustBinding)
-    const python = bindings.filter((binding) => !isRustBinding(binding))
+    const rust = bindings.filter((binding) => binding.language === 'rust')
+    const python = bindings.filter((binding) => binding.language === 'python')
     if ((rust.length && !this.profile.rustFunctions) || (python.length && !this.profile.pythonFunctions))
       throw new Error('Ce profil ne gère pas ces appels de fonctions entre langages.')
 

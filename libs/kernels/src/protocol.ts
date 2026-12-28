@@ -1,5 +1,8 @@
 import {
   type KernelLanguage,
+  type CallSummary,
+  type PublishedFunction,
+  type ResolvedFunction,
   type PythonBindingGroup,
   isPythonAlias,
   isPythonFunctionName,
@@ -13,22 +16,14 @@ import {
 export type { KernelLanguage }
 export { MAX_LOG, MAX_RESULT }
 export type KernelInputs = Record<string, unknown>
-export interface FunctionDescriptor {
-  name: string
-  signature: string
-  documentation: string
-}
-export interface FunctionBinding {
-  cellId: string
-  source: string
-  name: string
-  alias: string
-}
+export type FunctionDescriptor = PublishedFunction
+export type FunctionBinding = ResolvedFunction
 export type FunctionGroup = PythonBindingGroup
 export interface KernelResult {
   value: unknown
   stdout: string
   functions?: FunctionDescriptor[]
+  calls?: CallSummary[]
 }
 
 export interface KernelRequest {
@@ -55,7 +50,8 @@ export function groupBindings(bindings: FunctionBinding[], inputs: KernelInputs)
   const sources = new Map<string, FunctionGroup>()
   const aliases = new Set(Object.keys(inputs))
   let bytes = 0
-  for (const { alias, name, cellId, source } of bindings) {
+  for (const { alias, name, cellId, source, language } of bindings) {
+    if (language !== 'python') throw new Error('Une liaison Python est attendue.')
     if (!isPythonFunctionName(name) || !isPythonAlias(alias))
       throw new Error('Nom ou alias de fonction Python invalide.')
     if (aliases.has(alias)) throw new Error('Plusieurs entrées utilisent le nom « ' + alias + ' ».')

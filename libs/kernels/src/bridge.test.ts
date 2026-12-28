@@ -10,7 +10,14 @@ const source = `def total(prix: int, quantite: int = 1) -> int:
     """Prix total."""
     return prix * quantite
 `
-const binding = { source, cellId: 'prix', name: 'total', alias: 'total' }
+const binding = {
+  language: 'python' as const,
+  revision: 1,
+  source,
+  cellId: 'prix',
+  name: 'total',
+  alias: 'total',
+}
 let py: PyodideAPI
 let consumer: PyodideAPI
 beforeAll(async () => {
@@ -52,6 +59,8 @@ describe('Interopérabilité Python vers QuickJS', () => {
           name: 'total',
           signature: 'total(prix: int, quantite: int = 1) -> int',
           documentation: 'Prix total.',
+          params: ['int', 'int'],
+          returns: 'int',
         },
       ],
     })
@@ -59,7 +68,41 @@ describe('Interopérabilité Python vers QuickJS', () => {
       await consume('const prix: number = 150; console.log(total(prix)); total(prix, quantite)', [
         { ...binding, source: producer + 'raise RuntimeError("ne pas rejouer")' },
       ]),
-    ).toEqual({ value: 600, stdout: '150\n' })
+    ).toEqual({
+      value: 600,
+      stdout: '150\n',
+      calls: [{ alias: 'total', count: 2, arguments: ['number', 'number'], result: 'number' }],
+    })
+    expect((await consume('42')).calls).toEqual([])
+  })
+
+  it('extrait les types partiels sans les noms, valeurs par défaut ou annotations exécutables', async () => {
+    const program = [
+      'from __future__ import annotations',
+      'def lignes(x: list[dict[str, int | None]], /, choix="privé"): return x',
+      'def constante() -> int: return 1',
+      'def simple(x): return x',
+      'def interdit(x: print("exécuté")): return x',
+    ].join('\n')
+    const { stdout, functions } = await runPython(program, {}, py)
+    expect(stdout).toBe('')
+    expect(functions).toEqual([
+      {
+        name: 'lignes',
+        signature: "lignes(x: list[dict[str, int | None]], /, choix='privé')",
+        documentation: '',
+        params: ['list[dict[str, int | None]]', 'unknown'],
+        returns: 'unknown',
+      },
+      {
+        name: 'constante',
+        signature: 'constante() -> int',
+        documentation: '',
+        params: [],
+        returns: 'int',
+      },
+      { name: 'simple', signature: 'simple(x)', documentation: '' },
+    ])
   })
 
   it('borne les signatures et les documents en unités UTF-16 et le manifeste en octets UTF-8', async () => {
@@ -99,12 +142,20 @@ describe('Interopérabilité Python vers QuickJS', () => {
       'const r = resume([{prix: 3, nom:"é"}, {prix: 4}]); [r, tarif(r.montant, 2), typeof total]'
     const bindings = [
       { ...binding, alias: 'tarif' },
-      { cellId: 'a', alias: 'resume', name: 'resume', source: other },
+      {
+        language: 'python' as const,
+        revision: 1,
+        cellId: 'a',
+        alias: 'resume',
+        name: 'resume',
+        source: other,
+      },
     ]
-    expect((await consume(code, bindings, 'javascript')).value).toEqual([
-      { montant: 7, nom: 'é' },
-      14,
-      'undefined',
+    const result = await consume(code, bindings, 'javascript')
+    expect(result.value).toEqual([{ montant: 7, nom: 'é' }, 14, 'undefined'])
+    expect(result.calls).toEqual([
+      { alias: 'resume', count: 1, arguments: ['array'], result: 'object' },
+      { alias: 'tarif', count: 1, arguments: ['number', 'number'], result: 'number' },
     ])
   })
 

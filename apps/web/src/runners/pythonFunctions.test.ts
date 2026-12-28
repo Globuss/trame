@@ -133,12 +133,16 @@ describe('Fonctions Python dans un profil Podman', () => {
     }))
     const runner = new IsolatedExecution(both, { execute, catalog: vi.fn() })
     const python = {
+      language: 'python' as const,
+      revision: 1,
       cellId: 'tarifs',
       source: 'def prix(): return 42\ndef taxe(): return 7',
       name: 'prix',
       alias: 'cout',
     }
     const rust = {
+      language: 'rust' as const,
+      revision: 1,
       cellId: 'rust',
       source: 'pub fn taux() -> i32 { 3 }',
       name: 'taux',
@@ -185,4 +189,23 @@ describe('Fonctions Python dans un profil Podman', () => {
     )
     await expect(malformed.execute(profile, job, signal)).rejects.toThrow(/Signatures/)
   })
+})
+
+it('filtre les réponses des runners et accepte les profils antérieurs sans compteurs', async () => {
+  const calculation: Calculation = {
+    language: 'typescript',
+    source: 'prix(1)',
+    inputs: {},
+    files: {},
+    pythonBindings: [{ source: 'def prix(n): return n', names: { prix: 'prix' } }],
+  }
+  const call = { alias: 'prix', count: 1, arguments: ['number'], result: 'number' }
+  function execute(calls?: unknown) {
+    const http = new HttpRunners(async () => Response.json({ value: 1, stdout: '', calls }))
+    return http.execute(profile, calculation, new AbortController().signal)
+  }
+  await expect(execute()).resolves.toEqual({ value: 1, stdout: '' })
+  await expect(execute([call])).resolves.toMatchObject({ calls: [call] })
+  await expect(execute([{ ...call, alias: 'autre' }])).rejects.toThrow(/appels/)
+  await expect(execute([{ ...call, result: 'secret' }])).rejects.toThrow(/appels/)
 })

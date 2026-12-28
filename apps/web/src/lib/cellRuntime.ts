@@ -2,6 +2,7 @@ import { parseParameter, type Cell } from '@trame/domain'
 import type { KernelResult } from '@trame/kernels'
 import type { ExecutionPort } from '@/runners/application/execution'
 import type { Output } from './session'
+import { resolveFunctions } from './resolveFunctions'
 import { asTable } from './tabular'
 
 export function chartConfig(cell: Cell) {
@@ -28,7 +29,9 @@ export function nativeResult(cell: Cell, input: unknown): KernelResult {
   if (cell.type === 'data') {
     if (!cell.source.trim())
       throw new Error(
-        'Choisissez un fichier CSV, TSV, Excel ou JSON pour remplir « ' + cell.name + ' ».',
+        'Choisissez un fichier CSV, TSV, Excel, JSON, GeoJSON ou SQLite pour remplir « ' +
+          cell.name +
+          ' ».',
       )
     const value = JSON.parse(cell.source)
     if (
@@ -67,26 +70,7 @@ export function runCell(
   interactive: boolean,
   snapshots?: Record<string, unknown>,
 ): KernelResult | Promise<KernelResult> {
-  const bindings = (cell.bindings ?? []).map((binding) => {
-    const producer = cells.get(binding.cellId)!
-    const output = results[producer.id]
-    if (
-      (producer.type !== 'python' && producer.type !== 'rust') ||
-      output?.stale ||
-      output?.error ||
-      !output?.functions?.some((fn) => fn.name === binding.name)
-    )
-      throw new Error(
-        'La fonction ' +
-          (producer.type === 'python' ? 'Python' : 'Rust') +
-          ' « ' +
-          binding.name +
-          ' » n’est plus disponible dans « ' +
-          producer.name +
-          ' ». Vérifiez la liaison.',
-      )
-    return { ...binding, source: producer.source }
-  })
+  const bindings = resolveFunctions(cell, cells, results)
   // Une liaison de fonction ne donne pas accès à la valeur de sortie du producteur.
   const functionInputs = new Set(bindings.map((b) => b.cellId))
   const files: Record<string, File> = {}

@@ -82,6 +82,8 @@ describe('Fonctions Rust dans une cellule JavaScript ou TypeScript', () => {
     const links = ['moyenne', 'total'].map((name) => ({
       name,
       cellId: rust.id,
+      language: 'rust' as const,
+      revision: 1,
       alias: 'ventes.' + name,
       source: rust.source,
     }))

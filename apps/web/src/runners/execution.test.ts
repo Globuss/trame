@@ -210,7 +210,14 @@ describe('Limites du profil Podman', () => {
     await expect(runner.run('python', '42', {}, true)).rejects.toThrow()
     await expect(
       runner.run('typescript', 'total()', {}, false, [
-        { cellId: 'source', alias: 'total', name: 'total', source: 'def total(): return 42' },
+        {
+          language: 'python',
+          revision: 1,
+          cellId: 'source',
+          alias: 'total',
+          name: 'total',
+          source: 'def total(): return 42',
+        },
       ]),
     ).rejects.toThrow()
     expect(execute).not.toHaveBeenCalled()

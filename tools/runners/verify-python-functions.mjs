@@ -10,17 +10,25 @@ export async function verifyPythonFunctions(run, profile) {
       name: 'total',
       signature: 'total(prix: int, quantite: int = 1) -> int',
       documentation: 'Calcule le montant de la commande.',
+      params: ['int', 'int'],
+      returns: 'int',
     },
   ]
   const published = await run('python', source, {}, { profile, details: true })
   assert.deepEqual(published.functions, expected)
   const pythonBindings = [{ source, names: { total: 'total' } }]
   const command = 'const montant: number = total(150, 4); montant'
-  assert.equal(await run('typescript', command, {}, { profile, pythonBindings }), 600)
-  assert.deepEqual(
-    await run('javascript', 'prix.map(x => total(x))', { prix: [7, 8] }, { profile, pythonBindings }),
-    [7, 8],
-  )
+  const options = { profile, pythonBindings, details: true }
+  assert.deepEqual(await run('typescript', command, {}, options), {
+    value: 600,
+    stdout: '',
+    calls: [{ alias: 'total', count: 1, arguments: ['number', 'number'], result: 'number' }],
+  })
+  assert.deepEqual(await run('javascript', 'prix.map(x => total(x))', { prix: [7, 8] }, options), {
+    value: [7, 8],
+    stdout: '',
+    calls: [{ alias: 'total', count: 2, arguments: ['number'], result: 'number' }],
+  })
   if (profile.capabilities?.python?.interactive) {
     const id = randomUUID()
     const session = (action, code = '') =>

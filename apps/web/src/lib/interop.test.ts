@@ -24,7 +24,11 @@ function scenario() {
               ? [{ name: 'prix', signature: 'prix(n)', documentation: 'privé' }]
               : [],
         }
-      : { value: 12, stdout: '' },
+      : {
+          value: 12,
+          stdout: '',
+          calls: [{ alias: 'tarif', count: 1, arguments: ['number'], result: 'number' }],
+        },
   )
   const session = new Session(doc, false, { run, dispose: vi.fn() })
   return { producer, rows, consumer, binding, doc, run, session }
@@ -39,9 +43,13 @@ describe('Contrats de fonction et provenance de session', () => {
       consumer.source,
       { panier: [{ qte: 4 }] },
       false,
-      [{ ...binding, source: producer.source }],
+      [{ ...binding, language: 'python', revision: 1, source: producer.source }],
     )
+    expect(session.registry.latest(consumer.id)?.calls).toEqual([
+      { ...binding, revision: 1, count: 1, arguments: ['number'], result: 'number' },
+    ])
     const exported = exportRegistry(session.registry)
+    expect(exported).not.toMatch(/tarif|calls|arguments/)
     expect(JSON.parse(exported)[0]).toMatchObject({
       cellId: consumer.id,
       name: 'montant',

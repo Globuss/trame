@@ -1,5 +1,6 @@
 import {
   isKernelLanguage,
+  isCallReport,
   isPythonManifest,
   isRustManifest,
   MAX_RUST_TICKET,
@@ -76,6 +77,15 @@ function readFunctions(value: unknown, { language, session }: Calculation, profi
   return value
 }
 
+function readCalls(value: unknown, request: Calculation) {
+  if (value === undefined) return
+  const aliases = new Set(request.pythonBindings?.flatMap((group) => Object.keys(group.names)))
+  for (const module of request.rustModules ?? [])
+    for (const name of module.names) aliases.add(module.namespace + '.' + name)
+  if (!isCallReport(value, aliases)) throw new Error('Historique des appels invalide.')
+  return value
+}
+
 export class HttpRunners implements RunnerGateway {
   constructor(private readonly request: typeof fetch = (...args) => fetch(...args)) {}
   private async send(path: string, signal: AbortSignal, options?: RequestInit) {
@@ -146,7 +156,9 @@ export class HttpRunners implements RunnerGateway {
       throw new Error('Réponse de calcul invalide.')
     const rust = calculation.language === 'rust'
     const functions = readFunctions(data.functions, calculation, profile)
+    const calls = readCalls(data.calls, calculation)
     const result = validateResult({
+      ...(calls && { calls }),
       value: data.value,
       stdout: data.stdout,
       ...(functions && { functions }),

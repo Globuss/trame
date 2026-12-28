@@ -1,7 +1,9 @@
+import { callProvenance, declaredTypes, type RevisionCall } from './calls'
+import type { CallSummary, PublishedFunction } from '../../execution-contract/src/functions'
 import type { Cell, CellType } from './types'
 
 export type RevisionInput = { cellId: string; revision: number }
-export type RevisionFunction = { name: string; signature: string; documentation: string }
+export type RevisionFunction = PublishedFunction
 
 type Runner = { id: string; version: string }
 type Details = {
@@ -16,6 +18,7 @@ type Details = {
   at: string
   ms: number
   inputs: RevisionInput[]
+  calls?: RevisionCall[]
   functions: RevisionFunction[]
   functionsTruncated: boolean
   interactive: boolean
@@ -83,13 +86,15 @@ function provenance(inputs: readonly RevisionInput[]) {
 
 function descriptors(list: readonly RevisionFunction[]) {
   let functionsTruncated = list.length > MAX_FUNCTIONS
-  const functions = list.slice(0, MAX_FUNCTIONS).map(({ name, signature, documentation }) => {
+  const functions = list.slice(0, MAX_FUNCTIONS).map((fn) => {
+    const { name, signature, documentation } = fn
     if (name.length > 128 || signature.length > 512 || documentation.length > 1024)
       functionsTruncated = true
     return {
       name: name.slice(0, 128),
       signature: signature.slice(0, 512),
       documentation: documentation.slice(0, 1024),
+      ...declaredTypes(fn),
     }
   })
   return { functions, functionsTruncated }
@@ -144,7 +149,12 @@ export class RevisionRegistry {
 
   record(
     cell: Cell,
-    output: { value: unknown; ms: number; functions?: readonly RevisionFunction[] },
+    output: {
+      value: unknown
+      ms: number
+      functions?: readonly RevisionFunction[]
+      calls?: readonly CallSummary[]
+    },
     inputs: readonly RevisionInput[],
     options: { interactive?: boolean; runner?: Runner } = {},
   ): Revision {
@@ -181,6 +191,7 @@ export class RevisionRegistry {
       at: new Date(timestamp).toISOString(),
       ms: output.ms,
       inputs: provenance(inputs),
+      calls: callProvenance(cell, inputs, output.calls),
       ...descriptors(output.functions ?? []),
       interactive: options.interactive === true,
       bytes: value.byteLength,

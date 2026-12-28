@@ -212,3 +212,34 @@ describe('Respecter le budget commun des sorties', () => {
     })
   })
 })
+
+it('rattache les appels à leur version sans copier les valeurs des arguments', () => {
+  const registry = new RevisionRegistry()
+  const fn = {
+    name: 'prix',
+    signature: 'prix(n: int) -> int',
+    documentation: '',
+    params: ['int'],
+    returns: 'int',
+  }
+  registry.record(report, { ...output(null), functions: [fn] }, [])
+  registry.record(report, { ...output(null), functions: [fn] }, [])
+  const caller: Cell = {
+    id: 'caller',
+    type: 'typescript',
+    source: 'tarif(5)',
+    name: 'total',
+    dependsOn: ['b'],
+    bindings: [{ cellId: 'b', name: 'prix', alias: 'tarif' }],
+  }
+  const call = { alias: 'tarif', count: 1, arguments: ['number' as const], result: 'number' as const }
+  const record = () =>
+    registry.record(caller, { ...output(20), calls: [call] }, [{ cellId: 'b', revision: 1 }])
+  expect(record().calls).toEqual([{ ...call, name: 'prix', cellId: 'b', revision: 1 }])
+  fn.params[0] = 'modifié'
+  expect(registry.latest('b')?.functions[0].params).toEqual(['int'])
+  expect(() => registry.record(caller, { ...output(20), calls: [call] }, [])).toThrow(/Version/)
+  call.alias = 'absent'
+  expect(record).toThrow(/appels/)
+  expect(registry.latest('caller')?.calls?.[0].alias).toBe('tarif')
+})
