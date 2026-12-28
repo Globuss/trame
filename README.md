@@ -144,7 +144,9 @@ Le [registre de session](./libs/domain/REGISTRY.md) est temporaire. **Journal d�
 
 Dans **Analyse des ventes**, modifier une valeur du tableau pour publier une deuxième version. Sous la requête **meilleurs_mois**, ouvrir **Versions des sources**, choisir la version 1 de `ventes`, appliquer et exécuter la cellule. Choisir **Suivre la dernière version** pour revenir aux ventes courantes. Dans **Variables**, le bouton **Interroger la v1 en SQL** prépare directement une nouvelle requête sur la sélection. Le formulaire **Interroger en SQL** propose aussi le choix de version.
 
-Dans le code, lier la table avec `@` après `FROM` ou `JOIN`, ou via les entrées de la cellule. Trame reconnaît `FROM ventes VERSION AS OF 1` et `FROM ventes@v1`. Les noms simples et les noms entre guillemets sont acceptés. Donner un alias à chaque table pour comparer les versions ou utiliser une expression `WITH`.
+Dans le code, saisir `FROM @` ou `JOIN @` pour choisir une table. Saisir `FROM ventes@` pour voir les versions disponibles dans cet onglet, de la plus récente à la plus ancienne. Filtrer avec `@v1` par exemple, puis valider avec Entrée ou Tab. Le choix lie aussi la table à la cellule. Sans suffixe, `FROM ventes` suit la dernière version.
+
+Trame reconnaît `FROM ventes VERSION AS OF 1` et `FROM ventes@v1`. Les noms simples et les noms entre guillemets sont acceptés. Donner un alias à chaque table pour comparer les versions ou utiliser une expression `WITH`.
 
 ```sql
 SELECT courant.mois, ancien.ca_2026 AS avant, courant.ca_2026 AS maintenant

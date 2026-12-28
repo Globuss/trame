@@ -61,16 +61,28 @@ export class SqlHistory {
     return !!keys && this.keys(cell).some((key) => keys.has(key))
   }
 
+  detachedVersion(cellId: string, name: string, revision: number) {
+    return this.#detached.get(cellId)?.has(name + '@v' + revision) ?? false
+  }
+
   inherit(cell: Cell, id: string) {
     const keys = this.#detached.get(cell.id)
     if (keys) this.#detached.set(id, new Set(keys))
   }
 
   reconnect(cell: Cell) {
-    const keys = this.#detached.get(cell.id)
+    if (this.#detached.has(cell.id)) this.confirm(cell.id, this.keys(cell))
+  }
+
+  reconnectVersion(cellId: string, name: string, revision: number) {
+    this.confirm(cellId, [name + '@v' + revision])
+  }
+
+  private confirm(cellId: string, versions: string[]) {
+    const keys = this.#detached.get(cellId)
     if (!keys) return
-    for (const key of this.keys(cell)) keys.delete(key)
-    if (!keys.size) this.#detached.delete(cell.id)
+    for (const key of versions) keys.delete(key)
+    if (!keys.size) this.#detached.delete(cellId)
   }
 }
 

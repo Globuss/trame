@@ -1,6 +1,14 @@
 import { linkedFormat } from '@trame/domain'
 import type { Revision } from '@trame/domain'
 
+export const sqlVersionDate = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+
 export function isQueryVersion(
   entry?: Revision,
 ): entry is Revision & { available: true; tabular: true; parquet?: never; delimited?: never } {

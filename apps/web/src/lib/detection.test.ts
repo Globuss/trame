@@ -5,10 +5,11 @@ import { rust } from '@codemirror/lang-rust'
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it, vi } from 'vitest'
-import type { Cell, CellType, Notebook } from '@trame/domain'
+import { RevisionRegistry, type Cell, type CellType, type Notebook } from '@trame/domain'
 import { editorCompletions } from '../features/Editor'
 import { detectContent, matchingCommands, referenceCandidates, sqlIdentifier } from './detection'
 import type { Output } from './session'
+import { SqlHistory } from './sqlHistory'
 
 describe('Reconnaître le contenu d’une nouvelle note', () => {
   it.each([
@@ -96,6 +97,7 @@ function fixture(type: CellType, source: string) {
   const props = {
     cell,
     doc,
+    sqlVersions: { registry: new RevisionRegistry(), sqlHistory: new SqlHistory({ ...doc, cells: [] }) },
     outputs: {} as Record<string, Output>,
     autoDetect: true,
     onChange: vi.fn(),
@@ -434,6 +436,94 @@ function linkedTable({ cell, outputs }: ReturnType<typeof fixture>) {
     ms: 0,
   }
 }
+
+function salesVersions({ doc, sqlVersions }: ReturnType<typeof fixture>) {
+  const sales = doc.cells[1]
+  sqlVersions.registry.record(sales, { value: [{ id: 1 }], ms: 1 }, [])
+  sqlVersions.registry.record(sales, { value: [{ id: 1 }, { id: 2 }], ms: 1 }, [])
+}
+
+describe('Choisir une version SQL après le nom de la table', () => {
+  it('propose les versions récentes en premier et lie seulement au choix, sans exécuter', async () => {
+    const editor = await complete('sql', 'SELECT * FROM ventes@', undefined, salesVersions)
+    expect(editor.labels).toEqual(['@v2', '@v1'])
+    expect(editor.options[0].detail).toMatch(/^2 lignes, .*\d\d:\d\d:\d\d/)
+    expect(editor.onReference).not.toHaveBeenCalled()
+    expect(editor.choose('@v1')).toBe('SELECT * FROM ventes@v1')
+    expect(editor.onReference).toHaveBeenCalledWith('prices')
+    expect(editor.onRun).not.toHaveBeenCalled()
+  })
+
+  it.each(['@', '@V', '@v1'])('remplace la version entière après %s et garde l’alias', async (part) => {
+    const start = 'SELECT * FROM clients JOIN "VENTES"'
+    const end = ' AS v ON v.id = clients.id'
+    const source = start + (part === '@V' ? '@V12' : '@v12') + end
+    const editor = await complete('sql', source, start.length + part.length, salesVersions)
+    expect(editor.labels).toEqual(part === '@v1' ? ['@v1'] : ['@v2', '@v1'])
+    expect(editor.choose('@v1')).toBe(start + '@v1' + end)
+    expect(editor.cursor()).toBe(start.length + 3)
+  })
+
+  it('privilégie le numéro exact parmi les versions du même préfixe', async () => {
+    const editor = await complete('sql', 'SELECT * FROM ventes@v1', undefined, (props) => {
+      for (let i = 0; i < 6; i++) salesVersions(props)
+    })
+    expect(editor.labels).toEqual(['@v1', '@v12', '@v11', '@v10'])
+  })
+
+  it.each([
+    'SELECT ventes@',
+    "SELECT 'FROM ventes@",
+    'SELECT 1 -- JOIN ventes@',
+    'SELECT 1 /* FROM ventes@',
+    'SELECT * FROM schema.ventes@',
+    'SELECT * FROM inconnue@',
+    'SELECT * FROM ventes@v3',
+    'SELECT * FROM ventes WHERE id = ventes@v',
+  ])('ne suggère aucune version pour %s', async (source) => {
+    const editor = await complete('sql', source, undefined, salesVersions)
+    expect(editor.labels).toEqual([])
+  })
+
+  it('ignore les valeurs simples et les aperçus, y compris si la source est devenue un fichier lié', async () => {
+    for (const linked of [true, false]) {
+      const editor = await complete('sql', 'FROM ventes@', undefined, ({ doc, sqlVersions }) => {
+        const [_, sales] = doc.cells
+        sqlVersions.registry.record(sales, { value: linked ? [{}] : 42, ms: 0 }, [])
+        sqlVersions.registry.record({ ...sales, delimited: 'csv' }, { value: [{}], ms: 0 }, [])
+        if (linked) sales.delimited = 'csv'
+      })
+      expect(editor.labels).toEqual([])
+    }
+  })
+
+  it('ne propose pas les versions évincées et vérifie encore la disponibilité au choix', async () => {
+    const source = 'SELECT * FROM ventes@'
+    const editor = await complete('sql', source, undefined, (props) => {
+      props.sqlVersions.registry = new RevisionRegistry(20)
+      salesVersions(props)
+    })
+    expect(editor.labels).toEqual(['@v2'])
+    editor.sqlVersions.registry.clear()
+    expect(editor.choose('@v2')).toBe(source)
+    expect(editor.onReference).not.toHaveBeenCalled()
+  })
+
+  it('ne rattache à la session que la version explicitement choisie', async () => {
+    const source = 'SELECT * FROM ventes@v1 a JOIN ventes@v2 b ON a.id = b.id'
+    const editor = await complete('sql', source, source.indexOf('@') + 1, (props) => {
+      salesVersions(props)
+      props.sqlVersions.sqlHistory = new SqlHistory(props.doc)
+    })
+    const { sqlHistory } = editor.sqlVersions
+    expect(editor.options[1].detail).toBe('Relier à cette session')
+    expect(sqlHistory.detached(editor.cell)).toBe(true)
+    expect(editor.choose('@v1')).toBe(source)
+    expect(sqlHistory.detachedVersion(editor.cell.id, 'ventes', 1)).toBe(false)
+    expect(sqlHistory.detachedVersion(editor.cell.id, 'ventes', 2)).toBe(true)
+    expect(sqlHistory.detached(editor.cell)).toBe(true)
+  })
+})
 
 describe('Écrire une requête sur les tableaux du carnet', () => {
   it.each(['SELECT * FROM ve', 'SELECT * FROM @ve', 'SELECT * FROM factures JOIN ve'])(

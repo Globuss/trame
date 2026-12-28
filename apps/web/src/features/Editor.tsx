@@ -35,6 +35,7 @@ import {
 import type { Output, Session } from '../lib/session'
 import { functionCompletions, revision } from './functionCompletion'
 import { kernelCompletion } from './kernelCompletion'
+import { sqlVersionCompletions, sqlVersionPrefix } from './sqlVersionCompletion'
 import { types } from '../lib/templates'
 import { useNoteTools } from './NoteToolbar'
 import type { AttachImage } from './useNoteImages'
@@ -91,6 +92,7 @@ type Props = {
   cell: Cell
   doc: Notebook
   outputs?: Record<string, Output>
+  sqlVersions?: Pick<Session, 'registry' | 'sqlHistory'>
   queryKernel?: Session['queryKernel']
   onChange: (source: string) => void
   onImage?: AttachImage
@@ -293,7 +295,9 @@ export function editorCompletions(current: () => Props): CompletionSource[] {
     ...native.map(
       (source): CompletionSource =>
         (ctx) =>
-          commandPrefix(ctx) || referencePrefix(ctx, type) ? null : source(ctx),
+          commandPrefix(ctx) || referencePrefix(ctx, type) || (type === 'sql' && sqlVersionPrefix(ctx))
+            ? null
+            : source(ctx),
     ),
   ]
 }
@@ -328,6 +332,8 @@ function notebookCompletions(current: () => Props): CompletionSource {
 
     const ref = referencePrefix(ctx, cell.type)
     if (cell.type === 'sql') {
+      const version = sqlVersionPrefix(ctx)
+      if (version) return sqlVersionCompletions(ctx, version, current)
       const suggestions = sqlCompletions(ctx, current, ref)
       if (suggestions || !ref) return suggestions
     }

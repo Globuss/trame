@@ -1,15 +1,7 @@
 import { useId, useMemo } from 'react'
 import type { Revision } from '@trame/domain'
 import { Select } from '@/components/ui/select'
-import { isQueryVersion } from '@/lib/sql-query'
-
-const date = new Intl.DateTimeFormat('fr-FR', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-})
+import { isQueryVersion, sqlVersionDate } from '@/lib/sql-query'
 
 type Props = {
   history: readonly Revision[]
@@ -33,7 +25,7 @@ export function SqlVersionField({
     () =>
       versions.map((v) => ({
         value: String(v.revision),
-        label: 'Version ' + v.revision + ' du ' + date.format(new Date(v.at)),
+        label: 'Version ' + v.revision + ' du ' + sqlVersionDate.format(new Date(v.at)),
       })),
     [versions],
   )
