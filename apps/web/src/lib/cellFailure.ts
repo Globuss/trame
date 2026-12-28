@@ -68,6 +68,11 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
   }
   if (cell.type === 'rust' && detail.startsWith('Compilation Rust impossible.'))
     return rustCompilation(detail)
+  if (detail.startsWith('Une écriture a périmé'))
+    return {
+      title: 'Une entrée a changé pendant le calcul',
+      hint: 'Actualisez les résultats ou déplacez la lecture après l’écriture. Pour garder les données initiales, indiquez leur version avec @v.',
+    }
   if (callsPython(cell)) {
     if (
       detail.includes('Fonction Python remplacée ou expirée') ||
@@ -106,7 +111,35 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
       hint: 'Vérifiez les entrées du calcul et les valeurs attendues par votre code.',
     }
   if (cell.type === 'sql') {
-    if (/no such table|table .* does not exist/i.test(detail))
+    if (detail.startsWith('Sélectionnez DuckDB pour retrouver les colonnes'))
+      return {
+        title: 'Table vide après suppression',
+        hint: 'Choisissez DuckDB dans les réglages de la cellule pour retrouver les colonnes.',
+      }
+    if (detail.startsWith('Les versions historiques sont en lecture seule'))
+      return {
+        title: 'Version en lecture seule',
+        hint: 'Retirez le numéro de version de la table à modifier. Les versions précédentes restent consultables.',
+      }
+    if (
+      detail.startsWith('Un fichier lié reste en lecture seule') ||
+      /can only (?:update|delete from) base table/i.test(detail)
+    )
+      return {
+        title: 'Source en lecture seule',
+        hint: 'Interrogez le fichier en SQL puis modifiez le résultat dans une autre cellule DuckDB.',
+      }
+    if (detail.startsWith('Sélectionnez DuckDB dans cette cellule SQL'))
+      return {
+        title: 'DuckDB requis pour modifier une table',
+        hint: 'Dans les réglages de la cellule SQL, choisissez DuckDB puis relancez le calcul.',
+      }
+    if (detail.startsWith('Pour créer une version de la table'))
+      return {
+        title: 'Plusieurs instructions SQL',
+        hint: 'Placez chaque écriture dans une cellule distincte pour créer une version par opération.',
+      }
+    if (/no such table|table .* does not exist|^Liez « .* » aux entrées/i.test(detail))
       return {
         title: 'Table SQL introuvable',
         hint: 'Vérifiez le nom de la table et liez la source avec @.',

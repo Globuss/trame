@@ -1,12 +1,16 @@
-import { linkedLabel } from '@trame/domain'
 import {
+  linkedLabel,
+  sqlMutationTarget,
   sqlTables,
   type Cell,
   type Notebook,
+  type Revision,
   type RevisionInput,
   type RevisionRegistry,
   type SqlTable,
 } from '@trame/domain'
+import type { Output } from './session'
+import { emptyTableSql, prepareWrite, snapshotSql } from './sqlMutation'
 
 const parsed = new WeakMap<Cell, SqlTable[]>()
 
@@ -32,6 +36,9 @@ export function liveNotebook(doc: Notebook, skip?: string): Notebook {
     names ??= new Map(doc.cells.map((c) => [c.id, c.name]))
     const pinned = new Set(sources.map((t) => t.name))
     for (const t of sources) if (t.revision === undefined) pinned.delete(t.name)
+    // INSERT INTO ventes SELECT ... FROM ventes@v1 écrit toujours sur la version courante.
+    const target = sqlMutationTarget(cell.source)
+    if (target) pinned.delete(target.name)
     const dependsOn = cell.dependsOn.filter((id) => !pinned.has(names!.get(id)!))
     if (dependsOn.length === cell.dependsOn.length) return
     cells ??= doc.cells.slice()
@@ -108,11 +115,43 @@ export function prepareSql(
   cells: ReadonlyMap<string, Cell>,
   registry: RevisionRegistry,
   history: SqlHistory,
+  results: Record<string, Output> = {},
+) {
+  const write = prepareWrite(live, cells, results)
+  const { source, inputs, versions } = resolveVersions(original, live, cells, registry, history)
+  let prelude = ''
+  const values: Record<string, unknown> = {}
+  function bindEmpty(name: string, schema: NonNullable<Revision['emptySchema']>) {
+    if (original.engine !== 'duckdb')
+      throw new Error('Sélectionnez DuckDB pour retrouver les colonnes d’une table vidée par DELETE.')
+    prelude += emptyTableSql(name, schema)
+    // Éviter que le moteur ne tente aussi de créer une table à partir de [].
+    values[name] = null
+  }
+  for (const id of live.dependsOn) {
+    const schema = results[id]?.emptySchema
+    if (schema) bindEmpty(cells.get(id)!.name, schema)
+  }
+  for (const [name, version] of versions) {
+    if (version.emptySchema) bindEmpty(name, version.emptySchema)
+    else values[name] = version.value
+  }
+  const statement = write ? snapshotSql(source, write, !!results[write.target.id].emptySchema) : source
+  const cell = prelude || statement !== live.source ? { ...live, source: prelude + statement } : live
+  return { cell, inputs, values, write }
+}
+
+function resolveVersions(
+  original: Cell,
+  live: Cell,
+  cells: ReadonlyMap<string, Cell>,
+  registry: RevisionRegistry,
+  history: SqlHistory,
 ) {
   const sources = versionedSources(original)
   const inputs: RevisionInput[] = []
-  const values: Record<string, unknown> = {}
-  if (!sources.length) return { cell: live, inputs, values }
+  const versions = new Map<string, Revision>()
+  if (!sources.length) return { source: live.source, inputs, versions }
   if (sources.length > 4096) throw new Error('La requête dépasse 4 096 références de table.')
   if (history.detached(original))
     throw new Error(
@@ -163,16 +202,16 @@ export function prepareSql(
     // Une seule version conserve son nom qualifié. Les jointures de versions
     // utilisent des tables temporaires distinctes et les alias SQL de l’auteur.
     const alias =
-      !withClause && counts.get(name)!.size === 1
+      !withClause && counts.get(name)!.size === 1 && !live.dependsOn.includes(cellId)
         ? name
         : 'trame_v_' + crypto.randomUUID().replaceAll('-', '')
     bytes += entry.bytes + alias.length + 4
     if (bytes > 8 * 1024 * 1024) throw new Error('Entrées trop volumineuses (8 Mio maximum).')
-    values[alias] = entry.value
+    versions.set(alias, entry)
     inputs.push({ cellId, revision })
     const quoted = '"' + alias + '"'
     aliases.set(key, quoted)
     return quoted
   })
-  return { cell: { ...live, source }, inputs, values }
+  return { source, inputs, versions }
 }

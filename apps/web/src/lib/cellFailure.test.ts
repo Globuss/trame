@@ -28,6 +28,9 @@ describe('Messages de calcul', () => {
     ['python', 'Traceback\nNameError:', 'Nom inconnu', 'entrées'],
     ['sql', 'no such table:', 'Table SQL introuvable', '@'],
     ['sql', 'no such column:', 'Colonne SQL introuvable', 'tableau'],
+    ['sql', 'Binder Error: Can only update base table', 'lecture seule', 'DuckDB'],
+    ['sql', 'Les versions historiques sont en lecture seule.', 'lecture seule', 'numéro'],
+    ['sql', 'Sélectionnez DuckDB dans cette cellule SQL', 'DuckDB requis', 'réglages'],
     ['typescript', 'Durée maximale dépassée (30 s).', 'Délai', 'volume'],
     ['javascript', 'erreur inconnue', 'JavaScript', 'Édition'],
   ] as const)('explique %s sans publier de données du moteur (%s)', (type, detail, title, hint) => {

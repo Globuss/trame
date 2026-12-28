@@ -8,6 +8,7 @@ import {
   type Command,
   type DomainEvent,
   type Notebook,
+  type Revision,
   type RevisionInput,
 } from '@trame/domain'
 import { KernelSession, type KernelLanguage, type KernelResult } from '@trame/kernels'
@@ -18,12 +19,15 @@ import { checkProfile, interactiveLanguages, usesSession } from '../runners/appl
 import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
 import { asTable } from './tabular'
 import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
+import type { TableWrite } from './sqlMutation'
 import { executionBlocks, executionPlan, prepareExecution } from './executionPlan'
 import { prepareSourceRefresh } from './refreshPlan'
 
 export type Output = KernelResult & {
   ms: number
   revision?: number
+  mutation?: Revision['mutation']
+  emptySchema?: Revision['emptySchema']
   stale?: boolean
   error?: string
   diagnostic?: Diagnostic
@@ -115,12 +119,7 @@ export class Session {
       this.record(next ? 'Profil Podman activé (' + next.profile.id + ')' : 'Retour au navigateur'),
     )
   }
-  private publish(
-    cell: Cell,
-    result: KernelResult,
-    ms: number,
-    pinned: readonly RevisionInput[] = [],
-  ): Output {
+  private revisionInputs(cell: Cell, pinned: readonly RevisionInput[]) {
     const inputs = cell.dependsOn.map((cellId) => {
       const input = this.state.results[cellId]
       if (!input?.revision || input.stale || input.error)
@@ -131,6 +130,19 @@ export class Session {
       const current = new Map(inputs.map((i) => [i.cellId, i.revision]))
       inputs.push(...pinned.filter((i) => current.get(i.cellId) !== i.revision))
     }
+    return inputs
+  }
+  private get runner() {
+    const profile = this.isolated?.profile
+    return profile && { id: profile.id, version: profile.version }
+  }
+  private publish(
+    cell: Cell,
+    result: KernelResult,
+    ms: number,
+    pinned: readonly RevisionInput[] = [],
+  ): Output {
+    const inputs = this.revisionInputs(cell, pinned)
     const { revision } = this.registry.record(cell, { ...result, ms }, inputs, {
       interactive: this.state.interactive && usesSession(cell, this.isolated?.profile),
       runner:
@@ -138,10 +150,54 @@ export class Session {
         cell.type !== 'chart' &&
         cell.type !== 'parameter' &&
         (cell.type !== 'data' || linkedFormat(cell))
-          ? { id: this.isolated.profile.id, version: this.isolated.profile.version }
+          ? this.runner
           : undefined,
     })
     return { ...result, ms, revision }
+  }
+  private publishWrite(
+    live: Notebook,
+    cell: Cell,
+    write: TableWrite,
+    result: KernelResult,
+    ms: number,
+    pinned: readonly RevisionInput[],
+  ): State['results'] {
+    // Un reçu décrit une opération passée. Une nouvelle écriture ne doit pas
+    // marquer les précédentes comme à rejouer lors d'une actualisation.
+    const readers = {
+      ...live,
+      cells: live.cells.map((c) =>
+        this.state.results[c.id]?.mutation?.writerId === c.id ? { ...c, dependsOn: [] } : c,
+      ),
+    }
+    const affected = affectedCells(readers, write.target.id)
+    const { target, writer } = this.registry.recordMutation(
+      write.target,
+      cell,
+      { value: result.value, ms, emptySchema: write.schema },
+      this.revisionInputs(cell, pinned),
+      write.operation,
+      { runner: this.runner },
+    )
+    return {
+      ...this.invalidate(affected),
+      [target.cellId]: {
+        value: result.value,
+        stdout: '',
+        ms,
+        revision: target.revision,
+        mutation: target.mutation,
+        emptySchema: target.emptySchema,
+      },
+      [writer.cellId]: {
+        value: writer.value,
+        stdout: result.stdout,
+        ms,
+        revision: writer.revision,
+        mutation: writer.mutation,
+      },
+    }
   }
   hasFile(id: string) {
     return this.files.has(id)
@@ -503,9 +559,25 @@ export class Session {
       const start = performance.now()
       try {
         if (cell.type === 'markdown') continue
+        // Une écriture antérieure du même plan peut avoir périmé un lecteur
+        // déjà exécuté. Ne jamais transmettre sa valeur au moteur suivant.
+        const stale = active.get(id)!.dependsOn.find((dep) => this.state.results[dep]?.stale)
+        if (stale)
+          throw new Error(
+            'Une écriture a périmé « ' +
+              cells.get(stale)!.name +
+              ' ». Relancez cette entrée ou placez sa lecture après l’écriture.',
+          )
         const sql =
           cell.type === 'sql'
-            ? prepareSql(cell, active.get(id)!, cells, this.registry, this.sqlHistory)
+            ? prepareSql(
+                cell,
+                active.get(id)!,
+                cells,
+                this.registry,
+                this.sqlHistory,
+                this.state.results,
+              )
             : undefined
         const pending = runCell(
           sql?.cell ?? cell,
@@ -519,15 +591,16 @@ export class Session {
         const result = 'then' in pending ? await pending : pending
         if (token !== this.token) return
         const ms = Math.round(performance.now() - start)
-        this.set(
-          {
-            results: publishOutput(
+        const results = sql?.write
+          ? this.publishWrite(live, sql.cell, sql.write, result, ms, sql.inputs)
+          : publishOutput(
               this.state.results,
               id,
               this.publish(sql?.cell ?? cell, result, ms, sql?.inputs),
-            ),
-          },
-          this.record('Exécution réussie', id, ms),
+            )
+        this.set(
+          { results },
+          this.record(sql?.write ? 'Version de table créée' : 'Exécution réussie', id, ms),
         )
       } catch (e) {
         if (token !== this.token) return
