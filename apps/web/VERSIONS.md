@@ -1,18 +1,31 @@
 # Versions et échange avec Jupyter
 
-**Données et fonctions** affiche l’historique temporaire des calculs réussis et de leurs entrées. Cet historique disparaît avec la session. Une ancienne table copiée dans le carnet devient une cellule de données à part entière. Les [limites du registre](../../libs/domain/REGISTRY.md) s’appliquent séparément des sauvegardes ci-dessous.
+**Variables et fonctions** affiche l’historique temporaire des calculs réussis et de leurs entrées. Cet historique disparaît avec la session. Une ancienne table copiée dans le carnet devient une cellule de données à part entière. Les [limites du registre](../../libs/domain/REGISTRY.md) s’appliquent séparément des sauvegardes ci-dessous.
+
+## Enregistrer et reprendre un brouillon
+
+Par défaut, Trame n’enregistre aucun carnet automatiquement. Ouvrir **Versions locales**, choisir **Activer** puis **Activer pour ce carnet** après avoir vérifié les données concernées. Ce choix vaut pour le carnet ouvert dans cet onglet. Il prend fin à la fermeture ou au rechargement de la page, et ne s’applique jamais aux autres carnets.
+
+Trame crée une première copie locale immédiatement. Après chaque pause de frappe de 800 ms, les changements remplacent la copie précédente. Le passage à un autre carnet laisse la sauvegarde active. Une exécution seule ou une nouvelle entrée dans le journal ne déclenche aucune écriture.
+
+- **En attente** ou **Enregistrement…** indique que la dernière modification reste à confirmer. Attendre **Brouillon local** avant de fermer l’onglet. Trame tente de terminer les écritures quand la page passe en arrière-plan, sans garantie en cas de fermeture soudaine.
+- **Échec local** signifie que Trame ne peut pas confirmer la sauvegarde. Vérifier l’espace disponible et les autorisations du site, puis cliquer sur **Réessayer**. Exporter le carnet avant de quitter si le problème persiste.
+- Pour retrouver un travail après fermeture, rouvrir **Versions locales** dans le même profil, choisir le titre et la date dans **Reprendre un brouillon** puis cliquer sur **Reprendre**. La copie s’ouvre sans exécution, avec la sauvegarde automatique désactivée. Relire le code avant d’autoriser le premier calcul. Le brouillon d’origine reste disponible.
+- **Désactiver** annule les écritures en attente. Une transaction déjà lancée peut se terminer. Les copies enregistrées restent dans le navigateur, y compris si le carnet est retiré de la session. Utiliser la corbeille du brouillon pour le supprimer et arrêter sa mise à jour. Les versions manuelles restent intactes.
+
+Chaque activation crée un brouillon distinct, même avec deux onglets ouverts sur le même carnet. Les modifications ne fusionnent pas. Si une copie a changé dans l’intervalle, Trame refuse de la supprimer ou de la reprendre à partir d’une liste périmée. Vérifier la dernière date avant de recommencer.
 
 ## Conserver une étape dans ce navigateur
 
-Dans **Versions locales**, cliquer sur **Enregistrer une version**, nommer éventuellement l’étape et vérifier le contenu avant de confirmer avec **Enregistrer ici**. Aucun enregistrement automatique du carnet n’est déclenché. Les versions sont communes aux carnets de la même origine dans ce profil de navigateur. Les ports de développement et de production ont donc des historiques distincts.
+Dans **Versions locales**, cliquer sur **Enregistrer une version**, nommer éventuellement l’étape et vérifier le contenu avant de confirmer avec **Enregistrer ici**. Les versions manuelles ne sont jamais remplacées par un brouillon. Les versions et les brouillons sont communs aux carnets de la même origine dans ce profil de navigateur. Les ports de développement et de production ont donc des historiques distincts.
 
-La copie est enregistrée en clair dans IndexedDB. Elle comprend le titre, les cellules, les paramètres, les données intégrées et les dépendances. Les sorties de calcul, le journal, la mémoire du mode interactif et la configuration de l’assistant sont exclus. Un mot de passe écrit dans une cellule reste du texte du carnet et sera conservé. Ne jamais placer de secrets dans les sources ou les libellés de version.
+Les brouillons et les versions sont enregistrés **en clair dans IndexedDB** sur cet appareil. Ils comprennent le titre, les cellules, les paramètres, les données intégrées et les dépendances. Les sorties de calcul, le journal, la mémoire du mode interactif et la configuration de l’assistant sont exclus. Un mot de passe écrit dans une cellule reste du texte du carnet et sera conservé. Ne jamais placer de secrets dans les sources ou les libellés de version.
 
 Les versions locales et les métadonnées Trame des exports Jupyter conservent le moteur SQL et l’emplacement logique des sources Parquet. À la réouverture, relier chaque fichier. Son nom et son contenu restent hors du document, sauf si vous les recopiez vous-même, par exemple avec **Copier l’aperçu**.
 
 - **Comparer** identifie les cellules par leur identifiant, puis compare le titre, les noms, l’ordre, les types, les moteurs SQL, les liens et les contenus. Pour les sources, le panneau montre un extrait autour du premier écart de chaque cellule.
 - **Ouvrir une copie** crée un nouveau carnet. Le document courant et la version enregistrée restent inchangés. Relire le code avant de l’exécuter.
-- La corbeille demande confirmation pour supprimer une version. Supprimer les données du site ou fermer une fenêtre de navigation privée peut également effacer les versions. Pour disposer d’une sauvegarde indépendante du navigateur, exporter un fichier Trame.
+- La corbeille demande confirmation pour supprimer une version. Supprimer les données du site ou fermer une fenêtre de navigation privée peut également effacer les versions et les brouillons. Pour disposer d’une sauvegarde indépendante du navigateur, exporter un fichier Trame.
 
 Le volet **Environnements de calcul** permet de vérifier les versions des moteurs et leurs limites.
 

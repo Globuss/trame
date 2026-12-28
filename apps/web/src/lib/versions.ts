@@ -10,26 +10,35 @@ export interface LocalVersion {
   count: number
 }
 
-const database = 'trame-versions'
+const versions = 'trame-versions'
+const drafts = 'trame-drafts'
 const stores = ['summaries', 'documents']
 
 // Lister les versions ne doit ni créer une base vide ni charger tous les carnets.
-async function open(create: boolean): Promise<IDBDatabase | undefined> {
+async function open(database: string, create: boolean): Promise<IDBDatabase | undefined> {
   if (!create && indexedDB.databases) {
     const databases = await indexedDB.databases()
     if (!databases.some((db) => db.name === database)) return
   }
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(database, 1)
+    let blocked = false
+    request.onblocked = () => {
+      blocked = true
+      reject(new Error('Stockage local bloqué.'))
+    }
     request.onupgradeneeded = () => {
-      if (!create) {
+      if (!create || blocked) {
         request.transaction?.abort()
         resolve(undefined)
         return
       }
       for (const name of stores) request.result.createObjectStore(name)
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      if (blocked) request.result.close()
+      else resolve(request.result)
+    }
     request.onerror = () => reject(request.error)
   })
 }
@@ -37,8 +46,9 @@ async function open(create: boolean): Promise<IDBDatabase | undefined> {
 async function transaction<T>(
   action: 'list' | 'save' | 'open' | 'delete',
   run: (tx: IDBTransaction) => IDBRequest<T>,
+  database = versions,
 ): Promise<T | undefined> {
-  const db = await open(action === 'save')
+  const db = await open(database, action === 'save')
   if (!db) return
   try {
     return await new Promise<T>((resolve, reject) => {
@@ -46,9 +56,14 @@ async function transaction<T>(
         stores,
         action === 'save' || action === 'delete' ? 'readwrite' : 'readonly',
       )
-      const request = run(tx)
-      tx.oncomplete = () => resolve(request.result)
-      tx.onabort = () => reject(tx.error)
+      try {
+        const request = run(tx)
+        tx.oncomplete = () => resolve(request.result)
+        tx.onabort = () => reject(tx.error ?? new Error('Données locales modifiées.'))
+      } catch (error) {
+        tx.abort()
+        reject(error)
+      }
     })
   } finally {
     db.close()
@@ -88,6 +103,85 @@ export async function deleteVersion(id: string) {
     tx.objectStore('documents').delete(id)
     return tx.objectStore('summaries').delete(id)
   })
+}
+
+export interface DraftInfo extends Omit<LocalVersion, 'label'> {
+  revision: number
+}
+
+export async function listDrafts(): Promise<DraftInfo[]> {
+  const rows = await transaction<DraftInfo[]>(
+    'list',
+    (tx) => tx.objectStore('summaries').getAll(),
+    drafts,
+  )
+  if (!rows) return []
+  for (const row of rows) {
+    if (
+      typeof row?.id !== 'string' ||
+      typeof row.notebookId !== 'string' ||
+      typeof row.title !== 'string' ||
+      typeof row.savedAt !== 'string' ||
+      !Number.isFinite(Date.parse(row.savedAt)) ||
+      !Number.isSafeInteger(row.revision) ||
+      row.revision < 1
+    )
+      throw new Error('Brouillon illisible.')
+  }
+  return rows.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+}
+
+// Le contrôle et l’écriture partagent la transaction. Un autre onglet ne peut
+// ni rétablir un brouillon supprimé ni supprimer une révision plus récente.
+function checkRevision(tx: IDBTransaction, info: DraftInfo, revision: number) {
+  const current = tx.objectStore('summaries').get(info.id)
+  current.onsuccess = () => {
+    const saved: DraftInfo | undefined = current.result
+    if (saved?.revision !== revision || saved.notebookId !== info.notebookId) tx.abort()
+  }
+}
+
+export async function writeDraft(info: DraftInfo, json: string) {
+  await transaction(
+    'save',
+    (tx) => {
+      const summaries = tx.objectStore('summaries')
+      const documents = tx.objectStore('documents')
+      if (info.revision === 1) {
+        documents.add(json, info.id)
+        return summaries.add(info, info.id)
+      }
+      checkRevision(tx, info, info.revision - 1)
+      documents.put(json, info.id)
+      return summaries.put(info, info.id)
+    },
+    drafts,
+  )
+}
+
+export async function readDraft(info: DraftInfo): Promise<Notebook> {
+  const json = await transaction<string>(
+    'open',
+    (tx) => {
+      checkRevision(tx, info, info.revision)
+      return tx.objectStore('documents').get(info.id)
+    },
+    drafts,
+  )
+  if (!json) throw new Error('Brouillon introuvable.')
+  return parseNotebook(json)
+}
+
+export async function deleteDraft(info: DraftInfo) {
+  await transaction(
+    'delete',
+    (tx) => {
+      checkRevision(tx, info, info.revision)
+      tx.objectStore('documents').delete(info.id)
+      return tx.objectStore('summaries').delete(info.id)
+    },
+    drafts,
+  )
 }
 
 export function restoredCopy(saved: Notebook): Notebook {
