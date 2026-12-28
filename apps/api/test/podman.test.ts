@@ -54,13 +54,13 @@ class Simulator implements PodmanHost {
   clients: Client[] = []
   statOverride: Record<string, Partial<Awaited<ReturnType<PodmanHost['stat']>>>> = {}
   async stat(path: string) {
-    const parquet = path.endsWith('.parquet')
+    const mounted = /\.(parquet|csv|tsv)$/.test(path)
     return {
       uid: path === profile ? 0 : this.uid,
-      mode: path === profile ? 0o644 : parquet ? 0o600 : 0o700,
+      mode: path === profile ? 0o644 : mounted ? 0o600 : 0o700,
       nlink: 1,
-      isFile: () => path === profile || parquet,
-      isDirectory: () => !parquet && path !== this.socket && path !== profile,
+      isFile: () => path === profile || mounted,
+      isDirectory: () => !mounted && path !== this.socket && path !== profile,
       isSocket: () => path === this.socket,
       ...this.statOverride[path],
     }
@@ -136,6 +136,22 @@ test('Linux local, image figée, montage en lecture seule et limites explicites'
   assert.deepEqual(rm.args.slice(1), ['rm', '--force', '--ignore', '--time=0', container])
 })
 
+test('les montages CSV et TSV utilisent le suffixe du stockage privé et les mêmes restrictions', async () => {
+  const host = new Simulator()
+  const files = [
+    { path: folder + '/0.csv', name: 'ventes' },
+    { path: folder + '/1.tsv', name: 'prix' },
+  ]
+  await new Podman(host).execute({ ...job, files }, signal)
+  assert.deepEqual(
+    host.clients[1].args.filter((arg) => arg.startsWith('--volume=')),
+    [
+      '--volume=' + files[0].path + ':/inputs/ventes.csv:ro,nodev,nosuid,noexec',
+      '--volume=' + files[1].path + ':/inputs/prix.tsv:ro,nodev,nosuid,noexec',
+    ],
+  )
+})
+
 test('macOS, uniquement le socket Unix local de la machine dédiée, sans réétiquetage', async () => {
   const host = new Simulator()
   host.platform = 'darwin'
@@ -207,6 +223,10 @@ test('refus des références, limites et chemins hors contrat avant la création
     { files: [{ ...file, name: '../secret' }] },
     { files: [{ ...file, path: '/etc/passwd' }] },
     { files: [{ ...file, path: folder + '/8.parquet' }] },
+    { files: [{ ...file, path: folder + '/8.tsv' }] },
+    { files: [{ ...file, path: folder + '/0.csv.tsv' }] },
+    { files: [{ ...file, path: folder + '/document.csv' }] },
+    { files: [{ ...file, path: folder + '/0.csv:rw' }] },
     { files: [{ ...file, path: folder + '/../trame-run-Ab12de/0.parquet' }] },
     { files: [file, { ...file, path: folder + '/1.parquet' }] },
     { files: [file, { ...file, name: 'multiple' }] },

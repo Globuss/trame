@@ -121,10 +121,11 @@ def run(client, language, request):
             for name in files
         )
     ):
-        raise CellError("Fichier Parquet incompatible avec la cellule.")
+        raise CellError("Fichier incompatible avec la cellule.")
     if language == "python":
         if inputs or files:
-            execute(client, "_trame_bind(" + repr(encode([inputs, files])) + ")")
+            bindings = encode([inputs, files, request.get("fileFormats", {})])
+            execute(client, "_trame_bind(" + repr(bindings) + ")")
         result = execute(client, source)
         if request.get("pythonFunctions") is True and re.search(r"^def\s", source, re.MULTILINE):
             # La source est passée comme littéral à l'analyseur, sans seconde exécution.

@@ -93,7 +93,7 @@ export class Execution {
           try {
             const output = await this.runner.execute({ ...job, files }, deadline)
             deadline.throwIfAborted()
-            return result(output, { cache, pythonFunctions, callAliases })
+            return result(output, { cache, pythonFunctions, callAliases, attachments })
           } catch {
             return reject(deadline.aborted ? 'timeout' : 'failure')
           }

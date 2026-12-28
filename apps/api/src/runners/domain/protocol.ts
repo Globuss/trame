@@ -3,8 +3,10 @@ import { resolvePythonBindings } from './python-bindings'
 import { resolveRustModules } from './rust-modules'
 import {
   isKernelLanguage,
+  delimitedDiagnostic,
   isCallReport,
   readPythonManifest,
+  type LinkedFileFormat,
   type ParquetRequest,
   MAX_FILES as maxFiles,
   MAX_INPUTS,
@@ -19,7 +21,7 @@ import type { Profile } from './profiles'
 import { sessionId, sessionRequest } from './session'
 
 export { maxMetadata, maxFiles }
-export type Attachment = { name: string; size: number }
+export type Attachment = { name: string; size: number; format?: Exclude<LinkedFileFormat, 'parquet'> }
 export type FileGroup = ParquetRequest & { version: string }
 
 function fileGroup(raw: unknown, env: Profile, files: number, empty: boolean): FileGroup {
@@ -87,21 +89,26 @@ export function plan(raw: unknown, profiles: Profile[]) {
   )
     reject('invalid')
   let size = 0
+  const fileFormats = new Map<string, LinkedFileFormat>()
   const attachments: Attachment[] = files.map((f) => {
-    const { name, size: bytes } = exact(f, ['name', 'size'])
+    const { name, size: bytes, format } = exact(f, ['name', 'size', 'format'])
+    if (format !== undefined && (!env.csvFiles || (format !== 'csv' && format !== 'tsv')))
+      reject('invalid')
     if (
       typeof name !== 'string' ||
       !validName(name) ||
       names.has(name) ||
       typeof bytes !== 'number' ||
       !Number.isSafeInteger(bytes) ||
-      bytes < 12
+      bytes < (format ? 1 : 12)
     )
       reject('invalid')
     names.add(name)
     size += bytes
     if (size > env.maxFileMiB * MiB) reject('limit')
-    return { name, size: bytes }
+    if (!format) return { name, size: bytes }
+    fileFormats.set(name, format)
+    return { name, size: bytes, format }
   })
   const cache = language === 'rust' ? compilation(env.version, source, ticket) : undefined
   if (ticket !== undefined && !cache) reject('invalid')
@@ -128,6 +135,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
             pythonBindings: python?.groups,
             pythonFunctions,
             files: attachments.map((a) => a.name),
+            fileFormats: fileFormats.size ? Object.fromEntries(fileFormats) : undefined,
           },
     ),
   )
@@ -144,12 +152,16 @@ export function plan(raw: unknown, profiles: Profile[]) {
 }
 
 type ResultPolicy = {
+  attachments?: readonly Attachment[]
   callAliases?: ReadonlySet<string>
   cache?: ReturnType<typeof compilation>
   pythonFunctions?: true
 }
 
-export function result(bytes: Buffer, { cache, pythonFunctions, callAliases }: ResultPolicy = {}) {
+export function result(
+  bytes: Buffer,
+  { cache, pythonFunctions, callAliases, attachments }: ResultPolicy = {},
+) {
   try {
     if (bytes.length > MAX_RESULT + 128 * 1024) reject('limit')
     const data = exact(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)), [
@@ -166,7 +178,11 @@ export function result(bytes: Buffer, { cache, pythonFunctions, callAliases }: R
       data.error.length <= 2048 &&
       Object.keys(data).length === 1
     )
-      return { error: data.error }
+      return {
+        error: attachments?.some((file) => file.format)
+          ? (delimitedDiagnostic(data.error) ?? data.error)
+          : data.error,
+      }
     if (
       !Object.hasOwn(data, 'value') ||
       typeof data.stdout !== 'string' ||

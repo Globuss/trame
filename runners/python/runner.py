@@ -66,7 +66,7 @@ def execute(data):
         if language == "python" and not data["files"]:
             value, functions = python(source, inputs, data.get("pythonFunctions") is True)
         elif language in ("duckdb", "sql"):
-            value = query(language, source, inputs, data["files"])
+            value = query(language, source, inputs, data["files"], data.get("fileFormats", {}))
         else:
             raise ValueError("Langage non disponible.")
     stdout = log.getvalue()

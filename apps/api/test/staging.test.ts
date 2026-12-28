@@ -49,6 +49,40 @@ test('sans réutilisation, les fichiers disparaissent dès la fin du calcul', as
   await assert.rejects(lstat(dirname(file)), { code: 'ENOENT' })
 })
 
+test('la relecture autorise un autre alias et conserve le format, même à taille égale', async (t) => {
+  const { stage, group, close } = setup(t)
+  const contents = Buffer.from('n;été\n1;août\n')
+  const file = { name: 'ventes', size: contents.length, format: 'csv' as const }
+  // La découpe de frame après trois octets sépare les octets du premier é.
+  const original = await stage.withFiles([file], frame([contents]), signal, paths, group('store'))
+  assert.match(original[0], /\/0\.csv$/)
+  assert.deepEqual(await readFile(original[0]), contents)
+  for (const format of ['tsv', undefined] as const) {
+    await assert.rejects(stage.withFiles([{ ...file, format }], frame(), signal, paths, group('read')), {
+      problem: 'invalid',
+    })
+  }
+  const renamed = [{ ...file, name: 'commandes' }]
+  assert.deepEqual(await stage.withFiles(renamed, frame(), signal, paths, group('read')), original)
+  await close()
+  await assert.rejects(lstat(dirname(original[0])), { code: 'ENOENT' })
+})
+
+test('les données binaires ou un UTF-8 interrompu ne sont jamais mises en cache comme texte', async (t) => {
+  const { stage, group } = setup(t)
+  for (const bytes of [
+    Buffer.from('valeur\n\0'),
+    Buffer.from([0x61, 0x0a, 0xff]),
+    Buffer.from([0x61, 0x0a, 0xc3]),
+  ]) {
+    const files = [{ name: 'vente', size: bytes.length, format: 'tsv' as const }]
+    await assert.rejects(stage.withFiles(files, frame([bytes]), signal, paths, group('store')), {
+      problem: 'invalid',
+    })
+    await assert.rejects(stage.withFiles(files, frame(), signal, paths, group('read')), expired)
+  }
+})
+
 test('le même jeu garde ses fichiers privés et accepte de nouveaux alias sans second transfert', async (t) => {
   const { stage, group, store, read, close } = setup(t)
   const initial = await store()

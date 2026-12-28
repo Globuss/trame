@@ -35,13 +35,32 @@ def bind_table(db, name, rows):
     db.executemany(sql, [tuple(row.get(k) for k in keys) for row in rows])
 
 
-def duckdb_connection(files):
-    import duckdb
+def file_paths(files, formats):
+    if not isinstance(formats, dict) or not formats.keys() <= set(files):
+        raise ValueError("Formats de fichiers invalides.")
     paths = {}
     for name in files:
-        if not re.fullmatch("[a-z][a-z0-9_]{0,63}", name):
+        if not re.fullmatch("[a-z][a-z0-9_]{0,63}", name) or name in paths:
             raise ValueError("Référence de fichier invalide.")
-        paths[name] = "/inputs/" + name + ".parquet"
+        if name in formats and formats[name] not in ("csv", "tsv"):
+            raise ValueError("Format de fichier invalide.")
+        paths[name] = "/inputs/" + name + "." + formats.get(name, "parquet")
+    return paths
+
+
+def relation(db, path):
+    if path.endswith(".parquet"):
+        return db.read_parquet(path)
+    options = {"delimiter": "\t"} if path.endswith(".tsv") else {}
+    return db.read_csv(
+        path, header=True, auto_detect=True, encoding="utf-8",
+        parallel=False, compression="none", **options,
+    )
+
+
+def duckdb_connection(files, formats):
+    import duckdb
+    paths = file_paths(files, formats)
     db = duckdb.connect(":memory:", config={
         "threads": 1, "memory_limit": "192MB", "allow_unsigned_extensions": False,
         "allow_community_extensions": False, "autoinstall_known_extensions": False,
@@ -52,14 +71,14 @@ def duckdb_connection(files):
         db.execute("SET allowed_paths = ?", [list(paths.values())])
     db.execute("SET enable_external_access = false; SET lock_configuration = true")
     for name, path in paths.items():
-        db.read_parquet(path).create_view(name)
+        relation(db, path).create_view(name)
     return db
 
 
-def query(language, source, inputs, files):
+def query(language, source, inputs, files, formats):
     if language == "sql" and files:
-        raise ValueError("Les fichiers Parquet nécessitent DuckDB.")
-    connection = duckdb_connection(files) if language == "duckdb" else sqlite3.connect(":memory:")
+        raise ValueError("Les fichiers liés nécessitent DuckDB.")
+    connection = duckdb_connection(files, formats) if language == "duckdb" else sqlite3.connect(":memory:")
     with contextlib.closing(connection) as db:
         for name, rows in inputs.items():
             bind_table(db, name, rows)

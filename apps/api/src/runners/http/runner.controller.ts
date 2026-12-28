@@ -5,7 +5,10 @@ import { RunnerError } from '../domain/errors'
 
 const errors = {
   compilation: [412, 'Le module Rust a expiré. Relancez la cellule Rust puis le calcul.'],
-  invalid: [400, 'Requête ou fichier Parquet invalide.'],
+  invalid: [
+    400,
+    'Requête ou fichier invalide. Vérifiez le format et l’encodage UTF-8 des fichiers texte.',
+  ],
   limit: [413, 'La taille du code, des entrées ou des fichiers dépasse le plafond du profil.'],
   space: [507, 'Espace temporaire insuffisant. Prévoyez la taille des fichiers et 4 Gio libres.'],
   unavailable: [503, 'Podman rootless est indisponible sur ce serveur.'],

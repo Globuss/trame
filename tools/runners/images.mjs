@@ -13,6 +13,8 @@ function withContext(kind, build) {
   try {
     cpSync(source, context, { recursive: true })
     copyFileSync(resolve(root, 'libs/kernels/src/standalone.py'), resolve(context, 'standalone.py'))
+    if (kind === 'jupyter')
+      copyFileSync(resolve(root, 'runners/python/tables.py'), resolve(context, 'tables.py'))
     return build(context)
   } finally {
     rmSync(context, { recursive: true, force: true })
@@ -72,6 +74,7 @@ export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
   return {
     id: 'analyse',
     label: 'Analyse',
+    csvFiles: true,
     pythonFunctions: true,
     ...(rust && { rustFunctions: true }),
     images: {

@@ -17,6 +17,7 @@ export interface Profile {
   images: Partial<Record<Language, string>>
   capabilities?: Partial<Record<Language, KernelCapabilities>>
   reuseParquet?: true
+  csvFiles?: true
   rustFunctions?: true
   pythonFunctions?: true
   memoryMiB: number
@@ -36,6 +37,7 @@ function profile(raw: unknown): Profile {
     'images',
     'jupyter',
     'reuseParquet',
+    'csvFiles',
     'rustFunctions',
     'pythonFunctions',
     'memoryMiB',
@@ -68,6 +70,7 @@ function profile(raw: unknown): Profile {
       reject('invalid')
   }
   if (p.reuseParquet !== undefined && (p.reuseParquet !== true || !images.duckdb)) reject('invalid')
+  if (p.csvFiles !== undefined && (p.csvFiles !== true || !images.duckdb)) reject('invalid')
   const capabilities: Profile['capabilities'] = {}
   if (p.jupyter !== undefined) {
     if (!Array.isArray(p.jupyter) || !p.jupyter.length) reject('invalid')
@@ -92,6 +95,7 @@ function profile(raw: unknown): Profile {
     label,
     images,
     ...(p.reuseParquet && { reuseParquet: true as const }),
+    ...(p.csvFiles && { csvFiles: true as const }),
     ...(p.rustFunctions === true && { rustFunctions: true as const }),
     ...(p.pythonFunctions === true && { pythonFunctions: true as const }),
     ...(p.jupyter && { capabilities }),

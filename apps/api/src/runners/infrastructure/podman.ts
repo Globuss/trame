@@ -47,13 +47,14 @@ async function volumeArgs(host: PodmanHost, files: RunnerJob['files']): Promise<
   const paths = new Set<string>()
   const args: string[] = []
   for (const { name, path } of files) {
+    const suffix = /^[0-7]\.(parquet|csv|tsv)$/.exec(basename(path))?.[1]
     if (
       typeof name !== 'string' ||
       !/^[a-z][a-z0-9_]{0,63}$/.test(name) ||
       names.has(name) ||
       paths.has(path) ||
       dirname(path) !== directory ||
-      !/^[0-7]\.parquet$/.test(basename(path)) ||
+      !suffix ||
       normalize(path) !== path
     )
       throw failure()
@@ -62,7 +63,7 @@ async function volumeArgs(host: PodmanHost, files: RunnerJob['files']): Promise<
       throw failure()
     names.add(name)
     paths.add(path)
-    args.push('--volume=' + path + ':/inputs/' + name + '.parquet:ro,nodev,nosuid,noexec')
+    args.push('--volume=' + path + ':/inputs/' + name + '.' + suffix + ':ro,nodev,nosuid,noexec')
   }
   return args
 }

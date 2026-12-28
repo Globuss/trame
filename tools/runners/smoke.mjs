@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createRequire } from 'node:module'
 import { parseArgs } from 'node:util'
 import { sample } from './sample.mjs'
+import { verifyCsv } from './verify-csv.mjs'
 import { verifyKernels } from './verify-kernels.mjs'
 import { verifyRustFunctions } from './verify-rust-functions.mjs'
 import { verifyPythonFunctions } from './verify-python-functions.mjs'
@@ -62,7 +63,7 @@ try {
       method: 'POST',
       redirect: 'error',
       headers: { origin, 'x-trame-run': '1', 'content-type': 'application/octet-stream' },
-      body: new Blob([length, meta, options.parquet ?? '']),
+      body: new Blob([length, meta, options.payload ?? options.parquet ?? '']),
       signal: options.signal ?? AbortSignal.timeout(60000),
     })
     const data = await response.json()
@@ -181,6 +182,7 @@ json!({"total":total})`
     }),
   )
   const jupyter = catalog.profiles.find((p) => p.id === 'jupyter')
+  for (const available of catalog.profiles.filter((p) => p.csvFiles)) await verifyCsv(run, available)
   if (jupyter) await verifyKernels(run, jupyter, bytes, count)
 } finally {
   await app.close()

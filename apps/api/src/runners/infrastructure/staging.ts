@@ -1,5 +1,6 @@
 import { lstat, mkdir, mkdtemp, open, rm, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
+import { TextDecoder } from 'node:util'
 import { KERNEL_IDLE_MS } from '@trame/execution-contract'
 import type { Frame } from '../application/frame'
 import type { StagingPort } from '../application/execute'
@@ -22,12 +23,24 @@ async function checkSpace(base: string, bytes: number) {
   if (disk.bavail * disk.bsize < bytes + 4096 * MiB) reject('space')
 }
 
-async function save(path: string, size: number, frame: Frame, remaining: number) {
+function verifyText(decoder: TextDecoder, chunk?: Buffer) {
+  if (chunk?.includes(0)) reject('invalid')
+  try {
+    // Un caractère UTF-8 peut chevaucher deux fragments du flux.
+    decoder.decode(chunk, { stream: !!chunk })
+  } catch {
+    reject('invalid')
+  }
+}
+
+async function save(path: string, { size, format }: Attachment, frame: Frame, remaining: number) {
   const file = await open(path, 'wx+', 0o600)
   try {
+    const text = format && new TextDecoder('utf-8', { fatal: true })
     let written = 0
     let checkAt = 256 * MiB
     for await (const chunk of frame.read(size)) {
+      if (text) verifyText(text, chunk)
       if (written >= checkAt) {
         await checkSpace(path, remaining - written)
         checkAt += 256 * MiB
@@ -40,6 +53,7 @@ async function save(path: string, size: number, frame: Frame, remaining: number)
         written += bytesWritten
       }
     }
+    if (text) return verifyText(text)
     const magic = Buffer.alloc(4)
     for (const position of [0, size - 4]) {
       const { bytesRead } = await file.read(magic, 0, 4, position)
@@ -55,7 +69,10 @@ function remove(directory: string) {
 }
 
 function mounts(directory: string, items: Attachment[]) {
-  return items.map(({ name }, index) => ({ name, path: join(directory, index + '.parquet') }))
+  return items.map(({ name, format }, index) => {
+    if (format !== undefined && format !== 'csv' && format !== 'tsv') reject('invalid')
+    return { name, path: join(directory, index + '.' + (format ?? 'parquet')) }
+  })
 }
 
 async function upload(items: Attachment[], frame: Frame, signal: AbortSignal) {
@@ -66,9 +83,8 @@ async function upload(items: Attachment[], frame: Frame, signal: AbortSignal) {
   try {
     for (const [index, { path }] of mounts(directory, items).entries()) {
       signal.throwIfAborted()
-      const { size } = items[index]
-      await save(path, size, frame, remaining)
-      remaining -= size
+      await save(path, items[index], frame, remaining)
+      remaining -= items[index].size
     }
     return directory
   } catch (error) {
@@ -79,7 +95,7 @@ async function upload(items: Attachment[], frame: Frame, signal: AbortSignal) {
 
 type StoredGroup = {
   version: string
-  sizes: number[]
+  files: Pick<Attachment, 'size' | 'format'>[]
   directory?: string
   active?: Promise<unknown>
   closing?: Promise<void>
@@ -99,7 +115,7 @@ async function prepare(
   if (action === 'read') {
     for (const [i, file] of files.entries()) {
       const stat = await lstat(file.path).catch(() => undefined)
-      if (!stat?.isFile() || stat.size !== entry.sizes[i]) reject('expired')
+      if (!stat?.isFile() || stat.size !== entry.files[i].size) reject('expired')
     }
   }
   if (entry.closing) reject('expired')
@@ -158,8 +174,14 @@ export class PrivateStaging implements StagingPort {
     if (action === 'store' && current) reject('conflict')
     if (action === 'read' && (!current || current.closing)) reject('expired')
     if (current?.active || (!current && this.groups.size >= 4)) reject('busy')
-    const entry: StoredGroup = current ?? { version, sizes: items.map(({ size }) => size) }
-    if (entry.sizes.length !== items.length || items.some((file, i) => file.size !== entry.sizes[i]))
+    const entry: StoredGroup = current ?? {
+      version,
+      files: items.map(({ size, format }) => ({ size, format })),
+    }
+    if (
+      entry.files.length !== items.length ||
+      items.some((file, i) => file.size !== entry.files[i].size || file.format !== entry.files[i].format)
+    )
       reject('invalid')
     this.groups.set(id, entry)
     clearTimeout(entry.idle)

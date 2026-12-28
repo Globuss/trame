@@ -324,6 +324,94 @@ test('les fichiers Parquet privés sont supprimés après un succès et une erre
   assert.equal(api.jobs.length, 2)
 })
 
+test('un profil doit proposer DuckDB et annoncer explicitement la prise en charge CSV et TSV', async (t) => {
+  for (const override of [
+    { csvFiles: false },
+    { csvFiles: 'true' },
+    { csvFiles: true, images: { python: image } },
+  ]) {
+    assert.throws(
+      () => profiles({ TRAME_RUNNERS: JSON.stringify([{ ...configuration, ...override }]) }),
+      /TRAME_RUNNERS/,
+    )
+  }
+  const api = await listen(t)
+  const csv = Buffer.from('ville;prix\nNice;12\n')
+  const file = { name: 'ventes', size: csv.length }
+  assert.equal((await api.post(frame({ files: [{ ...file, format: 'csv' }] }, [csv]))).status, 400)
+  assert.equal(api.checks(), 0)
+  assert.equal(api.jobs.length, 0)
+})
+
+test('les formats texte sont explicites, les alias sont séparés des chemins et tout est nettoyé', async (t) => {
+  const env = { TRAME_RUNNERS: JSON.stringify([{ ...configuration, csvFiles: true }]) }
+  const { version } = profiles(env)[0]
+  assert.notEqual(version, profile.version)
+  const api = await listen(t, { env })
+  assert.equal((await (await api.catalog()).json()).profiles[0].csvFiles, true)
+  const parts = [
+    Buffer.from('ville;prix\nNice;12\n'),
+    Buffer.from('x\ty\n1\t2\n'),
+    Buffer.from('PAR1prixPAR1'),
+  ]
+  const files = [
+    { name: 'ventes', size: parts[0].length, format: 'csv' },
+    { name: 'taxes', size: parts[1].length, format: 'tsv' },
+    { name: 'villes', size: parts[2].length },
+  ]
+  for (const format of [undefined, 'parquet', '../csv', 'json', true, null]) {
+    const bad = frame({ version, files: [{ ...files[0], format }] }, [parts[0]])
+    assert.equal((await api.post(bad)).status, 400)
+  }
+  for (const file of [
+    { ...files[0], path: 'nom.csv' },
+    { ...files[0], name: 'nom.csv' },
+    { ...files[0], size: 0 },
+  ]) {
+    assert.equal(
+      (await api.post(frame({ version, files: [file] }, file.size ? [parts[0]] : []))).status,
+      400,
+    )
+  }
+  assert.equal((await api.post(frame({ version, files: [{ ...files[0], size: MiB + 1 }] }))).status, 413)
+  assert.equal((await api.post(frame({ version, files }, parts))).status, 200)
+  assert.equal(api.jobs.length, 1)
+  const [job] = api.jobs
+  assert.deepEqual(JSON.parse(job.stdin.toString()), {
+    language: 'duckdb',
+    source: request.source,
+    inputs: {},
+    files: ['ventes', 'taxes', 'villes'],
+    fileFormats: { ventes: 'csv', taxes: 'tsv' },
+  })
+  for (const [i, file] of job.files.entries()) {
+    assert.ok(file.path.endsWith('/' + i + '.' + (files[i].format ?? 'parquet')))
+    await assert.rejects(lstat(file.path), { code: 'ENOENT' })
+  }
+})
+
+test('un diagnostic de lecture CSV restitue le numéro de ligne sans ses données', async (t) => {
+  const env = { TRAME_RUNNERS: JSON.stringify([{ ...configuration, csvFiles: true }]) }
+  const { version } = profiles(env)[0]
+  let error = ''
+  const api = await listen(t, { env, execute: async () => json({ error }) })
+  const part = Buffer.from('prix\n12\n')
+  const files = [{ name: 'ventes', size: part.length, format: 'csv' }]
+  const run = async () => (await api.post(frame({ version, files }, [part]))).json()
+  error = 'ConversionException : CSV Error on Line: 3\nOriginal Line: champ privé'
+  assert.match((await run()).error, /ligne 3\./)
+  for (error of [
+    error,
+    'Error when sniffing file /inputs/ventes.csv : privé',
+    'Invalid unicode privé',
+    'Could not convert privé',
+  ]) {
+    assert.doesNotMatch((await run()).error, /privé|Original Line|\/inputs\//)
+  }
+  error = 'Binder Error: unknown column total'
+  assert.deepEqual(await run(), { error })
+})
+
 test('un second calcul est refusé tant que le premier est actif puis accepté après annulation', async (t) => {
   let running: AbortSignal | undefined
   const api = await listen(t, {

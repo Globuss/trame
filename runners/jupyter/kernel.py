@@ -42,11 +42,12 @@ def result_bundle(value):
 
 
 def bind(encoded):
-    inputs, files = json.loads(encoded)
+    inputs, files, formats = json.loads(encoded)
     if files:
         import duckdb
-        for name in files:
-            inputs[name] = duckdb.read_parquet("/inputs/" + name + ".parquet")
+        tables = runpy.run_path("/opt/trame/tables.py")
+        for name, path in tables["file_paths"](files, formats).items():
+            inputs[name] = tables["relation"](duckdb, path)
     get_ipython().user_ns.update(inputs)
 
 
