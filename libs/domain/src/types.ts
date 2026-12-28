@@ -1,4 +1,4 @@
-import type { CellLanguage } from '../../execution-contract/src'
+import type { CellLanguage, FunctionReference } from '../../execution-contract/src'
 
 export type Language = CellLanguage
 export type CellType = Language | 'markdown' | 'data' | 'chart' | 'parameter'
@@ -16,7 +16,7 @@ export interface Cell {
   engine?: 'sqlite' | 'duckdb'
   /** Placeholder only. File handles belong to a live session. */
   parquet?: true
-  bindings?: { cellId: string; name: string; alias: string }[]
+  bindings?: FunctionReference[]
 }
 
 export interface Notebook {

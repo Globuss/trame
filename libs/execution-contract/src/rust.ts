@@ -1,3 +1,5 @@
+import type { PublishedFunction } from './functions'
+
 // Le ticket reste privé à l'onglet. Seuls les noms des fonctions choisies
 // font partie du carnet, jamais le module ni les entrées de sa compilation.
 export type RustLink = { namespace: string; names: string[]; ticket: string }
@@ -7,10 +9,7 @@ export const MAX_RUST_FUNCTIONS = 32
 
 const scalars = ['i32', 'u32', 'f32', 'f64', 'bool'] as const
 type Scalar = (typeof scalars)[number]
-export type RustFunction = {
-  name: string
-  signature: string
-  documentation: string
+export type RustFunction = PublishedFunction & {
   params: (Scalar | '&[f64]')[]
   returns: Scalar | 'str' | 'String'
 }

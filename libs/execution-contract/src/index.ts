@@ -1,3 +1,4 @@
+export * from './functions'
 export * from './identifiers'
 export * from './instructions'
 export * from './python'
