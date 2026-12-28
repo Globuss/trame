@@ -156,7 +156,9 @@ Les numéros commencent à 1 pour chaque cellule et chaque session. Le texte de 
 
 ### Fonctions partagées
 
-Dans le navigateur, exécuter une cellule Python qui définit une fonction autonome, puis choisir **Utiliser en TypeScript** ou saisir `@` dans une cellule JavaScript ou TypeScript. La suggestion indique la signature, la source et sa version. L’appel reste lié à la cellule, une modification de celle-ci impose une nouvelle exécution. Le moteur Python de l’appelant reconstruit uniquement la définition admise et exécute la fonction avec les arguments fournis. Le résultat de la cellule productrice n’est pas transmis automatiquement quand on lui emprunte une fonction. Les [règles du pont Python](./libs/kernels/README.md) détaillent les limites de cette première version.
+Dans le navigateur ou avec un profil Podman **Analyse** ou **Jupyter** à jour, exécuter une cellule Python qui définit une fonction autonome, puis choisir **Utiliser en TypeScript** ou saisir `@` dans une cellule JavaScript ou TypeScript. La suggestion indique la signature, la source et sa version. L’appel reste lié à la cellule, une modification de celle-ci impose une nouvelle exécution. Le moteur Python de l’appelant reconstruit uniquement la définition admise et exécute la fonction avec les arguments fournis. Le résultat de la cellule productrice n’est pas transmis automatiquement quand on lui emprunte une fonction. Les [règles du pont Python](./libs/kernels/README.md) détaillent les limites de cette première version.
+
+Pour vérifier un changement d’environnement, ouvrir **De Python à TypeScript** et exécuter `commande` dans le navigateur. Passer à **Podman (Analyse)** ou **Podman (Jupyter)** et relancer `commande`. Trame recalcule `tarifs`, puis TypeScript appelle `total(150, 4)` et renvoie `600`. La liaison existante suffit. Pour mettre à jour un ancien profil, voir [les fonctions Python sous Podman](./runners/README.md#fonctions-python).
 
 ## Transmettre un travail
 

@@ -1,4 +1,9 @@
-import { isKernelLanguage, isRustManifest, MAX_RUST_TICKET } from '@trame/execution-contract'
+import {
+  isKernelLanguage,
+  isPythonManifest,
+  isRustManifest,
+  MAX_RUST_TICKET,
+} from '@trame/execution-contract'
 import { KernelCellError } from '../application/interactiveKernels'
 import {
   RunnerRequestError,
@@ -11,13 +16,16 @@ import { validateResult } from '@trame/kernels'
 import { encode } from './encode'
 
 function validCapabilities(profile: RunnerProfile) {
-  if (
-    profile.rustFunctions !== undefined &&
-    (profile.rustFunctions !== true ||
-      !profile.languages.includes('rust') ||
-      !profile.languages.some((lang) => lang === 'typescript' || lang === 'javascript'))
-  )
-    return false
+  for (const language of ['python', 'rust'] as const) {
+    const enabled = profile[`${language}Functions`]
+    if (
+      enabled !== undefined &&
+      (enabled !== true ||
+        !profile.languages.includes(language) ||
+        !profile.languages.some((lang) => lang === 'typescript' || lang === 'javascript'))
+    )
+      return false
+  }
   if (
     profile.reuseParquet !== undefined &&
     (profile.reuseParquet !== true || !profile.languages.includes('duckdb'))
@@ -50,6 +58,22 @@ function httpFailure(status: number, message?: unknown) {
   const detail = typeof message === 'string' ? message.trim().slice(0, 2048) : ''
   const reason = detail || fallback[status] || 'Le service de calcul a rejeté la requête.'
   return new RunnerRequestError(status, 'HTTP ' + status + '. ' + reason)
+}
+
+function readFunctions(value: unknown, { language, session }: Calculation, profile: RunnerProfile) {
+  if (value === undefined) return
+  if (language === 'rust') {
+    if (!isRustManifest(value)) throw new Error('Signatures de fonctions Rust invalides.')
+    return profile.rustFunctions ? value : undefined
+  }
+  if (
+    language !== 'python' ||
+    !profile.pythonFunctions ||
+    (session && !['open', 'run'].includes(session.action))
+  )
+    throw new Error('Signatures de fonctions inattendues.')
+  if (!isPythonManifest(value)) throw new Error('Signatures de fonctions Python invalides.')
+  return value
 }
 
 export class HttpRunners implements RunnerGateway {
@@ -121,12 +145,11 @@ export class HttpRunners implements RunnerGateway {
     if (!data || typeof data.stdout !== 'string' || !Object.hasOwn(data, 'value'))
       throw new Error('Réponse de calcul invalide.')
     const rust = calculation.language === 'rust'
-    if (data.functions !== undefined && (!rust || !isRustManifest(data.functions)))
-      throw new Error('Signatures de fonctions Rust invalides.')
+    const functions = readFunctions(data.functions, calculation, profile)
     const result = validateResult({
       value: data.value,
       stdout: data.stdout,
-      ...(profile.rustFunctions && data.functions && { functions: data.functions }),
+      ...(functions && { functions }),
     })
     if (rust && typeof data.ticket === 'string' && data.ticket.length <= MAX_RUST_TICKET)
       return { ...result, ticket: data.ticket }

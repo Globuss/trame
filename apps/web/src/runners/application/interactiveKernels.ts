@@ -24,13 +24,13 @@ export class InteractiveKernels {
     const id = active ?? crypto.randomUUID()
     this.ids.set(language, id)
     try {
-      const { value, stdout } = await this.gateway.execute(
+      const { value, stdout, functions } = await this.gateway.execute(
         this.profile,
         { ...request, session: { id, action: active ? 'run' : 'open' } },
         signal,
       )
       signal.throwIfAborted()
-      return { value, stdout }
+      return { value, stdout, ...(functions && { functions }) }
     } catch (error) {
       // Ne jamais recommencer une cellule ou redémarrer un noyau expiré en silence.
       if (!active && !(error instanceof KernelCellError) && this.ids.get(language) === id)

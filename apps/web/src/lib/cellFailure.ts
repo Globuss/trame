@@ -1,5 +1,6 @@
 import type { Cell } from '@trame/domain'
 import { RunnerRequestError } from '../runners/application/execution'
+import { callsPython, isRustBinding } from '../runners/application/capabilities'
 import { types } from './templates'
 
 export type Diagnostic = { title: string; hint: string }
@@ -67,8 +68,20 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
   }
   if (cell.type === 'rust' && detail.startsWith('Compilation Rust impossible.'))
     return rustCompilation(detail)
-  if (cell.bindings?.some((binding) => binding.alias.includes('.'))) {
-    if (/module Rust|n’est plus disponible/.test(detail))
+  if (callsPython(cell)) {
+    if (detail.startsWith('La fonction Python « '))
+      return {
+        title: 'Fonction Python indisponible',
+        hint: 'Vérifiez que la fonction est autonome, relancez sa définition puis liez-la avec @.',
+      }
+    if (detail.startsWith('Erreur dans la fonction Python « '))
+      return {
+        title: 'Appel Python impossible',
+        hint: 'Vérifiez les arguments et le détail de l’erreur dans la cellule en vue Édition.',
+      }
+  }
+  if (cell.bindings?.some(isRustBinding)) {
+    if (detail.includes('module Rust') || detail.startsWith('La fonction Rust « '))
       return {
         title: 'Fonction Rust indisponible',
         hint: 'Relancez la cellule Rust puis vérifiez la fonction liée avec @.',

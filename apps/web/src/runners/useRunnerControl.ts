@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import type { Cell } from '@trame/domain'
 import type { Session } from '@/lib/session'
+import { executionBlocks } from '@/lib/executionPlan'
 import { IsolatedExecution, type RunnerProfile } from './application/execution'
-import { compatibleProfiles, missingKernel } from './application/capabilities'
+import { browserCompatible, callsPython, compatibleProfiles } from './application/capabilities'
 import { HttpRunners } from './infrastructure/http'
 
 const gateway = new HttpRunners()
@@ -55,12 +56,13 @@ export function useRunnerControl(session: Session, inline = false) {
   const [open, setOpen] = useState(false)
   const [selection, choose] = useState<string>()
   const { catalog, ready } = useCatalog(open)
+  const blocked = open && executionBlocks(doc)
+  const cells = blocked && blocked.size ? doc.cells.filter((c) => !blocked.has(c.id)) : doc.cells
   const recommended =
     inline && open && catalog.data?.available
-      ? compatibleProfiles(doc.cells, catalog.data.profiles)[0]
+      ? compatibleProfiles(cells, catalog.data.profiles)[0]
       : undefined
-  const preferred =
-    inline && open && doc.cells.every((c) => !missingKernel(c)) ? 'browser' : recommended?.version
+  const preferred = inline && open && browserCompatible(cells) ? 'browser' : recommended?.version
   const chosen = selection ?? preferred ?? environment?.version ?? 'browser'
   const selected = catalog.data?.profiles.find((p) => p.version === chosen)
   const unavailable = chosen !== 'browser' && (!selected || !ready)
@@ -80,6 +82,7 @@ export function useRunnerControl(session: Session, inline = false) {
     choose,
     chosen,
     selected,
+    missingPythonCalls: !!(open && selected && !selected.pythonFunctions && cells.some(callsPython)),
     disabled: !!running || unavailable || chosen === (environment?.version ?? 'browser'),
     show: () => {
       choose(undefined)

@@ -21,8 +21,7 @@ export class RustBuilds {
     const modules = new Map<string, RustLink>()
     for (const { alias, name, source, cellId } of bindings) {
       const namespace = alias.split('.')[0]
-      if (alias !== namespace + '.' + name)
-        throw new Error('Les appels de fonctions Python nécessitent le navigateur.')
+      if (alias !== namespace + '.' + name) throw new Error('Nom de fonction Rust invalide.')
       const ticket = this.get(source)
       if (!ticket)
         throw new Error(

@@ -16,7 +16,13 @@ import type { Session } from '@/lib/session'
 import { useRunnerControl, useRunWithProfile } from './useRunnerControl'
 import { callsPython, interactiveLabels, labels, missingKernel } from './application/capabilities'
 import type { RunnerProfile } from './application/execution'
-import { KernelHelpNotice, parquetNotice } from './profileNotices'
+import {
+  KernelHelpNotice,
+  functionNotice,
+  parquetNotice,
+  pythonNotice,
+  unavailableNotice,
+} from './profileNotices'
 
 export function RunnerControl({ session, inline = false }: { session: Session; inline?: boolean }) {
   const {
@@ -29,6 +35,7 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
     choose,
     chosen,
     selected,
+    missingPythonCalls,
     disabled,
     show,
     apply,
@@ -95,11 +102,15 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
               Le serveur local recevra le code exécuté et ses entrées liées. {parquetNotice(selected)}
             </p>
             <KernelHelpNotice profile={selected} />
+            {missingPythonCalls && (
+              <p role="status" className="text-warning">
+                Ce profil ne permet pas les appels Python de ce carnet. Pour les activer, reconstruisez
+                les images Podman puis redémarrez Trame.
+              </p>
+            )}
             <p className="text-muted-foreground">
-              {selected.rustFunctions &&
-                'Les cellules JavaScript et TypeScript peuvent appeler les fonctions Rust. '}
-              Les appels de fonctions Python nécessitent le navigateur. Utilisez uniquement des carnets
-              de confiance.
+              {functionNotice(selected)} {selected.pythonFunctions && pythonNotice} Utilisez uniquement
+              des carnets de confiance.
             </p>
           </div>
         )}
@@ -195,6 +206,7 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
     session,
     cells,
   )
+  const needsPythonFunctions = cells.some(callsPython)
   const required = cells.map((cell) => missingKernel(cell)).find((language) => language)
   return (
     <ConditionalDialog onClose={close}>
@@ -209,11 +221,7 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
         <CatalogStatus catalog={catalog} />
         {ready && !selected && (
           <p role="status" className={ui.muted}>
-            {cells.some(callsPython)
-              ? 'Les appels de fonctions Python exigent le navigateur. Transmettez le résultat de la fonction à la place.'
-              : cells.some((cell) => cell.bindings?.length)
-                ? 'Aucun profil compatible avec ces fonctions Rust. Reconstruisez les images Podman puis redémarrez Trame.'
-                : 'Aucun profil ne couvre ce calcul et ses entrées. Vérifiez les langages disponibles sur le serveur.'}
+            {unavailableNotice(cells, catalog.data?.profiles ?? [])}
           </p>
         )}
         {selected &&
@@ -228,12 +236,14 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
               Profil {selected.label}
             </p>
           ))}
-        {selected && (parquet || selected.reuseParquet || interactiveLabels(selected)) && (
-          <div className={ui.muted}>
-            {(parquet || selected.reuseParquet) && <p>{parquetNotice(selected)}</p>}
-            <KernelHelpNotice profile={selected} />
-          </div>
-        )}
+        {selected &&
+          (parquet || selected.reuseParquet || interactiveLabels(selected) || needsPythonFunctions) && (
+            <div className={ui.muted}>
+              {needsPythonFunctions && <p>{pythonNotice}</p>}
+              {(parquet || selected.reuseParquet) && <p>{parquetNotice(selected)}</p>}
+              <KernelHelpNotice profile={selected} />
+            </div>
+          )}
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">Annuler</Button>

@@ -54,17 +54,26 @@ function pythonParquet(cells: Cell[]) {
   )
 }
 
+export function browserCompatible(cells: Cell[]) {
+  return !cells.some((cell) => missingKernel(cell)) && !pythonParquet(cells)
+}
+
+export function isRustBinding(binding: { alias: string }) {
+  return binding.alias.includes('.')
+}
+
 export function callsPython(cell: Cell) {
-  return cell.bindings?.some((binding) => !binding.alias.includes('.'))
+  return cell.bindings?.some((binding) => !isRustBinding(binding))
 }
 
 export function compatibleProfiles(cells: Cell[], profiles: RunnerProfile[]) {
-  if (cells.some(callsPython)) return []
-  const needsRustFunctions = cells.some((cell) => cell.bindings?.length)
+  const needsPythonFunctions = cells.some(callsPython)
+  const needsRustFunctions = cells.some((cell) => cell.bindings?.some(isRustBinding))
   const needsFiles = cells.some((cell) => cell.parquet)
   const needsPythonFiles = needsFiles && pythonParquet(cells)
   return profiles.filter(
     (profile) =>
+      (!needsPythonFunctions || profile.pythonFunctions) &&
       (!needsRustFunctions || profile.rustFunctions) &&
       (!needsFiles || profile.maxFileMiB > 0) &&
       (!needsPythonFiles || profile.capabilities?.python?.parquet) &&
@@ -95,19 +104,20 @@ export function checkProfile(plan: Cell[], profile?: RunnerProfile, interactive 
       )
   }
   for (const cell of plan) {
-    if (
-      cell.bindings?.length &&
-      new Set(cell.bindings.filter((b) => b.alias.includes('.')).map((b) => b.cellId)).size >
-        MAX_RUST_MODULES
-    )
+    const rust = cell.bindings?.filter(isRustBinding)
+    if (rust?.length && new Set(rust.map((b) => b.cellId)).size > MAX_RUST_MODULES)
       throw new Error(
         'Dans « ' + cell.name + ' », limitez les appels aux fonctions de quatre cellules Rust.',
       )
-    if (profile && callsPython(cell))
+    if (profile && !profile.pythonFunctions && callsPython(cell)) {
+      const remedy = browserCompatible(plan)
+        ? 'Choisissez le navigateur ou reconstruisez les images Podman puis redémarrez Trame.'
+        : 'Reconstruisez les images Podman puis redémarrez Trame.'
       throw new Error(
-        'Les appels de fonctions Python nécessitent le navigateur. Vérifiez « ' + cell.name + ' ».',
+        `Le profil « ${profile.label} » ne permet pas les appels Python de « ${cell.name} ». ${remedy}`,
       )
-    if (profile && cell.bindings?.length && !profile.rustFunctions)
+    }
+    if (profile && rust?.length && !profile.rustFunctions)
       throw new Error(
         'Choisissez un profil qui permet les appels de fonctions Rust ou reconstruisez les images Podman.',
       )

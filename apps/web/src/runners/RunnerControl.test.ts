@@ -53,6 +53,28 @@ function prompt(catalog: Catalog, cells: Cell[] = [rust], refresh = false) {
 }
 
 describe('Autorisation au premier calcul', () => {
+  it('oriente vers un profil capable d’appeler Python quand le carnet requiert aussi Rust', () => {
+    const source = makeCell('python', 'tarifs', 'def total(): return 42')
+    const caller = makeCell('typescript', 'commande', 'total()', [source.id])
+    caller.bindings = [{ cellId: source.id, name: 'total', alias: 'total' }]
+    const cells = [rust, source, caller]
+    const old: RunnerProfile = { ...profile, languages: ['rust', 'python', 'typescript'] }
+    const current: RunnerProfile = {
+      ...old,
+      pythonFunctions: true,
+      label: 'Mixte',
+      version: 'b'.repeat(64),
+    }
+    const catalog = { available: true, enabled: true, profiles: [old] }
+    expect(prompt(catalog, cells)).toContain('Reconstruisez les images Podman')
+    const html = prompt({ ...catalog, profiles: [old, current] }, cells)
+    expect(html).toContain('Profil Mixte')
+    expect(html).toContain('code complet de sa cellule')
+    expect(html).not.toContain('def total')
+    expect(html).toContain('Autoriser et exécuter')
+    expect(html).not.toContain('navigateur')
+  })
+
   it('explique au premier calcul R les suggestions sur demande et la réutilisation des fichiers', () => {
     const kernel = { interactive: true, inspection: true, completion: true }
     const interactive: RunnerProfile = {

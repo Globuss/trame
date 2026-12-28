@@ -5,22 +5,46 @@ import type { Calculation, RunnerProfile } from '../application/execution'
 // Laisser une partie de chaque image à React, aux événements et au rendu.
 const sliceMs = 4
 
-export async function encode(profile: RunnerProfile, request: Calculation, signal: AbortSignal) {
-  signal.throwIfAborted()
-  const { language, source, inputs, files } = request
-  const attachments = Object.entries(files)
-  const fragments = encodeRequestInputs({
+// Une source Python par cellule liée, même si plusieurs fonctions sont appelées.
+function* linkedInputs({
+  language,
+  source,
+  inputs,
+  files,
+  pythonBindings,
+}: Calculation): Generator<BlobPart> {
+  if (pythonBindings?.length) {
+    yield ',"pythonBindings":['
+    for (const [index, group] of pythonBindings.entries()) {
+      if (index) yield ','
+      yield JSON.stringify(group)
+    }
+    yield ']'
+  }
+  yield ',"inputs":{'
+  for (const { key, data } of encodeRequestInputs({
     language,
     source,
     inputs,
-    files: attachments.length ? files : undefined,
-  })
+    bindings: pythonBindings,
+    files: Object.keys(files).length ? files : undefined,
+  })) {
+    yield key
+    yield data
+  }
+  yield '}}'
+}
+
+export async function encode(profile: RunnerProfile, request: Calculation, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const { language, source, files } = request
+  const attachments = Object.entries(files)
   const parts: BlobPart[] = []
   let start = performance.now()
-  for (const { key, data } of fragments) {
-    parts.push(key, data)
+  for (const fragment of linkedInputs(request)) {
+    parts.push(fragment)
     if (performance.now() - start >= sliceMs) {
-      // Une vraie tâche permet au navigateur de traiter un arrêt entre deux tables.
+      // Une vraie tâche permet au navigateur de traiter un arrêt entre deux sources.
       await new Promise<void>((resume) => setTimeout(resume, 0))
       signal.throwIfAborted()
       start = performance.now()
@@ -37,8 +61,8 @@ export async function encode(profile: RunnerProfile, request: Calculation, signa
     source,
     files: attachments.map(([name, file]) => ({ name, size: file.size })),
   })
-  // Ajouter le champ inputs avant l'accolade finale sans réencoder les valeurs.
-  const metadata = new Blob([header.slice(0, -1), ',"inputs":{', ...parts, '}}'])
+  // Assembler les sources et entrées avant l'accolade finale, sans réencoder les valeurs.
+  const metadata = new Blob([header.slice(0, -1), ...parts])
   if (metadata.size > MAX_METADATA) throw new Error('Le bloc de calcul dépasse 12 Mio.')
   const size = new ArrayBuffer(4)
   new DataView(size).setUint32(0, metadata.size)

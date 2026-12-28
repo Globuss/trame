@@ -93,13 +93,15 @@ session.dispose()
 
 Le cinquième argument de `run` sélectionne les fonctions issues des dépendances directes. L’appelant doit utiliser la source de l’exécution réussie et écarter les résultats périmés. Un alias ne peut pas porter le nom d’une entrée JSON ou d’une autre fonction liée.
 
-Le worker JavaScript ou TypeScript charge Pyodide à la première liaison et analyse à nouveau l’arbre syntaxique Python. Il compile chaque définition admise dans un espace distinct. Les autres instructions de la cellule, par exemple un `print` ou un calcul, ne sont jamais rejouées. Dans QuickJS, chaque rappel est limité à une fonction et échange des chaînes JSON. Les fonctions sont révoquées après la cellule, même si le script en a conservé une copie en mode interactif.
+Dans le navigateur, le worker JavaScript ou TypeScript charge Pyodide à la première liaison et analyse à nouveau l’arbre syntaxique Python. Il compile chaque définition admise dans un espace distinct. Les autres instructions de la cellule, par exemple un `print` ou un calcul, ne sont jamais rejouées. Dans QuickJS, chaque rappel est limité à une fonction et échange des chaînes JSON. Les fonctions sont révoquées après la cellule, même si le script en a conservé une copie en mode interactif.
+
+Avec [Podman](../../runners/README.md#fonctions-python), Node communique avec CPython dans le conteneur de la cellule appelante. Les deux modes utilisent le même [analyseur des fonctions autonomes](./src/standalone.py).
 
 ### Sous-ensemble pris en charge
 
 - Utiliser des définitions synchrones en tête de module, des arguments positionnels et des valeurs par défaut scalaires littérales. Les annotations simples comme `int`, `float`, `str`, `list[dict]` ou `int | None` sont facultatives. Elles décrivent la signature sans imposer de validation de types.
 - Les noms commencent par une minuscule ASCII et contiennent ensuite des lettres ASCII, des chiffres ou des traits de soulignement. Longueur maximale de 64 caractères pour le nom et de 160 pour l’alias. Les mots réservés et certains noms globaux JavaScript sont exclus.
-- Le filtre accepte notamment les calculs, conditions, boucles `for`, compréhensions, indexations et quelques opérations courantes comme `len`, `sum`, `round` et `dict.get`. La liste complète est dans `src/python-bridge.ts`. Un import, un décorateur, une fermeture, une variable globale, une autre fonction utilisateur ou une définition en double rendent la fonction inéligible. Passer les données nécessaires comme arguments.
+- Le filtre accepte notamment les calculs, conditions, boucles `for`, compréhensions, indexations et quelques opérations courantes comme `len`, `sum`, `round` et `dict.get`. La liste complète est dans `src/standalone.py`. Un import, un décorateur, une fermeture, une variable globale, une autre fonction utilisateur ou une définition en double rendent la fonction inéligible. Passer les données nécessaires comme arguments.
 - Les arguments et retours doivent être sérialisables en JSON. Les valeurs sont copiées. Pour les entiers hors de la plage exacte de JavaScript, utiliser des chaînes. Un appel invalide lève une exception JavaScript.
 - Maximum de 64 liaisons par cellule et 8 Mio pour les sources Python cumulées, envoyées une seule fois par cellule productrice. Chaque appel accepte 2 Mio d’arguments et 2 Mio de retour. Le catalogue est limité à 64 fonctions et 64 Kio par producteur, avec 512 caractères par signature ou extrait de documentation.
 

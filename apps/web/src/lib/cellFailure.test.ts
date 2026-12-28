@@ -4,6 +4,19 @@ import { makeCell } from './templates'
 import { diagnose } from './cellFailure'
 
 describe('Messages de calcul', () => {
+  it('identifie une erreur Python dans un appel mixte sans publier les arguments', () => {
+    const cell = makeCell('typescript', 'commande', 'total(finance.prix())')
+    cell.bindings = [
+      { cellId: 'montants', name: 'prix', alias: 'finance.prix' },
+      { cellId: 'tarifs', name: 'total', alias: 'total' },
+    ]
+    const info = diagnose(cell, new Error('Erreur dans la fonction Python « total ». Valeur privée'))
+    expect(info.title).toBe('Appel Python impossible')
+    expect(JSON.stringify(info)).not.toContain('privée')
+    const missing = new Error('La fonction Python « total » n’est plus disponible dans « tarifs ».')
+    expect(diagnose(cell, missing).title).toBe('Fonction Python indisponible')
+  })
+
   it.each([
     [
       'rust',

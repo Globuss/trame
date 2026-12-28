@@ -38,7 +38,15 @@ Le script écrit les **identifiants locaux** des images construites dans `.runne
 
 Le profil **Analyse** propose Python, SQLite, DuckDB, JavaScript, TypeScript et Rust. Les scripts Node sont synchrones et TypeScript est transformé sans contrôle de types. Laisser une expression à la fin de la cellule pour transmettre son résultat. En Python, la dernière expression peut notamment être un DataFrame pandas. Chaque moteur reçoit les entrées nommées par le graphe. Les paramètres SQL sont des tables à une colonne `value`.
 
-Dans **Environnement**, sélectionner un profil et autoriser son utilisation pour le carnet ouvert. Le changement vide les résultats courants et la référence de comparaison. Les révisions déjà enregistrées gardent leur provenance. Le choix n’est ni exporté avec le document ni réactivé lors d’une restauration. Les appels directs de fonctions Python depuis TypeScript restent réservés au navigateur. Les profils peuvent aussi proposer des sessions interactives. Les plans incompatibles sont refusés avant le premier calcul, sans repli automatique.
+Dans **Environnement**, sélectionner un profil et autoriser son utilisation pour le carnet ouvert. Le changement vide les résultats courants et la référence de comparaison. Les révisions déjà enregistrées gardent leur provenance. Le choix n’est ni exporté avec le document ni réactivé lors d’une restauration. Les profils peuvent aussi proposer des sessions interactives. Les plans incompatibles sont refusés avant le premier calcul, sans repli automatique.
+
+## Fonctions Python
+
+**Analyse** et **Jupyter** permettent les appels de fonctions Python autonomes depuis JavaScript et TypeScript. Dans le carnet **De Python à TypeScript**, lancer `commande` pour retrouver le montant `600`. Si le profil est trop ancien, reconstruire avec `npm run build` puis `npm run runners:build` (ajouter `-- --jupyter` pour garder Jupyter). Redémarrer le serveur avec `npm run start:podman` et recharger l’interface après sauvegarde. Le carnet garde ses liaisons.
+
+Le producteur publie les signatures disponibles après un calcul réussi. Le conteneur de l’appelant reçoit le code complet de chaque cellule Python liée une seule fois ainsi que les noms et alias choisis. Le [module partagé](../libs/kernels/src/standalone.py) analyse cette source et recompile uniquement les définitions admises. La valeur de sortie, les journaux et la mémoire du producteur restent séparés. Une fonction qui lit une variable de session ou un module importé doit être adaptée. Passer les données en arguments ou transmettre le résultat de la cellule.
+
+Dans l’image Node, [un processus CPython](node/bridge.py) lance Node avec ses permissions restreintes et reste disponible pour la durée de la cellule. Les appels synchrones utilisent un canal local privé entre les deux processus. Les valeurs sont copiées en JSON, dans la limite de 2 Mio par sens et par appel. Pour traiter de nombreuses lignes, préférer un seul appel sur une liste à un appel par ligne. Le temps et la mémoire des deux processus sont comptés dans les limites du même conteneur. Aucun conteneur supplémentaire n’est créé à chaque appel.
 
 ## Sessions Jupyter
 
@@ -101,6 +109,7 @@ TRAME_RUNNERS="$(cat .runners.custom.local)" npm start
 | `id`, `label` | Identifiant unique en minuscules, chiffres et tirets commençant par une lettre. Libellé public de 60 caractères maximum. |
 | `images` | Un identifiant local `sha256:` suivi de 64 chiffres hexadécimaux par moteur autorisé. Noms possibles `python`, `sql`, `duckdb`, `javascript`, `typescript`, `rust`, `r`. |
 | `jupyter` | Liste facultative de moteurs parmi `python` et `r`, avec les images interactives correspondantes. Une image Python de ce profil doit aussi prendre en charge les montages Parquet. |
+| `pythonFunctions` | Option `true` pour les fonctions Python autonomes. Requiert des images Python et Node compatibles. Les profils qui omettent cette option continuent de prendre en charge les échanges de valeurs. |
 | `rustFunctions` | Option `true` pour les appels directs depuis JavaScript ou TypeScript. Requiert les images Rust et Node compatibles. Omettre pour un profil limité au partage des valeurs. |
 | `reuseParquet` | Option `true` pour garder temporairement le dernier lot de fichiers. Nécessite DuckDB. Omettre pour supprimer les fichiers après chaque lecture. |
 | `cpus` | 1 à 8, par défaut 1 |
@@ -122,10 +131,11 @@ Pour choisir une autre version de Node, construire une image compatible avec [le
 
 ### Extensions facultatives de la trame
 
+- `pythonBindings` regroupe les liaisons par cellule Python pour un appelant JavaScript ou TypeScript. Chaque groupe contient `source` et un dictionnaire `names` associant chaque alias au nom d’origine. Les sources Python sont limitées à 2 Mio chacune et 8 Mio au total. Les liaisons Python et Rust partagent un plafond de 64 fonctions. Sur les profils compatibles, le serveur ajoute `pythonFunctions: true` à l’entrée du moteur Python pour demander ses signatures dans le champ `functions`. Le serveur contrôle les noms, formats et tailles sans interpréter de code Python.
 - `session` contient un identifiant UUID v4 aléatoire et une action. Les actions `open` et `run` exécutent une cellule, `complete` et `inspect` prennent un curseur en points de code Unicode, `close` libère la session. Une requête par ligne sur le flux JSON du conteneur. Chaque moteur est lié à une version de profil. La session expire après 10 minutes d’inactivité ou 30 minutes au total. HTTP 410 indique qu’il faut repartir d’une session vide. Le client ne rejoue jamais le code d’un kernel expiré.
 - `parquet` contient un autre UUID v4 et une action. `store` dépose les fichiers. `read` reprend les mêmes fichiers dans le même ordre sous des noms de table éventuellement différents, sans envoyer les octets. `close` demande la suppression. Le client conserve une référence au dernier lot du carnet, vérifie l’identité des objets File et redépose un lot expiré uniquement si la lecture a été refusée avant exécution. Le serveur limite le stockage à quatre lots et demande la suppression après 10 minutes d’inactivité ou à la fermeture normale. Dans Python en mode reproductible, `@ventes` insère une relation DuckDB. Utiliser par exemple `ventes.aggregate("sum(prix)").fetchone()[0]`. En interactif, lier à la place une sortie SQL agrégée.
 - `rustModules` contient les tickets, alias de cellules et noms à lier pour JavaScript ou TypeScript uniquement. HTTP 412 indique un ticket expiré ou invalide.
-- Ces extensions sont mutuellement exclusives. Les identifiants restent en mémoire, hors des exports, du registre et des entrées du code utilisateur. Les traiter comme des secrets temporaires. Cette API locale ne fournit aucune authentification multiutilisateur.
+- Une cellule JavaScript ou TypeScript peut combiner `pythonBindings` et `rustModules` avec des alias distincts et une limite commune de 64 liaisons. Les autres extensions restent mutuellement exclusives. Les identifiants restent en mémoire, hors des exports, du registre et des entrées du code utilisateur. Les traiter comme des secrets temporaires. Cette API locale ne fournit aucune authentification multiutilisateur.
 
 ## Limites de sécurité
 

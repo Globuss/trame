@@ -94,8 +94,11 @@ function inputHint(type: Cell['type'], options: Cell[]) {
     return 'Avec Jupyter en mode reproductible, un fichier Parquet devient une relation DuckDB. Pour compter les lignes, utilisez ventes.count("*").fetchone()[0] en adaptant le nom.'
   if (type === 'rust')
     return 'Tapez @ pour ajouter une entrée sous la forme inputs["nom"]. Déclarez une fonction avec pub fn pour l’appeler depuis JavaScript ou TypeScript.'
-  if ((type === 'javascript' || type === 'typescript') && options.some((c) => c.type === 'rust'))
-    return 'Tapez @ dans l’éditeur pour choisir la valeur d’une cellule Rust ou ses fonctions.'
+  if (
+    (type === 'javascript' || type === 'typescript') &&
+    options.some((c) => c.type === 'rust' || c.type === 'python')
+  )
+    return 'Tapez @ dans l’éditeur pour choisir la valeur d’une cellule ou l’une de ses fonctions disponibles.'
   return 'Utilisez le nom de chaque entrée comme variable dans votre code.'
 }
 

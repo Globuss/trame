@@ -1,4 +1,6 @@
 import { KERNEL_IDLE_MS } from '@trame/execution-contract'
+import type { Cell } from '@trame/domain'
+import { callsPython, isRustBinding, labels } from './application/capabilities'
 import { shortcutText } from '@/lib/shortcuts'
 import type { RunnerProfile } from './application/execution'
 
@@ -27,6 +29,34 @@ export function parquetNotice(profile: RunnerProfile) {
     ' minutes d’inactivité.' +
     limit
   )
+}
+
+export function functionNotice(profile: RunnerProfile) {
+  const sources = [
+    profile.pythonFunctions && 'Python autonomes',
+    profile.rustFunctions && 'Rust',
+  ].filter(Boolean)
+  if (!sources.length) return ''
+  const callers = profile.languages
+    .filter((language) => language === 'javascript' || language === 'typescript')
+    .map((language) => labels[language])
+  return (
+    'En ' + callers.join(' et ') + ', vous pouvez appeler les fonctions ' + sources.join(' et ') + '.'
+  )
+}
+
+export const pythonNotice =
+  'Si vous liez une fonction Python, le moteur d’appel reçoit le code complet de sa cellule, sans ses résultats ni sa mémoire.'
+
+export function unavailableNotice(cells: Cell[], profiles: RunnerProfile[]) {
+  if (cells.some(callsPython) && !profiles.some((profile) => profile.pythonFunctions))
+    return 'Aucun profil ne permet les appels Python. Reconstruisez les images Podman puis redémarrez Trame.'
+  if (
+    cells.some((cell) => cell.bindings?.some(isRustBinding)) &&
+    !profiles.some((profile) => profile.rustFunctions)
+  )
+    return 'Aucun profil compatible avec ces fonctions Rust. Reconstruisez les images Podman puis redémarrez Trame.'
+  return 'Aucun profil ne couvre ce calcul et ses entrées. Vérifiez les langages disponibles sur le serveur.'
 }
 
 export function KernelHelpNotice({ profile }: { profile: RunnerProfile }) {

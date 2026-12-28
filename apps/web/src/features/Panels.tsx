@@ -470,9 +470,10 @@ function QuickGuide() {
       </p>
       <h3>Retrouver une valeur ou une fonction</h3>
       <p>
-        Ouvrez « Variables » ou choisissez « Versions » dans le menu du tableau ou du graphique. Dans le
-        navigateur, pour appeler une fonction Python autonome depuis TypeScript ou JavaScript, exécutez
-        sa définition puis sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Les
+        Ouvrez « Variables » ou choisissez « Versions » dans le menu du tableau ou du graphique. Pour
+        appeler une fonction Python autonome depuis TypeScript ou JavaScript, exécutez sa définition puis
+        sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Le navigateur et les profils
+        Podman compatibles utilisent cette définition, sans reprendre la mémoire de la session. Les
         fonctions qui utilisent un import ou une variable globale restent en Python.
       </p>
       <h3>Lire ou utiliser le carnet</h3>

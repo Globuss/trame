@@ -77,7 +77,9 @@ export function runCell(
       !output?.functions?.some((fn) => fn.name === binding.name)
     )
       throw new Error(
-        'La fonction « ' +
+        'La fonction ' +
+          (producer.type === 'python' ? 'Python' : 'Rust') +
+          ' « ' +
           binding.name +
           ' » n’est plus disponible dans « ' +
           producer.name +
