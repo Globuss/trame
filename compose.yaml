@@ -4,6 +4,19 @@ services:
     ports:
       - "127.0.0.1:3333:3333"
     init: true
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3333/api/health').then(r => process.exit(r.ok ? 0 : 1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     read_only: true
     cap_drop: [ALL]
     security_opt:

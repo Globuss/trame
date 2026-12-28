@@ -24,13 +24,16 @@ Avec Docker et Compose disponibles, libérer le port 3333 et lancer depuis la ra
 
 ```sh
 docker compose config --quiet
-docker compose up --build -d
+docker compose up --build --wait
+docker compose ps
 ```
 
 Ouvrir la même adresse [http://127.0.0.1:3333/](http://127.0.0.1:3333/). Pour arrêter et retirer le conteneur, utiliser `docker compose down`.
 
 - Le [Dockerfile](../../Dockerfile) définit `HOST=0.0.0.0` **dans le conteneur**. [Compose](../../compose.yaml) publie le port uniquement sur `127.0.0.1:3333`. Garder le même numéro de port des deux côtés pour le contrôle de l’en-tête HTTP `Host`.
 - Le processus s’exécute sous l’utilisateur `node`, avec un système de fichiers en lecture seule et sans volume de données. Compose retire toutes les capacités Linux, empêche l’acquisition de nouveaux privilèges et désactive la journalisation Docker.
+- Compose vérifie `/api/health` et limite ce service à un CPU, 512 Mio de mémoire et 128 tâches. L’état `healthy` indique que l’API répond. Les moteurs du navigateur utilisent les ressources du poste. Les profils Podman se lancent séparément avec `npm run start:podman` et ont leurs propres limites.
+- Le Dockerfile prépare les ressources Python, SQLite et DuckDB avant de copier les sources. Une modification de l’interface réutilise cette étape du cache. Les dépendances npm du serveur restent dans `dependencies`. Celles qui servent à construire l’interface sont dans `devDependencies` et leurs fichiers nécessaires sont intégrés à `dist/apps/web`.
 - Compose ne transmet aucune clé ni variable de fournisseur. La préparation de consignes fonctionne sans modèle. Pour utiliser Ollama installé sur le poste, privilégier le lancement par npm. L’adresse `127.0.0.1` vue depuis le conteneur désigne le conteneur lui-même.
 
 ### Vérifier le service
