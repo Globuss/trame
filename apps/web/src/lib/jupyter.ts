@@ -97,6 +97,7 @@ export function importJupyter(json: string, filename: string): { doc: Notebook; 
         bindings: saved.bindings as Cell['bindings'],
         engine: saved.engine as Cell['engine'],
         parquet: saved.parquet as Cell['parquet'],
+        delimited: saved.delimited as Cell['delimited'],
         disabled: saved.disabled as Cell['disabled'],
         images,
         type: saved.type as CellType,

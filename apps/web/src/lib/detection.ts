@@ -1,3 +1,4 @@
+import { linkedFormat } from '@trame/domain'
 import Papa from 'papaparse'
 import { SQLite } from '@codemirror/lang-sql'
 import { affectedCells, type Cell, type CellType, type Language, type Notebook } from '@trame/domain'
@@ -144,7 +145,7 @@ export function referenceCandidates(doc: Notebook, cell: Cell) {
     (candidate) =>
       candidate.type !== 'markdown' &&
       !excluded.has(candidate.id) &&
-      (!candidate.parquet || cell.type === 'sql' || cell.type === 'python'),
+      (!linkedFormat(candidate) || cell.type === 'sql' || cell.type === 'python'),
   )
 }
 

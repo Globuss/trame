@@ -165,9 +165,7 @@ describe('Désactiver une branche du carnet', () => {
     const run = vi.fn<KernelSession['run']>()
     const session = new Session(doc, false, { run, dispose: vi.fn() })
     disable(session, 'c')
-    await expect(session.attachParquet(cell, new File([], 'test.parquet'), 0)).rejects.toThrow(
-      /Réactivez/,
-    )
+    await expect(session.attachFile(cell, new File([], 'test.parquet'), 0)).rejects.toThrow(/Réactivez/)
     expect(run).not.toHaveBeenCalled()
   })
 })

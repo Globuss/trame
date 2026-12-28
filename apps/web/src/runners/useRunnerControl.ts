@@ -1,3 +1,4 @@
+import { linkedFormat } from '@trame/domain'
 import { useQuery } from '@tanstack/react-query'
 import { useState, useSyncExternalStore } from 'react'
 import type { Cell } from '@trame/domain'
@@ -40,7 +41,7 @@ export function useRunWithProfile(session: Session, cells: Cell[]) {
   const { running } = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
   const [selection, choose] = useState<string>()
   const { catalog, ready } = useCatalog(true)
-  const parquet = cells.some((cell) => cell.parquet)
+  const hasFiles = cells.some((cell) => linkedFormat(cell))
   const profiles = ready && catalog.data ? compatibleProfiles(cells, catalog.data.profiles) : []
   const selected = profiles.find((profile) => profile.version === selection) ?? profiles[0]
   function apply() {
@@ -48,7 +49,16 @@ export function useRunWithProfile(session: Session, cells: Cell[]) {
     session.setEnvironment(new IsolatedExecution(selected, gateway))
     return true
   }
-  return { catalog, ready, parquet, profiles, selected, choose, disabled: !!running || !selected, apply }
+  return {
+    catalog,
+    ready,
+    hasFiles,
+    profiles,
+    selected,
+    choose,
+    disabled: !!running || !selected,
+    apply,
+  }
 }
 
 export function useRunnerControl(session: Session, inline = false) {

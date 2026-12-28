@@ -128,12 +128,12 @@ describe('Actualiser les calculs liés à un fichier', () => {
     const other = makeCell('python', 'autre', '1')
     const { session, run, dispose } = open([data, query, other])
     session.setInteractive(true)
-    await session.attachParquet(data, new File(['A'], 'a.parquet'), 0)
+    await session.attachFile(data, new File(['A'], 'a.parquet'), 0)
     await session.run(query.id)
     await session.run(other.id)
     const previous = session.snapshot().results[other.id]
     const replacement = new File(['B'], 'b.parquet')
-    await session.attachParquet(data, replacement, 0)
+    await session.attachFile(data, replacement, 0)
     run.mockClear()
     dispose.mockClear()
     await session.refreshDependents(data.id)
@@ -148,7 +148,7 @@ describe('Actualiser les calculs liés à un fichier', () => {
     const data: Cell = { ...makeCell('data', 'ventes', ''), parquet: true }
     const calc = makeCell('python', 'calcul', 'ventes', [data.id])
     const { session, run } = open([data, calc])
-    await session.attachParquet(data, new File(['A'], 'a.parquet'), 0)
+    await session.attachFile(data, new File(['A'], 'a.parquet'), 0)
     await expect(session.refreshDependents(data.id)).rejects.toThrow(/Podman.*Python/)
     expect(run).toHaveBeenCalledOnce()
   })

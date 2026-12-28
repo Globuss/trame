@@ -157,7 +157,7 @@ describe('Exécution isolée dans une session', () => {
     const chart = makeCell('chart', 'graphique', '{}', [sql.id])
     const { session, browser, execute, runner } = setup([data, sql, chart])
     browser.run.mockResolvedValueOnce({ value: [{ prix: 7 }], stdout: '' })
-    await session.attachParquet(data, new File(['PAR1....PAR1'], 'local.parquet'), 0)
+    await session.attachFile(data, new File(['PAR1....PAR1'], 'local.parquet'), 0)
     session.setEnvironment(runner)
     await expect(session.previewChart(chart.id)).rejects.toThrow(/Exécutez la source/)
     expect(execute).not.toHaveBeenCalled()
@@ -171,7 +171,7 @@ describe('Exécution isolée dans une session', () => {
     session.setEnvironment(runner)
     const file = new File(['PAR1....PAR1'], 'nom-prive.parquet')
     execute.mockResolvedValueOnce({ value: [{ prix: 7 }], stdout: '' })
-    expect(await session.attachParquet(data, file, 0)).toBe(true)
+    expect(await session.attachFile(data, file, 0)).toBe(true)
     await session.run(sql.id)
     expect(execute.mock.calls.map(([, request]) => request.files)).toEqual([
       { source_parquet: file },

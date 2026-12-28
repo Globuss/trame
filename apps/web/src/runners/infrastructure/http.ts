@@ -32,6 +32,11 @@ function validCapabilities(profile: RunnerProfile) {
     (profile.reuseParquet !== true || !profile.languages.includes('duckdb'))
   )
     return false
+  if (
+    profile.csvFiles !== undefined &&
+    (profile.csvFiles !== true || !profile.languages.includes('duckdb'))
+  )
+    return false
   const { capabilities, languages } = profile
   if (capabilities === undefined) return true
   return (

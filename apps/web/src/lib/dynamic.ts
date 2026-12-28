@@ -1,3 +1,4 @@
+import { linkedLabel } from '@trame/domain'
 import { parseParameter, type Cell, type Notebook } from '@trame/domain'
 import type { Output } from './session'
 import type { Root, RootContent } from 'mdast'
@@ -68,7 +69,7 @@ export function displayCellValue(
   if (!out || out.stale) return 'Résultat à calculer (' + name + ')'
   if (out.error) return 'Calcul en erreur (' + name + ')'
   const description = referencedValue(out.value, ref)
-  return cell.parquet ? description + ' dans l’aperçu Parquet' : description
+  return linkedLabel(cell) ? description + ' dans l’aperçu ' + linkedLabel(cell) : description
 }
 // Interpolate only parsed text nodes. Results cannot introduce links, HTML or new Markdown.
 function visitReferences(root: Root, render: (expression: string, name: string) => string) {

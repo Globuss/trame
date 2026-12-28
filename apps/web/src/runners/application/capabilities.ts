@@ -1,3 +1,4 @@
+import { linkedFormat } from '@trame/domain'
 import type { Cell } from '@trame/domain'
 import {
   isKernelLanguage,
@@ -18,7 +19,7 @@ export const labels: Record<KernelLanguage, string> = {
 }
 
 function engine(cell: Cell) {
-  if (cell.parquet || cell.engine === 'duckdb') return 'duckdb'
+  if (linkedFormat(cell) || cell.engine === 'duckdb') return 'duckdb'
   return isKernelLanguage(cell.type) ? cell.type : undefined
 }
 
@@ -47,15 +48,15 @@ export function missingKernel(cell: Cell, profile?: RunnerProfile) {
   return supported ? undefined : language
 }
 
-function pythonParquet(cells: Cell[]) {
-  const files = new Set(cells.filter((c) => c.parquet).map((c) => c.id))
+function pythonLinkedFiles(cells: Cell[]) {
+  const files = new Set(cells.filter((c) => linkedFormat(c)).map((c) => c.id))
   return (
     files.size > 0 && cells.some((c) => c.type === 'python' && c.dependsOn.some((id) => files.has(id)))
   )
 }
 
 export function browserCompatible(cells: Cell[]) {
-  return !cells.some((cell) => missingKernel(cell)) && !pythonParquet(cells)
+  return !cells.some((cell) => missingKernel(cell)) && !pythonLinkedFiles(cells)
 }
 
 export function isRustBinding(binding: { alias: string }) {
@@ -69,13 +70,15 @@ export function callsPython(cell: Cell) {
 export function compatibleProfiles(cells: Cell[], profiles: RunnerProfile[]) {
   const needsPythonFunctions = cells.some(callsPython)
   const needsRustFunctions = cells.some((cell) => cell.bindings?.some(isRustBinding))
-  const needsFiles = cells.some((cell) => cell.parquet)
-  const needsPythonFiles = needsFiles && pythonParquet(cells)
+  const needsFiles = cells.some((cell) => linkedFormat(cell))
+  const needsCsv = cells.some((cell) => cell.delimited)
+  const needsPythonFiles = needsFiles && pythonLinkedFiles(cells)
   return profiles.filter(
     (profile) =>
       (!needsPythonFunctions || profile.pythonFunctions) &&
       (!needsRustFunctions || profile.rustFunctions) &&
       (!needsFiles || profile.maxFileMiB > 0) &&
+      (!needsCsv || profile.csvFiles) &&
       (!needsPythonFiles || profile.capabilities?.python?.parquet) &&
       cells.every((cell) => !missingKernel(cell, profile)),
   )
@@ -92,7 +95,7 @@ export class ProfileRequired extends Error {
 }
 
 export function checkProfile(plan: Cell[], profile?: RunnerProfile, interactive = false) {
-  if (pythonParquet(plan)) {
+  if (pythonLinkedFiles(plan)) {
     if (!profile)
       throw new ProfileRequired(
         plan.map((cell) => cell.id),
@@ -100,10 +103,14 @@ export function checkProfile(plan: Cell[], profile?: RunnerProfile, interactive 
       )
     if (!profile.capabilities?.python?.parquet || interactive)
       throw new Error(
-        'Pour lire un fichier Parquet en Python, choisissez le profil Jupyter en mode reproductible. En mode interactif, liez le résultat d’une requête DuckDB.',
+        'Pour lire un fichier Parquet, CSV ou TSV en Python, choisissez le profil Jupyter en mode reproductible. En mode interactif, liez le résultat d’une requête DuckDB.',
       )
   }
   for (const cell of plan) {
+    if (cell.delimited && profile && !profile.csvFiles)
+      throw new Error(
+        'Ce profil ne lit pas les CSV et TSV liés. Utilisez le navigateur ou un profil Podman à jour.',
+      )
     const rust = cell.bindings?.filter(isRustBinding)
     if (rust?.length && new Set(rust.map((b) => b.cellId)).size > MAX_RUST_MODULES)
       throw new Error(

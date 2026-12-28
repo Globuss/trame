@@ -1,4 +1,5 @@
-import { parseParameter, type Cell } from '@trame/domain'
+import { linkedFormat, linkedLabel, parseParameter, type Cell } from '@trame/domain'
+import { linkedFileFormat } from '@trame/execution-contract'
 import type { KernelResult } from '@trame/kernels'
 import type { ExecutionPort } from '@/runners/application/execution'
 import type { Output } from './session'
@@ -56,8 +57,9 @@ export function nativeResult(cell: Cell, input: unknown): KernelResult {
 }
 
 export function previewFile(kernels: ExecutionPort, file: File) {
-  return kernels.run('duckdb', 'SELECT * FROM source_parquet LIMIT 50', {}, false, undefined, {
-    source_parquet: file,
+  const name = 'source_' + linkedFileFormat(file.name)
+  return kernels.run('duckdb', 'SELECT * FROM ' + name + ' LIMIT 50', {}, false, undefined, {
+    [name]: file,
   })
 }
 
@@ -76,15 +78,15 @@ export function runCell(
   const files: Record<string, File> = {}
   for (const dep of cell.dependsOn) {
     const input = cells.get(dep)!
-    if (!input.parquet) continue
+    if (!linkedFormat(input)) continue
     const file = attachments.get(dep)
     if (!file || (cell.engine !== 'duckdb' && cell.type !== 'python'))
-      throw new Error('Reliez le fichier Parquet « ' + input.name + ' » à DuckDB.')
+      throw new Error('Reliez le fichier ' + linkedLabel(input) + ' « ' + input.name + ' » à DuckDB.')
     files[input.name] = file
   }
   const inputs = Object.fromEntries(
     cell.dependsOn
-      .filter((dep) => !functionInputs.has(dep) && !cells.get(dep)?.parquet)
+      .filter((dep) => !functionInputs.has(dep) && !linkedFormat(cells.get(dep)))
       .map((dep) => {
         const input = cells.get(dep)!
         const value = results[dep]?.value
@@ -93,9 +95,11 @@ export function runCell(
   )
   if (snapshots) Object.assign(inputs, snapshots)
   if (cell.type === 'markdown') throw new Error('Une note ne contient pas de calcul.')
-  const parquet = attachments.get(cell.id)
-  if (cell.parquet && !parquet) throw new Error('Reliez un fichier Parquet à « ' + cell.name + ' ».')
-  if (cell.parquet && parquet) return previewFile(kernels, parquet)
+  if (linkedFormat(cell)) {
+    const file = attachments.get(cell.id)
+    if (!file) throw new Error('Reliez un fichier ' + linkedLabel(cell) + ' à « ' + cell.name + ' ».')
+    return previewFile(kernels, file)
+  }
   if (cell.engine === 'duckdb')
     return kernels.run('duckdb', cell.source, inputs, false, undefined, files)
   if (cell.type === 'python' && Object.keys(files).length)

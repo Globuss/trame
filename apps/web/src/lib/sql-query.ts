@@ -1,9 +1,10 @@
+import { linkedFormat } from '@trame/domain'
 import type { Revision } from '@trame/domain'
 
 export function isQueryVersion(
   entry?: Revision,
-): entry is Revision & { available: true; tabular: true; parquet?: never } {
-  return !!entry?.available && !!entry.tabular && !entry.parquet
+): entry is Revision & { available: true; tabular: true; parquet?: never; delimited?: never } {
+  return !!entry?.available && !!entry.tabular && !linkedFormat(entry)
 }
 
 export const calculations = {

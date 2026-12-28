@@ -2,7 +2,7 @@ import type { Calculation, RunnerGateway, RunnerProfile } from './execution'
 
 // Un jeu actif par carnet. Les noms SQL peuvent changer entre l'aperçu et le calcul.
 // Comparer les objets File eux-mêmes, jamais le nom ou la taille.
-export class ParquetFiles {
+export class LinkedFiles {
   private current?: { id: string; files: File[] }
 
   constructor(

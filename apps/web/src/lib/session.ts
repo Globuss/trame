@@ -1,5 +1,7 @@
 import {
   applyCommand,
+  linkedFormat,
+  linkedLabel,
   affectedCells,
   RevisionRegistry,
   type Cell,
@@ -87,7 +89,7 @@ export class Session {
       for (const id of executionPlan(doc)) {
         const c = doc.cells.find((x) => x.id === id)!
         if (
-          (c.type === 'data' && !c.parquet) ||
+          (c.type === 'data' && !linkedFormat(c)) ||
           (c.type === 'chart' && this.state.results[c.dependsOn[0]]) ||
           c.type === 'parameter'
         ) {
@@ -134,7 +136,7 @@ export class Session {
         this.isolated &&
         cell.type !== 'chart' &&
         cell.type !== 'parameter' &&
-        (cell.type !== 'data' || cell.parquet)
+        (cell.type !== 'data' || linkedFormat(cell))
           ? { id: this.isolated.profile.id, version: this.isolated.profile.version }
           : undefined,
     })
@@ -145,7 +147,7 @@ export class Session {
   }
   private detachMissing(doc: Notebook) {
     for (const id of this.files.keys()) {
-      if (!doc.cells.some((c) => c.id === id && c.parquet)) {
+      if (!doc.cells.some((c) => c.id === id && linkedFormat(c))) {
         this.files.delete(id)
         this.isolated?.releaseFiles?.()
       }
@@ -153,16 +155,27 @@ export class Session {
   }
   // Valider l’aperçu avant de modifier le document. En cas d’échec conserver
   // le fichier précédent et toutes les sorties qui lui sont liées.
-  async attachParquet(cell: Cell, file: File, index: number) {
+  async attachFile(cell: Cell, file: File, index: number) {
     const { doc, running } = this.state
     if (running) throw new Error('Attendez la fin du calcul en cours.')
-    if (!cell.parquet || cell.type !== 'data' || cell.source || !/\.parquet$/i.test(file.name))
-      throw new Error('Choisissez un fichier Parquet.')
+    const format = linkedFormat(cell)
+    const label = linkedLabel(cell)
+    if (
+      !format ||
+      cell.type !== 'data' ||
+      cell.source ||
+      !file.name.toLowerCase().endsWith('.' + format)
+    )
+      throw new Error('Choisissez un fichier ' + (label ?? 'CSV, TSV ou Parquet') + '.')
     const previous = doc.cells.find((c) => c.id === cell.id)
     if (previous?.disabled || cell.disabled)
-      throw new Error('Réactivez la cellule avant de charger un fichier Parquet.')
-    if (previous && !previous.parquet && (previous.type !== 'markdown' || previous.source))
-      throw new Error('Choisissez une cellule vide ou une source Parquet.')
+      throw new Error('Réactivez la cellule avant de charger un fichier ' + label + '.')
+    if (
+      previous &&
+      linkedFormat(previous) !== format &&
+      (previous.type !== 'markdown' || previous.source)
+    )
+      throw new Error('Choisissez une cellule vide ou une source ' + label + '.')
     const token = ++this.token
     this.set({ running: cell.id })
     const start = performance.now()
@@ -171,22 +184,25 @@ export class Session {
       if (token !== this.token) return false
       if (!asTable(sample.value)?.length) {
         this.isolated?.releaseFiles?.()
-        throw new Error('Aperçu Parquet indisponible. Vérifiez le contenu et le nombre de colonnes.')
+        throw new Error(
+          'Aperçu ' + label + ' indisponible. Vérifiez le contenu et le nombre de colonnes.',
+        )
       }
       this.set({ running: undefined })
       if (!previous) this.dispatch({ type: 'insert', cell, index })
-      else if (!previous.parquet)
+      else if (!linkedFormat(previous))
         this.dispatch({
           type: 'convert',
           id: cell.id,
           to: 'data',
-          parquet: true,
+          parquet: cell.parquet,
+          delimited: cell.delimited,
           name: cell.name,
           dependsOn: [],
           source: '',
         })
       const result = this.publish(
-        previous?.parquet ? previous : cell,
+        previous && linkedFormat(previous) ? previous : cell,
         sample,
         Math.round(performance.now() - start),
       )
@@ -195,7 +211,7 @@ export class Session {
         ...this.invalidate(affectedCells(liveNotebook(this.state.doc), cell.id)),
         [cell.id]: result,
       }
-      this.set({ results }, this.record('Fichier Parquet lié', cell.id, result.ms))
+      this.set({ results }, this.record('Fichier ' + label + ' lié', cell.id, result.ms))
       return true
     } finally {
       if (token === this.token && this.state.running) this.set({ running: undefined })
@@ -314,7 +330,7 @@ export class Session {
         a.type === b.type &&
         a.engine === b.engine &&
         a.disabled === b.disabled &&
-        a.parquet === b.parquet &&
+        linkedFormat(a) === linkedFormat(b) &&
         JSON.stringify(a.bindings) === JSON.stringify(b.bindings) &&
         a.dependsOn.length === b.dependsOn.length &&
         b.dependsOn.every(
@@ -475,10 +491,10 @@ export class Session {
     for (const id of plan) {
       if (this.token !== token) return
       const cell = cells.get(id)!
-      const reuse = mode === 'refresh' || (id !== target && (target !== undefined || cell.parquet))
+      const reuse = mode === 'refresh' || (id !== target && (target !== undefined || linkedFormat(cell)))
       if (reuse && this.ready(id)) continue
       const native = cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
-      if (mode === 'preview' && (!native || cell.parquet)) {
+      if (mode === 'preview' && (!native || linkedFormat(cell))) {
         this.set({ running: undefined })
         throw new Error('Exécutez la source « ' + cell.name + ' » pour actualiser le graphique.')
       }

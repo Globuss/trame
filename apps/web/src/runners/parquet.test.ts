@@ -59,7 +59,7 @@ describe('Partage temporaire d’un lot Parquet', () => {
     ])
     await expect(session.run(python.id)).rejects.toBeInstanceOf(ProfileRequired)
     session.setEnvironment(runner)
-    await session.attachParquet(file, files.ventes, 0)
+    await session.attachFile(file, files.ventes, 0)
     await session.run(python.id)
     expect(requests.map((r) => [r.language, r.parquet.action, r.bytes])).toEqual([
       ['duckdb', 'store', 12],
@@ -88,4 +88,29 @@ describe('Partage temporaire d’un lot Parquet', () => {
     expect(requests.filter((r) => r.parquet.action === 'read')).toHaveLength(1)
     expect(uploads.map((r) => r.bytes)).toEqual([12, 12, 12])
   })
+})
+
+it('ne transmet un CSV qu’aux profils compatibles, sous un nom SQL et sans le nom original', async () => {
+  const source = { ...makeCell('data', 'ventes', ''), delimited: 'csv' as const }
+  const csvProfile = { ...profile, csvFiles: true as const }
+  expect(compatibleProfiles([source], [profile, csvProfile])).toEqual([csvProfile])
+  const csv = new File(['id\n73\n'], 'nom-prive.csv')
+  const request = vi.fn<typeof fetch>(async (_url, init) => {
+    const packet = await (init!.body as Blob).arrayBuffer()
+    const offset = new DataView(packet).getUint32(0) + 4
+    const text = new TextDecoder().decode(packet.slice(4, offset))
+    expect(text).not.toContain('nom-prive')
+    const metadata = JSON.parse(text)
+    expect(metadata.files).toEqual([{ name: 'ventes', size: csv.size, format: 'csv' }])
+    expect(packet.byteLength - offset).toBe(metadata.parquet.action === 'read' ? 0 : csv.size)
+    return Response.json({ value: [{ id: 73 }], stdout: '' })
+  })
+  const run = (runner: IsolatedExecution) =>
+    runner.run('duckdb', 'SELECT * FROM ventes', {}, false, undefined, { ventes: csv })
+  await expect(run(new IsolatedExecution(profile, new HttpRunners(request)))).rejects.toThrow(/CSV/)
+  expect(request).not.toHaveBeenCalled()
+  const runner = new IsolatedExecution(csvProfile, new HttpRunners(request))
+  await run(runner)
+  await run(runner)
+  expect(request).toHaveBeenCalledTimes(2)
 })

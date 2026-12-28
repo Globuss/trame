@@ -19,7 +19,7 @@ import type { RunnerProfile } from './application/execution'
 import {
   KernelHelpNotice,
   functionNotice,
-  parquetNotice,
+  linkedFileNotice,
   pythonNotice,
   unavailableNotice,
 } from './profileNotices'
@@ -99,7 +99,7 @@ export function RunnerControl({ session, inline = false }: { session: Session; i
         {selected && (
           <div className="space-y-2 border-l-2 border-primary pl-3 text-ui leading-relaxed">
             <p>
-              Le serveur local recevra le code exécuté et ses entrées liées. {parquetNotice(selected)}
+              Le serveur local recevra le code exécuté et ses entrées liées. {linkedFileNotice(selected)}
             </p>
             <KernelHelpNotice profile={selected} />
             {missingPythonCalls && (
@@ -202,7 +202,7 @@ type RunWithProfileProps = {
 }
 
 export function RunWithProfile({ session, cells, close, run }: RunWithProfileProps) {
-  const { catalog, ready, profiles, selected, parquet, choose, disabled, apply } = useRunWithProfile(
+  const { catalog, ready, profiles, selected, hasFiles, choose, disabled, apply } = useRunWithProfile(
     session,
     cells,
   )
@@ -237,10 +237,10 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
             </p>
           ))}
         {selected &&
-          (parquet || selected.reuseParquet || interactiveLabels(selected) || needsPythonFunctions) && (
+          (hasFiles || selected.reuseParquet || interactiveLabels(selected) || needsPythonFunctions) && (
             <div className={ui.muted}>
               {needsPythonFunctions && <p>{pythonNotice}</p>}
-              {(parquet || selected.reuseParquet) && <p>{parquetNotice(selected)}</p>}
+              {(hasFiles || selected.reuseParquet) && <p>{linkedFileNotice(selected)}</p>}
               <KernelHelpNotice profile={selected} />
             </div>
           )}

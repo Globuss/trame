@@ -3,7 +3,7 @@ import { prepareExecution } from './executionPlan'
 
 /** Une jointure peut également dépendre d’une branche qui ne lit pas la source.
  * Remonter uniquement ses entrées, sans étendre la sélection à leurs autres usages.
- * Garder les entrées déjà prêtes pour le contrôle du profil (Python et Parquet).
+ * Garder les entrées déjà prêtes pour le contrôle du profil (Python et fichiers liés).
  */
 export function prepareSourceRefresh(doc: Notebook, sourceId: string) {
   const source = doc.cells.find((cell) => cell.id === sourceId)

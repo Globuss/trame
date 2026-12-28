@@ -35,7 +35,7 @@ function scenario() {
 describe('Analyses locales avec DuckDB', () => {
   it('attache uniquement le fichier choisi et distingue aperçu et entrée complète', async () => {
     const { doc, source, query, session, run, file } = scenario()
-    await session.attachParquet(source, file, 0)
+    await session.attachFile(source, file, 0)
     expect(displayValue(doc, session.snapshot().results, source.name)).toBe(
       '1 ligne dans l’aperçu Parquet',
     )
@@ -73,14 +73,14 @@ describe('Analyses locales avec DuckDB', () => {
   })
   it('préserve une liaison existante après échec et invalide les calculs après remplacement', async () => {
     const { session, file, source, query, run } = scenario()
-    await session.attachParquet(source, file, 0)
+    await session.attachFile(source, file, 0)
     await session.run(query.id)
     run.mockRejectedValueOnce(new Error('Parquet invalide'))
-    await expect(session.attachParquet(source, file, 0)).rejects.toThrow(/invalide/)
+    await expect(session.attachFile(source, file, 0)).rejects.toThrow(/invalide/)
     expect(session.snapshot().results[query.id].stale).toBeFalsy()
     expect(session.snapshot().running).toBeUndefined()
     expect(session.registry.history(source.id)).toHaveLength(1)
-    await session.attachParquet(source, new File(['nouvelle source'], 'autre.parquet'), 0)
+    await session.attachFile(source, new File(['nouvelle source'], 'autre.parquet'), 0)
     expect(session.snapshot().results[query.id].stale).toBe(true)
     await session.run(query.id)
     expect(session.registry.latest(query.id)?.inputs[0].revision).toBe(2)
@@ -92,7 +92,7 @@ describe('Analyses locales avec DuckDB', () => {
   it('ne rattache jamais un fichier après arrêt du chargement', async () => {
     const { file, source, run } = scenario()
     const session = new Session(blank(), false, { run, dispose: vi.fn() })
-    const pending = session.attachParquet(source, file, 0)
+    const pending = session.attachFile(source, file, 0)
     session.stop()
     expect(await pending).toBe(false)
     expect(session.snapshot().doc.cells).toHaveLength(0)

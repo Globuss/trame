@@ -1,3 +1,4 @@
+import { linkedLabel } from '@trame/domain'
 import {
   sqlTables,
   type Cell,
@@ -129,9 +130,12 @@ export function prepareSql(
         'Liez « ' + name + ' » aux entrées de cette cellule SQL avant de choisir une version.',
       )
     const entry = registry.get(cellId, revision)
-    if (cells.get(cellId)?.parquet || entry?.parquet)
+    const format = linkedLabel(cells.get(cellId)) ?? linkedLabel(entry)
+    if (format)
       throw new Error(
-        'Le registre conserve seulement un aperçu Parquet. Interrogez une version du résultat SQL du fichier.',
+        'Le registre conserve seulement un aperçu ' +
+          format +
+          '. Interrogez une version du résultat SQL du fichier.',
       )
     if (!entry?.available)
       throw new Error(

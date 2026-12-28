@@ -1,4 +1,4 @@
-import { KERNEL_IDLE_MS } from '@trame/execution-contract'
+import { KERNEL_IDLE_MS, type LinkedFileFormat } from '@trame/execution-contract'
 import type { Cell } from '@trame/domain'
 import { callsPython, isRustBinding, labels } from './application/capabilities'
 import { shortcutText } from '@/lib/shortcuts'
@@ -10,19 +10,32 @@ function fileLimit(mib: number) {
     : mib.toLocaleString('fr-FR') + ' Mio'
 }
 
-export function parquetNotice(profile: RunnerProfile) {
+export function linkedFileNotice(profile: RunnerProfile, format?: LinkedFileFormat) {
+  const csv = format === 'csv' || format === 'tsv'
+  if (csv && !profile.csvFiles)
+    return 'Ce profil ne lit pas les CSV et TSV liés. Utilisez le navigateur ou un profil Podman à jour.'
+  const label = csv
+    ? format.toUpperCase()
+    : format === 'parquet' || !profile.csvFiles
+      ? 'Parquet'
+      : 'lié'
   if (!profile.languages.includes('duckdb') || !profile.maxFileMiB)
-    return 'Ce profil ne permet pas de joindre des fichiers Parquet.'
+    return 'Ce profil ne permet pas de joindre des fichiers.'
   const limit = ' Limite de ' + fileLimit(profile.maxFileMiB) + ' par calcul.'
   if (!profile.reuseParquet)
     return (
-      'Chaque lecture, aperçu inclus, envoie une copie temporaire du fichier Parquet complet.' + limit
+      'Chaque lecture, aperçu inclus, envoie une copie temporaire du fichier ' +
+      label +
+      ' complet.' +
+      limit
     )
   const engines = profile.capabilities?.python?.parquet
     ? 'DuckDB et pour Python Jupyter en mode reproductible'
     : 'DuckDB'
   return (
-    'Le serveur reçoit le fichier Parquet complet dès l’aperçu. Il garde le dernier lot pour ' +
+    'Le serveur reçoit le fichier ' +
+    label +
+    ' complet dès l’aperçu. Il garde le dernier lot pour ' +
     engines +
     '. Les copies expirent à la fermeture du carnet ou après ' +
     KERNEL_IDLE_MS / 60_000 +

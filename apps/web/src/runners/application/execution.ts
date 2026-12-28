@@ -7,6 +7,7 @@ import {
 } from '@trame/kernels'
 import {
   MAX_BINDINGS,
+  linkedFileFormat,
   type KernelCapabilities,
   type KernelSessionRequest,
   type ParquetRequest,
@@ -15,7 +16,7 @@ import {
 } from '@trame/execution-contract'
 import { RustBuilds } from './rustBuilds'
 import { InteractiveKernels } from './interactiveKernels'
-import { ParquetFiles } from './parquetFiles'
+import { LinkedFiles } from './linkedFiles'
 
 export type RunnerProfile = {
   id: string
@@ -23,6 +24,7 @@ export type RunnerProfile = {
   version: string
   languages: KernelLanguage[]
   capabilities?: Partial<Record<KernelLanguage, KernelCapabilities>>
+  csvFiles?: true
   reuseParquet?: true
   pythonFunctions?: true
   rustFunctions?: true
@@ -85,14 +87,14 @@ export interface ProfileExecution extends ExecutionPort {
 export class IsolatedExecution implements ProfileExecution {
   private pending?: AbortController
   private readonly interactive: InteractiveKernels
-  private readonly parquet: ParquetFiles
+  private readonly linkedFiles: LinkedFiles
   private readonly builds = new RustBuilds()
   constructor(
     readonly profile: RunnerProfile,
     private readonly gateway: RunnerGateway,
   ) {
     this.interactive = new InteractiveKernels(profile, gateway)
-    this.parquet = new ParquetFiles(profile, gateway)
+    this.linkedFiles = new LinkedFiles(profile, gateway)
   }
   async queryKernel(...args: Parameters<InteractiveKernels['query']>) {
     if (!this.pending) return this.interactive.query(...args)
@@ -112,18 +114,23 @@ export class IsolatedExecution implements ProfileExecution {
       throw new Error('Ces fonctions nécessitent une cellule JavaScript ou TypeScript isolée.')
     const links = bindings?.length ? this.link(bindings, inputs) : undefined
     const attachments = Object.values(files)
+    const delimited = attachments.some((file) => linkedFileFormat(file.name) !== 'parquet')
+    if (delimited && !this.profile.csvFiles)
+      throw new Error(
+        'Ce profil ne lit pas les CSV et TSV liés. Utilisez le navigateur ou un profil Podman à jour.',
+      )
     if (
       attachments.length &&
       language !== 'duckdb' &&
       !(language === 'python' && this.profile.capabilities?.python?.parquet && !interactive)
     )
-      throw new Error('Utilisez DuckDB pour interroger un fichier Parquet.')
+      throw new Error('Utilisez DuckDB pour interroger un fichier lié.')
     if (
       attachments.length > 8 ||
       attachments.reduce((sum, file) => sum + file.size, 0) > this.profile.maxFileMiB * 1024 * 1024
     )
       throw new Error(
-        'Limite Parquet de ce profil dépassée (' +
+        'Limite de fichiers de ce profil dépassée (' +
           this.profile.maxFileMiB +
           ' Mio, 8 fichiers maximum).',
       )
@@ -133,7 +140,7 @@ export class IsolatedExecution implements ProfileExecution {
       if (interactive)
         return await this.interactive.run({ language, source, inputs, files }, controller.signal)
       if (attachments.length && this.profile.reuseParquet)
-        return await this.parquet.execute({ language, source, inputs, files }, controller.signal)
+        return await this.linkedFiles.execute({ language, source, inputs, files }, controller.signal)
       const ticket = language === 'rust' ? this.builds.get(source) : undefined
       const { ticket: compiled, ...result } = await this.gateway.execute(
         this.profile,
@@ -172,13 +179,13 @@ export class IsolatedExecution implements ProfileExecution {
     return links
   }
   releaseFiles() {
-    this.parquet.dispose()
+    this.linkedFiles.dispose()
   }
   dispose() {
     this.builds.clear()
     this.pending?.abort()
     this.pending = undefined
     this.interactive.dispose()
-    this.parquet.dispose()
+    this.linkedFiles.dispose()
   }
 }

@@ -1,3 +1,4 @@
+import { linkedLabel } from '@trame/domain'
 import { covers, defaultCover } from './covers'
 import { parseNotebook, serializeNotebook, type Notebook } from '@trame/domain'
 import { types } from './templates'
@@ -259,12 +260,12 @@ export function compareVersions(saved: Notebook, current: Notebook): Difference[
         before: before.engine ?? 'sqlite',
         after: cell.engine ?? 'sqlite',
       })
-    if (!!before.parquet !== !!cell.parquet)
+    if (linkedLabel(before) !== linkedLabel(cell))
       differences.push({
         cell: name,
         change: 'Source',
-        before: before.parquet ? 'Parquet' : 'Intégrée',
-        after: cell.parquet ? 'Parquet' : 'Intégrée',
+        before: linkedLabel(before) ?? 'Intégrée',
+        after: linkedLabel(cell) ?? 'Intégrée',
       })
     if (previousOrder.indexOf(cell.id) !== currentOrder.indexOf(cell.id)) {
       differences.push({

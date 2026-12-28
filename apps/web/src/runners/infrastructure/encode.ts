@@ -1,4 +1,4 @@
-import { MAX_METADATA } from '@trame/execution-contract'
+import { MAX_METADATA, linkedFileFormat } from '@trame/execution-contract'
 import { encodeRequestInputs } from '@trame/kernels'
 import type { Calculation, RunnerProfile } from '../application/execution'
 
@@ -59,14 +59,17 @@ export async function encode(profile: RunnerProfile, request: Calculation, signa
     version: profile.version,
     language,
     source,
-    files: attachments.map(([name, file]) => ({ name, size: file.size })),
+    files: attachments.map(([name, file]) => {
+      const format = linkedFileFormat(file.name)
+      return { name, size: file.size, ...(format !== 'parquet' && { format }) }
+    }),
   })
   // Assembler les sources et entrées avant l'accolade finale, sans réencoder les valeurs.
   const metadata = new Blob([header.slice(0, -1), ...parts])
   if (metadata.size > MAX_METADATA) throw new Error('Le bloc de calcul dépasse 12 Mio.')
   const size = new ArrayBuffer(4)
   new DataView(size).setUint32(0, metadata.size)
-  // Le contenu des fichiers Parquet reste référencé directement par le Blob.
+  // Le contenu des fichiers liés reste référencé directement par le Blob.
   const contents = request.parquet?.action === 'read' ? [] : attachments.map(([, file]) => file)
   return new Blob([size, metadata, ...contents], {
     type: 'application/octet-stream',
