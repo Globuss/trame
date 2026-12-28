@@ -16,6 +16,7 @@ import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
 import { asTable } from './tabular'
 import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
 import { executionBlocks, executionPlan, prepareExecution } from './executionPlan'
+import { prepareSourceRefresh } from './refreshPlan'
 
 export type Output = KernelResult & {
   ms: number
@@ -431,23 +432,35 @@ export class Session {
   async previewChart(id: string) {
     if (!this.state.doc.cells.some((c) => c.id === id && c.type === 'chart'))
       throw new Error('Sélectionnez un graphique.')
-    return this.execute(id, true)
+    return this.execute(id, 'preview')
   }
   run(target?: string) {
-    return this.execute(target, false)
+    return this.execute(target, 'run')
   }
   refresh() {
-    return this.execute(undefined, false, true)
+    return this.execute(undefined, 'refresh')
   }
-  private async execute(target: string | undefined, preview: boolean, refresh = false) {
+  private ready(id: string) {
+    const output = this.state.results[id]
+    return !!output?.revision && !output.stale && !output.error
+  }
+  refreshPlan(sourceId: string) {
+    if (!this.ready(sourceId)) return []
+    return prepareSourceRefresh(this.state.doc, sourceId).plan.filter((id) => !this.ready(id))
+  }
+  refreshDependents(sourceId: string) {
+    return this.execute(sourceId, 'refresh')
+  }
+  private async execute(target: string | undefined, mode: 'run' | 'preview' | 'refresh') {
     const { doc } = this.state
     if (this.state.running) return
+    const selective = mode === 'refresh' && target !== undefined
     const token = ++this.token
-    const { live, plan } = prepareExecution(doc, target)
+    const { live, plan } = selective ? prepareSourceRefresh(doc, target) : prepareExecution(doc, target)
     if (!target && !plan.length && doc.cells.some((c) => c.disabled && c.type !== 'markdown')) return
     if (!plan.length) throw new Error('Ajoutez une cellule de calcul, de données ou de graphique.')
     const cells = new Map(doc.cells.map((c) => [c.id, c]))
-    if (!preview) {
+    if (mode !== 'preview') {
       checkProfile(
         plan.map((id) => cells.get(id)!),
         this.isolated?.profile,
@@ -462,11 +475,10 @@ export class Session {
     for (const id of plan) {
       if (this.token !== token) return
       const cell = cells.get(id)!
-      const prev = this.state.results[id]
-      if (cell.parquet && id !== target && prev?.revision && !prev.stale && !prev.error) continue
-      if ((refresh || (target && id !== target)) && prev && !prev.error && !prev.stale) continue
+      const reuse = mode === 'refresh' || (id !== target && (target !== undefined || cell.parquet))
+      if (reuse && this.ready(id)) continue
       const native = cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
-      if (preview && (!native || cell.parquet)) {
+      if (mode === 'preview' && (!native || cell.parquet)) {
         this.set({ running: undefined })
         throw new Error('Exécutez la source « ' + cell.name + ' » pour actualiser le graphique.')
       }
