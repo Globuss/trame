@@ -1,4 +1,5 @@
 import { javascript } from '@codemirror/lang-javascript'
+import { ensureSyntaxTree } from '@codemirror/language'
 import { markdown } from '@codemirror/lang-markdown'
 import { python } from '@codemirror/lang-python'
 import { rust } from '@codemirror/lang-rust'
@@ -25,7 +26,10 @@ const symbols: LinkedSymbol[] = [
 ]
 
 function matches(type: keyof typeof languages, doc: string, from = 0, to = doc.length) {
-  const state = EditorState.create({ doc, extensions: [languages[type]] })
+  const initial = EditorState.create({ doc, extensions: [languages[type]] })
+  // En test il n'y a pas de vue pour terminer une analyse interrompue par CodeMirror.
+  expect(ensureSyntaxTree(initial, doc.length, 1000)).not.toBeNull()
+  const state = initial.update({}).state
   return referenceRanges(state, type, symbols, from, to).map((range) => ({
     ...range,
     text: state.sliceDoc(range.from, range.to),

@@ -56,7 +56,9 @@ export function referenceRanges(
   }
 
   if (type === 'markdown') {
-    for (const match of state.sliceDoc(from, to).matchAll(noteReference)) {
+    // Attendre l'analyse des blocs de code et des liens avant de les décorer.
+    if (tree.length <= from) return ranges
+    for (const match of state.sliceDoc(from, Math.min(to, tree.length)).matchAll(noteReference)) {
       const start = from + match.index
       if (!inCode(tree.resolveInner(start, 1))) add(match[2], start, start + match[0].length)
     }
