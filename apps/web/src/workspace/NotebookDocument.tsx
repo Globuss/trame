@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { FileText, FileUp, Layers3, Pencil, SlidersHorizontal, Upload } from 'lucide-react'
+import { FileText, FileUp, Layers3, Pencil, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { FileButton } from '@/components/ui/file-button'
 import { AddBlock } from '@/features/Common'
 import { ApplicationForm } from '@/features/ApplicationForm'
 import { NotebookCells } from './NotebookCells'
@@ -113,19 +114,18 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
           />
         )}
         {!!missing.length && !reading && (
-          <div className="my-4 rounded-lg bg-paper p-4 text-ui [&_button]:h-auto [&_button]:max-w-full [&_button]:py-1.5 [&_button]:wrap-anywhere [&_button]:whitespace-normal">
+          <div className="my-4 rounded-lg bg-paper p-4 text-ui">
             <p>Pour utiliser ce carnet, chargez les fichiers attendus dans les cellules de données.</p>
             <div className="flex flex-wrap gap-2 mt-3">
               {missing.map((c) => (
-                <Button
-                  variant="outline"
+                <FileButton
+                  disabled={busy}
                   key={c.id}
-                  size="sm"
+                  className="@max-[370px]:w-full"
                   onClick={() => askImport({ index: doc.cells.indexOf(c), replace: c.id })}
                 >
-                  <Upload />
-                  {c.name}
-                </Button>
+                  Charger {c.name}
+                </FileButton>
               ))}
             </div>
           </div>
@@ -143,10 +143,9 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
               <Button variant="outline" onClick={() => add('python', 0)}>
                 Python
               </Button>
-              <Button variant="outline" onClick={() => askImport()}>
-                <Upload />
+              <FileButton busy={busy} onClick={() => askImport()}>
                 Importer
-              </Button>
+              </FileButton>
             </div>
           </div>
         )}

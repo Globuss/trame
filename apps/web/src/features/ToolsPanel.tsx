@@ -4,6 +4,7 @@ import { X, Search, Network, SlidersHorizontal, Columns2, ArrowRight } from 'luc
 import { toast } from 'sonner'
 import { planExecution, type Cell } from '@trame/domain'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 import { DialogFooter } from '@/components/ui/dialog'
 import { asError, type Output, type Session } from '@/lib/session'
 import { compareTables, type TableDiff, type ChangeGroup } from '@/lib/tableDiff'
@@ -336,26 +337,21 @@ function TableComparison({
   return (
     <div className="mb-4 space-y-2 border-l border-input pl-3 text-xs leading-5">
       {!!options.length && (
-        <label className={ui.formField}>
-          Clé de comparaison
-          <select
-            aria-label={'Clé de comparaison de ' + name}
-            value={key}
-            onChange={(e) => choose(e.target.value)}
-          >
-            {key && !options.some((opt) => opt.name === key) && (
-              <option value={key} disabled>
-                Colonne « {key} » absente
-              </option>
-            )}
-            {options.map((opt) => (
-              <option key={opt.name} value={opt.name}>
-                {opt.name}
-                {opt.issue && ' (' + opt.issue + ')'}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="Clé de comparaison"
+          aria-label={'Clé de comparaison de ' + name}
+          value={key ?? ''}
+          onValueChange={choose}
+          options={[
+            ...(key && !options.some((opt) => opt.name === key)
+              ? [{ value: key, disabled: true, label: 'Colonne « ' + key + ' » absente' }]
+              : []),
+            ...options.map((opt) => ({
+              value: opt.name,
+              label: opt.name + (opt.issue ? ' (' + opt.issue + ')' : ''),
+            })),
+          ]}
+        />
       )}
       {issue && (
         <p role="status" className="text-destructive">

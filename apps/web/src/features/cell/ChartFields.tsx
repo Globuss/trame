@@ -1,5 +1,6 @@
 import type { Cell } from '@trame/domain'
 import * as ui from '@/components/ui/notebook'
+import { Select } from '@/components/ui/select'
 import { chartRows, type ChartConfig } from './settings'
 
 type Props = {
@@ -15,17 +16,17 @@ export function ChartFields({ source, result, options, config, setConfig, setSou
   const rows = chartRows(source, result)
   const keys = Object.keys(rows?.[0] ?? {})
   const field = (k: 'x' | 'y' | 'compare', label: string) => (
-    <label className={ui.formField}>
-      {label}
-      <select value={config[k]} onChange={(e) => setConfig({ ...config, [k]: e.target.value })}>
-        <option value="">{k === 'compare' ? 'Aucune' : 'Sélectionnez une colonne…'}</option>
-        {keys
-          .filter((key) => k === 'x' || typeof rows?.[0]?.[key] === 'number')
-          .map((key) => (
-            <option key={key}>{key}</option>
-          ))}
-      </select>
-    </label>
+    <Select
+      label={label}
+      value={config[k]}
+      onValueChange={(value) => setConfig({ ...config, [k]: value })}
+      options={[
+        { value: '', label: k === 'compare' ? 'Aucune' : 'Sélectionnez une colonne…' },
+        ...keys
+          .filter((key) => key && (k === 'x' || typeof rows?.[0]?.[key] === 'number'))
+          .map((key) => ({ value: key, label: key })),
+      ]}
+    />
   )
   return (
     <>
@@ -33,23 +34,18 @@ export function ChartFields({ source, result, options, config, setConfig, setSou
         Titre du graphique
         <input value={config.title} onChange={(e) => setConfig({ ...config, title: e.target.value })} />
       </label>
-      <label className={ui.formField}>
-        Source du graphique
-        <select
-          value={source?.id ?? ''}
-          onChange={(e) => {
-            setSource(e.target.value)
-            setConfig({ ...config, x: '', y: '', compare: '' })
-          }}
-        >
-          <option value="">Choisir un tableau…</option>
-          {options.map((c) => (
-            <option value={c.id} key={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label="Source du graphique"
+        value={source?.id ?? ''}
+        onValueChange={(id) => {
+          setSource(id)
+          setConfig({ ...config, x: '', y: '', compare: '' })
+        }}
+        options={[
+          { value: '', label: 'Choisir un tableau…' },
+          ...options.map((c) => ({ value: c.id, label: c.name })),
+        ]}
+      />
       {source && !rows?.length && (
         <p className={ui.muted}>Exécutez la source pour charger ses colonnes.</p>
       )}
@@ -66,20 +62,17 @@ export function ChartFields({ source, result, options, config, setConfig, setSou
           />
         </label>
       </div>
-      <label className={ui.formField}>
-        Indicateur principal
-        <select
-          value={config.indicator ?? 'sum'}
-          onChange={(e) =>
-            setConfig({ ...config, indicator: e.target.value as typeof config.indicator })
-          }
-        >
-          <option value="sum">Somme</option>
-          <option value="average">Moyenne</option>
-          <option value="last">Dernière valeur</option>
-          <option value="none">Aucun</option>
-        </select>
-      </label>
+      <Select
+        label="Indicateur principal"
+        value={config.indicator ?? 'sum'}
+        onValueChange={(value) => setConfig({ ...config, indicator: value as typeof config.indicator })}
+        options={[
+          { value: 'sum', label: 'Somme' },
+          { value: 'average', label: 'Moyenne' },
+          { value: 'last', label: 'Dernière valeur' },
+          { value: 'none', label: 'Aucun' },
+        ]}
+      />
       {config.indicator === 'last' && (
         <p className={ui.muted}>La dernière valeur correspond à la dernière ligne du tableau.</p>
       )}

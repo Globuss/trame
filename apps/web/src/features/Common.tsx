@@ -9,7 +9,7 @@ import {
   Table2,
   Plus,
   ChevronDown,
-  Upload,
+  FolderOpen,
   type LucideIcon,
 } from 'lucide-react'
 import type { CellType } from '@trame/domain'
@@ -131,7 +131,7 @@ export function AddBlock({
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => onPick('upload')}>
-          <Upload />
+          <FolderOpen />
           CSV, Excel ou Parquet
         </DropdownMenuItem>
       </DropdownMenuContent>

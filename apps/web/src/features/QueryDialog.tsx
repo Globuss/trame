@@ -3,6 +3,8 @@ import { useId, useMemo, useState } from 'react'
 import { ListFilter, Play, X } from 'lucide-react'
 import type { Cell, RevisionRegistry } from '@trame/domain'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
+import { Summary } from '@/components/ui/disclosure'
 import { DialogFooter } from '@/components/ui/dialog'
 import { calculations, columnsOf, isQueryVersion, makeQuery, type Calculation } from '@/lib/sql-query'
 import { asError, type Output } from '@/lib/session'
@@ -163,11 +165,11 @@ function QueryForm({
     <>
       <div className="grid min-w-0 grid-cols-1 gap-2.5 [&_:is(select,input,button,summary)]:scroll-mb-28 [&_label]:flex-[1_1_132px]">
         <details className={ui.queryFields}>
-          <summary>
+          <Summary leading>
             {requireDuckDB && 'Aperçu de '}
             {rows.length.toLocaleString('fr-FR')} ligne{rows.length > 1 ? 's' : ''} et {columns.length}{' '}
             colonne{columns.length > 1 ? 's' : ''}
-          </summary>
+          </Summary>
           <dl>
             {columns.map((c) => (
               <div key={c.name}>
@@ -184,54 +186,42 @@ function QueryForm({
         )}
         <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requireDuckDB} />
         <div className="flex flex-wrap gap-3">
-          <label className={ui.formField}>
-            Résultat
-            <select
-              value={calculation}
-              onChange={(e) => {
-                choose(e.target.value as Calculation)
-                setGroup('')
-              }}
-            >
-              {Object.entries(calculations).map(([key, title]) => (
-                <option
-                  key={key}
-                  value={key}
-                  disabled={
-                    (!measures.length && !['rows', 'count'].includes(key)) ||
-                    (key === 'median' && engine !== 'duckdb')
-                  }
-                >
-                  {key === 'median' && engine !== 'duckdb' ? 'Médiane (DuckDB)' : title}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label="Résultat"
+            className="flex-[1_1_132px]"
+            value={calculation}
+            onValueChange={(value) => {
+              choose(value as Calculation)
+              setGroup('')
+            }}
+            options={Object.entries(calculations).map(([key, title]) => ({
+              value: key,
+              label: key === 'median' && engine !== 'duckdb' ? 'Médiane (DuckDB)' : title,
+              disabled:
+                (!measures.length && !['rows', 'count'].includes(key)) ||
+                (key === 'median' && engine !== 'duckdb'),
+            }))}
+          />
           {needsNumber && (
-            <label className={ui.formField}>
-              Colonne
-              <select value={measure} onChange={(e) => setMeasure(e.target.value)}>
-                {measures.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label="Colonne"
+              className="flex-[1_1_132px]"
+              value={measure}
+              onValueChange={setMeasure}
+              options={measures.map((c) => ({ value: c.name, label: c.name }))}
+            />
           )}
         </div>
         {calculation !== 'rows' && (
-          <label className={ui.formField}>
-            Regrouper par
-            <select value={group} onChange={(e) => setGroup(e.target.value)}>
-              <option value="">Aucun regroupement</option>
-              {columns.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label="Regrouper par"
+            value={group}
+            onValueChange={setGroup}
+            options={[
+              { value: '', label: 'Aucun regroupement' },
+              ...columns.map((c) => ({ value: c.name, label: c.name })),
+            ]}
+          />
         )}
         {!filter && !!filters.length && (
           <Button
@@ -245,32 +235,23 @@ function QueryForm({
         )}
         {filter && (
           <div className="flex flex-wrap items-end gap-2">
-            <label className={ui.formField}>
-              Filtrer sur
-              <select
-                value={filter.column}
-                onChange={(e) => setFilter({ column: e.target.value, comparison: '=', value: '' })}
-              >
-                {filters.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={ui.formField + ' ' + 'flex-[0_0_75px]!'}>
-              Condition
-              <select
-                value={filter.comparison}
-                onChange={(e) => setFilter({ ...filter, comparison: e.target.value })}
-              >
-                {(numericFilter ? ['=', '<>', '>', '>=', '<', '<='] : ['=', '<>']).map((op) => (
-                  <option key={op} value={op}>
-                    {op === '<>' ? '≠' : op}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label="Filtrer sur"
+              className="flex-[1_1_132px]"
+              value={filter.column}
+              onValueChange={(column) => setFilter({ column, comparison: '=', value: '' })}
+              options={filters.map((c) => ({ value: c.name, label: c.name }))}
+            />
+            <Select
+              label="Condition"
+              className="flex-[0_0_75px]"
+              value={filter.comparison}
+              onValueChange={(comparison) => setFilter({ ...filter, comparison })}
+              options={(numericFilter ? ['=', '<>', '>', '>=', '<', '<='] : ['=', '<>']).map((op) => ({
+                value: op,
+                label: op === '<>' ? '≠' : op,
+              }))}
+            />
             <label className={ui.formField}>
               Valeur
               <input

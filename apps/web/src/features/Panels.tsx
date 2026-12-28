@@ -1,6 +1,6 @@
 import * as ui from '@/components/ui/notebook'
 import { useState, type ReactNode } from 'react'
-import { Clock3, GitFork, X, FolderOpen, ArrowDown, History, ChevronRight } from 'lucide-react'
+import { Clock3, GitFork, X, ArrowDown, History, ChevronRight } from 'lucide-react'
 import { parameterKinds, parseParameter, planExecution, type Notebook } from '@trame/domain'
 import {
   ConditionalDialog,
@@ -11,13 +11,16 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Summary } from '@/components/ui/disclosure'
 import { Glyph, IconButton } from './Common'
+import { FileDropZone } from './FileDropZone'
 import { type Session } from '@/lib/session'
 import { types } from '@/lib/templates'
 
 export function ImportDialog({
   close,
   choose,
+  drop,
   paste,
   busy,
   parquet,
@@ -25,6 +28,7 @@ export function ImportDialog({
 }: {
   close: () => void
   choose: () => void
+  drop: (file: File) => void
   paste: (csv: string) => void
   busy: boolean
   parquet?: boolean
@@ -32,6 +36,11 @@ export function ImportDialog({
 }) {
   const [csv, setCsv] = useState('')
   const [manual, setManual] = useState(false)
+  const formats = parquet
+    ? 'Parquet (.parquet)'
+    : replace
+      ? 'CSV ou Excel (.xlsx)'
+      : 'CSV, Excel (.xlsx), Parquet, Trame (.json) ou Jupyter (.ipynb)'
   return (
     <Modal
       close={close}
@@ -60,56 +69,62 @@ export function ImportDialog({
           </span>
         </label>
       ) : (
-        <div className="[&_p]:text-ui [&_p]:leading-relaxed [&_p]:text-subtle [&_h3]:mt-3.5 [&_h3]:mb-1 [&_h3]:font-semibold [&_h3:first-child]:mt-0">
-          {!replace && (
-            <>
-              <h3>Carnets</h3>
-              <p>Trame (.json) jusqu’à 8 Mio ou Jupyter (.ipynb, format 4) jusqu’à 16 Mio.</p>
-              <p>
-                La conversion Jupyter écarte les sorties et les pièces jointes. Le carnet obtenu doit
-                tenir dans 8 Mio. Vérifiez les bibliothèques et les liens entre cellules.
-              </p>
-              <h3>Tableaux</h3>
-            </>
+        <>
+          <FileDropZone
+            formats={formats}
+            busy={busy}
+            choose={choose}
+            drop={drop}
+            paste={parquet ? undefined : () => setManual(true)}
+          />
+          {(!replace || parquet) && (
+            <p className="text-xs leading-relaxed text-subtle">
+              Avec Podman, le serveur reçoit une copie temporaire du fichier Parquet complet à chaque
+              lecture, y compris pour l’aperçu.
+            </p>
           )}
-          <p>
+          <details className="border-t pt-2 text-ui text-subtle [&_h3]:mt-3 [&_h3]:font-medium [&_h3]:text-heading [&_p]:mt-1 [&_p]:leading-relaxed">
+            <Summary className="text-heading">Formats et limites</Summary>
             {!parquet && (
               <>
-                CSV ou Excel (.xlsx) jusqu’à 5 Mio, avec une ligne de titres. Chaque tableau converti
-                peut occuper jusqu’à 2 Mio. Sous le tableau, choisissez « Interroger en SQL » pour
-                filtrer ou regrouper les lignes.
+                <h3>Tableaux</h3>
+                <p>
+                  CSV ou Excel (.xlsx) jusqu’à 5 Mio avec une ligne de titres. Chaque tableau converti
+                  peut occuper jusqu’à 2 Mio. Utilisez « Interroger en SQL » pour filtrer les lignes.
+                </p>
               </>
             )}
-          </p>
-          {(!replace || parquet) && (
-            <>
-              <h3>Parquet</h3>
-              <p>
-                Reliez un fichier .parquet à DuckDB. L’aperçu montre jusqu’à 50 lignes. Avec Podman, le
-                serveur reçoit une copie temporaire du fichier complet pour chaque lecture, aperçu
-                inclus. Reliez le fichier à chaque réouverture.
-              </p>
-            </>
-          )}
-        </div>
+            {(!replace || parquet) && (
+              <>
+                <h3>Parquet</h3>
+                <p>
+                  DuckDB affiche un aperçu de 50 lignes maximum. Reliez le fichier à chaque réouverture.
+                </p>
+              </>
+            )}
+            {!replace && (
+              <>
+                <h3>Carnets</h3>
+                <p>
+                  Trame (.json) jusqu’à 8 Mio ou Jupyter (.ipynb, format 4) jusqu’à 16 Mio. La conversion
+                  écarte les sorties et les pièces jointes de Jupyter. Le carnet obtenu doit tenir dans 8
+                  Mio. Vérifiez les bibliothèques et les liens entre cellules.
+                </p>
+              </>
+            )}
+          </details>
+        </>
       )}
-      <DialogFooter>
-        {!parquet && (
-          <Button variant="outline" disabled={busy} onClick={() => setManual(!manual)}>
-            {manual ? 'Retour' : 'Coller un tableau'}
+      {manual && (
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => setManual(false)}>
+            Retour
           </Button>
-        )}
-        {manual ? (
           <Button disabled={busy || !csv.trim()} onClick={() => paste(csv)}>
             Importer les lignes
           </Button>
-        ) : (
-          <Button onClick={choose} disabled={busy}>
-            <FolderOpen />
-            Choisir un fichier
-          </Button>
-        )}
-      </DialogFooter>
+        </DialogFooter>
+      )}
     </Modal>
   )
 }
@@ -267,9 +282,9 @@ export function Inspector({
           )}
           {!!upstream.length && (
             <details className="mb-3">
-              <summary className="text-xs font-medium text-primary">
+              <Summary leading className="text-xs text-primary">
                 Étapes précédentes ({upstream.length})
-              </summary>
+              </Summary>
               {upstream.map(link)}
             </details>
           )}

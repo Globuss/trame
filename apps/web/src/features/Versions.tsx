@@ -1,9 +1,10 @@
 import * as ui from '@/components/ui/notebook'
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, Copy, Cpu, History, Plus, Trash2, X } from 'lucide-react'
+import { Copy, Cpu, History, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Notebook } from '@trame/domain'
 import { Button } from '@/components/ui/button'
+import { Summary } from '@/components/ui/disclosure'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import type { Drafts } from '@/lib/drafts'
 import {
@@ -25,11 +26,12 @@ const unavailable = 'Stockage local indisponible. Exportez votre carnet en fichi
 
 function Environments() {
   return (
-    <details className="group border-y py-3">
-      <summary className="flex items-center gap-2 font-medium [&::-webkit-details-marker]:hidden">
-        <Cpu size={16} /> Environnements de calcul
-        <ChevronDown size={16} className="ml-auto group-open:rotate-180" />
-      </summary>
+    <details className="border-y py-2">
+      <Summary>
+        <span className="flex items-center gap-2">
+          <Cpu size={16} /> Environnements de calcul
+        </span>
+      </Summary>
       <div className="mt-3 space-y-3 text-muted-foreground">
         <p>
           Dans le navigateur, chaque cellule repart par défaut de zéro avec les entrées choisies. Le mode

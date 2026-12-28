@@ -1,5 +1,5 @@
 import * as ui from '@/components/ui/notebook'
-import { memo, useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -10,8 +10,10 @@ import {
   FunctionSquare,
   Search,
 } from 'lucide-react'
-import type { Cell, Revision, RevisionInput } from '@trame/domain'
+import type { Cell, RevisionInput } from '@trame/domain'
+import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
+import { Summary } from '@/components/ui/disclosure'
 import { type Session } from '@/lib/session'
 import { ColumnProfile } from './ColumnProfile'
 import { exportRegistry } from '@/lib/registry-export'
@@ -31,19 +33,6 @@ const timestamp = new Intl.DateTimeFormat('fr-FR', {
 function date(iso: string) {
   return timestamp.format(new Date(iso))
 }
-
-const VersionChoices = memo(function VersionChoices({ history }: { history: readonly Revision[] }) {
-  return (
-    <>
-      <option value="">Dernier résultat (v{history[0].revision})</option>
-      {history.map((r) => (
-        <option value={r.revision} key={r.revision}>
-          Version {r.revision} du {date(r.at)}
-        </option>
-      ))}
-    </>
-  )
-})
 
 export function Explorer({
   session,
@@ -88,6 +77,14 @@ export function Explorer({
   const history = useMemo(
     () => (selectedId ? registry.history(selectedId) : []),
     [registry, registry.generation, selectedId],
+  )
+  const choices = useMemo(
+    () =>
+      history.map((r) => ({
+        value: String(r.revision),
+        label: 'Version ' + r.revision + ' du ' + date(r.at),
+      })),
+    [history],
   )
   const current = selected && results[selected.cellId]
   const version = selected?.revision ? history.find((r) => r.revision === selected.revision) : history[0]
@@ -215,7 +212,7 @@ export function Explorer({
             )
           })}
           <details className="mt-5 space-y-3 border-t pt-4 text-xs text-muted-foreground">
-            <summary className="text-ui font-medium text-foreground">Historique et métadonnées</summary>
+            <Summary className="text-ui text-foreground">Historique et métadonnées</Summary>
             <p>
               Le fichier JSON contient les noms, les dates et les liens entre versions, y compris pour
               les cellules supprimées encore en mémoire. Les valeurs et le code en sont exclus.
@@ -245,18 +242,21 @@ export function Explorer({
             )}
           </div>
           {!!history.length && (
-            <label className={ui.formField + ' ' + 'mt-3'}>
-              Version du résultat
-              <select
-                value={selected.revision ?? ''}
-                onChange={(e) =>
-                  select({ cellId: selected.cellId, revision: Number(e.target.value) || undefined })
-                }
-              >
-                <VersionChoices history={history} />
-                {!version && <option value={selected.revision}>Version expirée</option>}
-              </select>
-            </label>
+            <Select
+              className="mt-3"
+              label="Version du résultat"
+              value={String(selected.revision ?? '')}
+              onValueChange={(value) =>
+                select({ cellId: selected.cellId, revision: Number(value) || undefined })
+              }
+              options={[
+                { value: '', label: 'Dernier résultat (v' + history[0].revision + ')' },
+                ...choices,
+                ...(!version
+                  ? [{ value: String(selected.revision), label: 'Version expirée', disabled: true }]
+                  : []),
+              ]}
+            />
           )}
           {!version ? (
             <p>

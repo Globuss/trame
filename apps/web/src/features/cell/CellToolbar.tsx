@@ -11,7 +11,7 @@ import {
   Play,
   Settings2,
   Square,
-  Upload,
+  FileInput,
 } from 'lucide-react'
 import { types } from '@/lib/templates'
 import { Button } from '@/components/ui/button'
@@ -122,7 +122,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         {isData && (
           <>
             <IconButton label="Remplacer les données" onClick={replace}>
-              <Upload />
+              <FileInput />
             </IconButton>
             {!cell.parquet && (
               <IconButton

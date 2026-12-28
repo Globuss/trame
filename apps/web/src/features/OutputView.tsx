@@ -1,4 +1,5 @@
 import * as ui from '@/components/ui/notebook'
+import { Summary } from '@/components/ui/disclosure'
 import { useMemo, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -57,9 +58,9 @@ function Tree({
   const entries = open ? Object.entries(value) : []
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
+      <Summary leading className="min-h-6 gap-1">
         {label} <span className="ml-2">{describeValue(value)}</span>
-      </summary>
+      </Summary>
       {entries.slice(0, 100).map(([k, v]) => (
         <Tree key={k} label={k} value={v} depth={depth + 1} />
       ))}

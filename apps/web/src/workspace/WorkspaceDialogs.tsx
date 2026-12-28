@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Summary } from '@/components/ui/disclosure'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import * as ui from '@/components/ui/notebook'
 import { Help, NameDialog, Modal, ImportDialog } from '@/features/Panels'
@@ -42,6 +43,7 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
           parquet={previous?.parquet}
           replace={previous?.name}
           choose={chooseFile}
+          drop={importFile}
           paste={paste}
         />
       )}
@@ -108,7 +110,7 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
             ))}
             {!!overlay.skipped.length && (
               <details className={ui.queryFields}>
-                <summary>Feuilles ignorées ({overlay.skipped.length})</summary>
+                <Summary leading>Feuilles ignorées ({overlay.skipped.length})</Summary>
                 {overlay.skipped.map((message, i) => (
                   <p key={i} className={ui.muted + ' ' + 'mt-2 wrap-anywhere'}>
                     {message}

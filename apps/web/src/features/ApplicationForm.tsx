@@ -1,8 +1,8 @@
 import { readable } from './labels'
-import { FileSpreadsheet, SlidersHorizontal, Upload } from 'lucide-react'
+import { FileSpreadsheet, SlidersHorizontal } from 'lucide-react'
 import type { Cell } from '@trame/domain'
 import type { Session } from '@/lib/session'
-import { Button } from '@/components/ui/button'
+import { FileButton } from '@/components/ui/file-button'
 import { ParameterField } from './Parameter'
 
 type Props = {
@@ -73,22 +73,29 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
                 <div
                   key={cell.id}
                   id={'cell-' + cell.id}
-                  className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-ui"
+                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-ui @max-[370px]:grid-cols-[auto_minmax(0,1fr)] @max-[370px]:px-3"
                 >
-                  <FileSpreadsheet className="size-4 text-muted-foreground" />
-                  <strong className="font-medium wrap-anywhere">{readable(cell.name)}</strong>
-                  <span className="text-xs text-muted-foreground">{result?.error || label}</span>
-                  <Button
-                    size="sm"
-                    className="ml-auto"
-                    variant={ready ? 'ghost' : 'outline'}
+                  <FileSpreadsheet aria-hidden="true" className="size-4 text-muted-foreground" />
+                  <div className="min-w-0 wrap-anywhere">
+                    <strong className="font-medium text-heading">{readable(cell.name)}</strong>
+                    <p
+                      className={
+                        result?.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
+                      }
+                    >
+                      {result?.error || label}
+                    </p>
+                  </div>
+                  <FileButton
+                    className="min-w-28 @max-[370px]:col-span-2"
+                    replace={ready}
+                    variant={ready ? 'outline' : 'default'}
                     disabled={!!running}
                     aria-label={(ready ? 'Remplacer ' : 'Charger ') + cell.name}
                     onClick={() => upload(cell)}
                   >
-                    <Upload />
                     {ready ? 'Remplacer' : 'Charger'}
-                  </Button>
+                  </FileButton>
                 </div>
               )
             })}

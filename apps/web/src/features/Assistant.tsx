@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { Select } from '@/components/ui/select'
 import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ChevronDown,
   Copy,
   LoaderCircle,
   LockKeyhole,
@@ -18,6 +18,7 @@ import {
 import { toast } from 'sonner'
 import type { Cell, Notebook } from '@trame/domain'
 import { Button } from '@/components/ui/button'
+import { Summary } from '@/components/ui/disclosure'
 import type { Session } from '@/lib/session'
 import { freshName, makeCell, types } from '@/lib/templates'
 import { notebookPrompt } from './notebookProposal'
@@ -40,8 +41,7 @@ type Props = {
 const destinations = { ollama: 'Ollama en local', openrouter: 'OpenRouter à distance' }
 const field =
   'mt-1.5 block w-full min-w-0 rounded-md border bg-background px-2.5 py-2 text-[13px] leading-5 font-normal outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30'
-const disclosure =
-  'flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-md border px-2.5 font-medium transition-colors hover:bg-accent hover:text-accent-foreground [&::-webkit-details-marker]:hidden'
+const disclosure = 'min-h-9 border px-2.5'
 
 async function capabilities(signal: AbortSignal): Promise<Capabilities> {
   const res = await fetch('/api/capabilities', {
@@ -312,11 +312,8 @@ function Draft({
           />
         ) : proposal !== undefined && cell ? (
           <>
-            <details className="group">
-              <summary className={disclosure}>
-                Contenu actuel
-                <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" />
-              </summary>
+            <details>
+              <Summary className={disclosure}>Contenu actuel</Summary>
               <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap break-all">
                 {cell.source || 'Cellule vide'}
               </pre>
@@ -423,16 +420,15 @@ function Draft({
   return (
     <div className="space-y-4">
       {cell ? (
-        <label className="block font-medium">
-          Cellule
-          <select value={cell.id} className={field} onChange={(event) => select(event.target.value)}>
-            {cells.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({languages[languageOf(c)]})
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="Cellule"
+          value={cell.id}
+          onValueChange={select}
+          options={cells.map((c) => ({
+            value: c.id,
+            label: c.name + ' (' + languages[languageOf(c)] + ')',
+          }))}
+        />
       ) : (
         <p className="text-muted-foreground">
           Décrivez le résultat attendu. Vous pourrez relire les cellules avant de créer un carnet séparé.
@@ -484,21 +480,15 @@ function Draft({
         </label>
       )}
       {!!allowed.length && (
-        <label className="block font-medium">
-          Destination
-          <select
-            className={field}
-            value={provider ?? ''}
-            onChange={(event) => setDestination(event.target.value as Provider | '')}
-          >
-            <option value="">Presse-papiers uniquement</option>
-            {allowed.map((id) => (
-              <option key={id} value={id}>
-                {destinations[id]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="Destination"
+          value={provider ?? ''}
+          onValueChange={(value) => setDestination(value as Provider | '')}
+          options={[
+            { value: '', label: 'Presse-papiers uniquement' },
+            ...allowed.map((id) => ({ value: id, label: destinations[id] })),
+          ]}
+        />
       )}
       <Button className="w-full" disabled={!instruction.trim()} onClick={review}>
         {provider ? 'Vérifier avant envoi' : 'Préparer la consigne'}
@@ -514,11 +504,8 @@ function Draft({
             : 'Aucun contenu n’est envoyé à un modèle.'}
         </p>
       </div>
-      <details className="group border-t pt-4">
-        <summary className={disclosure}>
-          Connecter un modèle
-          <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" />
-        </summary>
+      <details className="border-t pt-4">
+        <Summary className={disclosure}>Connecter un modèle</Summary>
         <div className="mt-3 space-y-3 break-words text-muted-foreground">
           <p>Après configuration, redémarrez le serveur de Trame.</p>
           <p>

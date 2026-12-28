@@ -1,5 +1,37 @@
 import type { ReactNode } from 'react'
 import { Presence } from '@radix-ui/react-presence'
+import { ChevronRight } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+// Le navigateur gère le clavier et l’état ouvert. Seul le repère change,
+// en ciblant le parent direct pour les arbres de données imbriqués.
+export function Summary({
+  children,
+  leading,
+  className,
+}: {
+  children: ReactNode
+  leading?: boolean
+  className?: string
+}) {
+  return (
+    <summary
+      className={cn(
+        'flex min-h-8 list-none items-center gap-2 rounded-md font-medium hover:bg-paper focus-visible:bg-paper [&::-webkit-details-marker]:hidden',
+        className,
+      )}
+    >
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+      <ChevronRight
+        aria-hidden="true"
+        className={cn(
+          'size-4 text-muted-foreground in-[details[open]>summary]:rotate-90 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-paper',
+          leading ? 'order-first' : 'ml-auto',
+        )}
+      />
+    </summary>
+  )
+}
 
 // La grille se replie sans mesurer le contenu. Radix le retire en fin d'animation.
 export function Disclosure({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {

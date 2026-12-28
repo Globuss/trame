@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { columnsOf } from '@/lib/sql-query'
 import { describeValue } from '@/lib/dynamic'
-import { formField } from '@/components/ui/notebook'
+import { Select } from '@/components/ui/select'
 
 type Row = Record<string, unknown>
 export function profileColumn(rows: Row[], key: string) {
@@ -43,16 +43,12 @@ export function ColumnProfile({ rows, preview }: { rows: Row[]; preview: boolean
   if (!columns.length) return null
   return (
     <section className="mt-4 border-t pt-4">
-      <label className={formField}>
-        Analyser une colonne
-        <select value={key} onChange={(e) => setChosen(e.target.value)}>
-          {columns.map((c) => (
-            <option key={c.name} value={c.name}>
-              {c.name} ({c.kind})
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label="Analyser une colonne"
+        value={key}
+        onValueChange={setChosen}
+        options={columns.map((c) => ({ value: c.name, label: c.name + ' (' + c.kind + ')' }))}
+      />
       <p className="my-2 text-xs text-muted-foreground">
         {describeValue(rows)} {preview ? 'dans l’aperçu Parquet uniquement' : 'dans le tableau complet'}
       </p>

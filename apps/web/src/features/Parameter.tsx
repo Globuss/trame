@@ -10,6 +10,7 @@ import {
 import { toast } from 'sonner'
 import { asError, type Session } from '@/lib/session'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { Modal } from './Panels'
 
@@ -32,11 +33,15 @@ function Control({
     )
   if (kind === 'select')
     return (
-      <select {...base} value={String(value)} onChange={(e) => change(e.target.value)}>
-        {config.options?.map((opt) => (
-          <option key={opt}>{opt}</option>
-        ))}
-      </select>
+      <Select
+        label={label}
+        hideLabel
+        className="w-1/2 @max-[545px]:w-full"
+        disabled={disabled}
+        value={String(value)}
+        onValueChange={change}
+        options={Array.from(new Set(config.options), (opt) => ({ value: opt, label: opt }))}
+      />
     )
   if (kind === 'range')
     return (
@@ -180,21 +185,12 @@ export function ParameterSettings({
             Nom de sortie
             <input required value={name} onChange={(e) => rename(e.target.value)} />
           </label>
-          <label className={ui.formField}>
-            Type
-            <select
-              value={config.kind}
-              onChange={(e) =>
-                update(defaultParameter(e.target.value as Parameter['kind'], config.label))
-              }
-            >
-              {Object.entries(parameterKinds).map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label="Type"
+            value={config.kind}
+            onValueChange={(kind) => update(defaultParameter(kind as Parameter['kind'], config.label))}
+            options={Object.entries(parameterKinds).map(([value, label]) => ({ value, label }))}
+          />
         </div>
         {config.kind === 'range' && (
           <div className="grid grid-cols-3 gap-3">

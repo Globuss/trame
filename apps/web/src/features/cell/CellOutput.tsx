@@ -1,7 +1,8 @@
 import { memo } from 'react'
 import * as ui from '@/components/ui/notebook'
-import { FunctionSquare, Settings2, Upload } from 'lucide-react'
+import { FunctionSquare, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FileButton } from '@/components/ui/file-button'
 import { OutputView } from '../OutputView'
 import type { CellViewState } from './useCellView'
 
@@ -38,12 +39,16 @@ export function CellOutput({ view }: { view: CellViewState }) {
   }
   if (isData && !hasData && !editing && !reading) {
     return (
-      <div className={placeholder}>
-        <Button variant="outline" size="sm" onClick={replace}>
-          <Upload />
+      <div className="flex min-h-27 flex-col items-center justify-center gap-2 bg-editor p-4 text-center">
+        <FileButton onClick={replace}>
           {cell.parquet ? 'Relier un fichier Parquet pour ' : 'Charger un fichier pour '}
           {cell.name}
-        </Button>
+        </FileButton>
+        <p className="text-xs text-muted-foreground">
+          {cell.parquet
+            ? 'Aperçu de 50 lignes maximum'
+            : 'CSV ou Excel (.xlsx) avec une ligne de titres'}
+        </p>
       </div>
     )
   }

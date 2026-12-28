@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { History } from 'lucide-react'
 import { sqlTables } from '@trame/domain'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
 import * as ui from '@/components/ui/notebook'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { asError } from '@/lib/session'
@@ -103,23 +104,18 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
             </p>
           )}
           {refs.length > 1 && (
-            <label className={ui.formField}>
-              Table dans la requête
-              <select
-                value={index}
-                onChange={(e) => {
-                  choose(Number(e.target.value))
-                  setError('')
-                }}
-              >
-                {refs.map((t, i) => (
-                  <option value={i} key={t.from}>
-                    {i + 1}. {t.name}
-                    {choices[i] ? ' (v' + choices[i] + ')' : ' (dernière)'}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label="Table dans la requête"
+              value={String(index)}
+              onValueChange={(value) => {
+                choose(Number(value))
+                setError('')
+              }}
+              options={refs.map((t, i) => ({
+                value: String(i),
+                label: i + 1 + '. ' + t.name + (choices[i] ? ' (v' + choices[i] + ')' : ' (dernière)'),
+              }))}
+            />
           )}
           <SqlVersionField
             label={'Version de ' + selected.name}

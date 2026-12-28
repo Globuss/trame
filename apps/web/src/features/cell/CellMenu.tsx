@@ -10,7 +10,7 @@ import {
   MessageSquareText,
   Settings2,
   Trash2,
-  Upload,
+  FileInput,
 } from 'lucide-react'
 import { types } from '@/lib/templates'
 import { Button } from '@/components/ui/button'
@@ -77,7 +77,7 @@ export function CellMenu({ view }: { view: CellViewState }) {
         )}
         {cell.type === 'data' && (
           <DropdownMenuItem onSelect={replace}>
-            <Upload />
+            <FileInput />
             Remplacer les données
           </DropdownMenuItem>
         )}
