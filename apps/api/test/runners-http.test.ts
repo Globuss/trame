@@ -1,9 +1,11 @@
 import { strict as assert } from 'node:assert'
 import { once } from 'node:events'
 import { lstat, readFile } from 'node:fs/promises'
+import { networkInterfaces } from 'node:os'
 import { dirname } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { createApp } from '../src/app'
+import { isLoopbackPeer } from '../src/loopback'
 import type { RunnerJob, RunnerPort } from '../src/runners/application/ports'
 import { MiB, profiles } from '../src/runners/domain/profiles'
 
@@ -56,7 +58,7 @@ async function listen(
   }
   const app = await createApp(options.env ?? env, fetch, undefined, { runner })
   t.after(() => app.close())
-  await app.listen(0, '127.0.0.1')
+  await app.listen(0, options.env?.HOST ?? '127.0.0.1')
   const base = await app.getUrl()
   const url = base + '/api/runners'
   function post(
@@ -76,8 +78,47 @@ async function listen(
     }
     return fetch(url + '/run', { method: 'POST', headers, body, signal })
   }
-  return { post, jobs, checks: () => checks, catalog: () => fetch(url) }
+  return { base, post, jobs, checks: () => checks, catalog: () => fetch(url) }
 }
+
+test('les runners exigent une écoute locale et un pair local, y compris en IPv4 mappée', () => {
+  for (const HOST of ['127.0.0.1', '::1']) {
+    assert.deepEqual(profiles({ ...env, HOST }), [profile])
+    assert.equal(isLoopbackPeer(HOST), true)
+  }
+  for (const HOST of ['0.0.0.0', '::', 'localhost', '192.0.2.1', '::ffff:127.0.0.1']) {
+    assert.throws(() => profiles({ ...env, HOST }), /HOST/)
+  }
+  assert.equal(isLoopbackPeer('::ffff:127.0.0.1'), true)
+  for (const ip of [
+    undefined,
+    'localhost',
+    '127.0.0.2',
+    '::ffff:192.0.2.1',
+    '192.0.2.1',
+    '2001:db8::1',
+  ]) {
+    assert.equal(isLoopbackPeer(ip), false)
+  }
+})
+
+test('sur ::1 le calcul exige encore une origine identique, y compris le nom et le port', async (t) => {
+  if (
+    !Object.values(networkInterfaces())
+      .flat()
+      .some((i) => i?.address === '::1')
+  ) {
+    return t.skip('Boucle locale IPv6 indisponible')
+  }
+  const api = await listen(t, { env: { ...env, HOST: '::1', NODE_ENV: 'production' } })
+  assert.match(api.base, /^http:\/\/\[::1\]:\d+$/)
+  for (const origin of [api.base.replace('[::1]', 'localhost'), 'http://[::1]:5173']) {
+    assert.equal((await api.post(frame(), { origin })).status, 403)
+  }
+  assert.equal(api.jobs.length, 0)
+  assert.equal((await api.post()).status, 200)
+  assert.equal(api.jobs.length, 1)
+})
 
 test('sans profil, le catalogue et les requêtes ne contactent pas le moteur', async (t) => {
   const api = await listen(t, { env: {} })

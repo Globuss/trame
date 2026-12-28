@@ -3,6 +3,7 @@ import { realpath } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { json, type ErrorRequestHandler, type RequestHandler } from 'express'
 import type { NestExpressApplication } from '@nestjs/platform-express'
+import { isLoopbackPeer } from './loopback'
 
 const policy = [
   "default-src 'none'",
@@ -25,7 +26,8 @@ function localRequests(production: boolean): RequestHandler {
       'Referrer-Policy': 'same-origin',
       'Cross-Origin-Resource-Policy': 'same-origin',
     })
-    const hosts = ['127.0.0.1', 'localhost'].flatMap((name) =>
+    const literal = req.socket.localAddress === '::1' ? '[::1]' : '127.0.0.1'
+    const hosts = [literal, 'localhost'].flatMap((name) =>
       (production ? [req.socket.localPort] : [req.socket.localPort, 5173]).map(
         (port) => name + ':' + port,
       ),
@@ -46,7 +48,7 @@ function localRequests(production: boolean): RequestHandler {
       }
       if (req.method === 'POST' && req.path === '/api/runners/run') {
         if (
-          req.socket.remoteAddress !== '127.0.0.1' ||
+          !isLoopbackPeer(req.socket.remoteAddress) ||
           origin !== 'http://' + req.get('host') ||
           req.get('x-trame-run') !== '1' ||
           (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin')

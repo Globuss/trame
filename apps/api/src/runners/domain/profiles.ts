@@ -5,6 +5,7 @@ import {
   type KernelCapabilities,
 } from '@trame/execution-contract'
 import { exact, record, reject } from './errors'
+import { isLoopbackHost } from '../../loopback'
 
 export { kernelLanguages as languages, MiB } from '@trame/execution-contract'
 export type { Language }
@@ -99,7 +100,7 @@ function profile(raw: unknown): Profile {
 export function profiles(env: NodeJS.ProcessEnv): Profile[] {
   if (!env.TRAME_RUNNERS) return []
   try {
-    if (env.HOST && env.HOST !== '127.0.0.1') reject('invalid')
+    if (env.HOST && !isLoopbackHost(env.HOST)) reject('invalid')
     const list: unknown = JSON.parse(env.TRAME_RUNNERS)
     if (!Array.isArray(list) || list.length > 16) reject('invalid')
     const result = list.map(profile)

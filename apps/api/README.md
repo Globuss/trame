@@ -14,7 +14,9 @@ npm start
 
 Ouvrir [Trame sur le port 3333](http://127.0.0.1:3333/). En production, un seul processus sert `/api` et les fichiers de `dist/apps/web`. La compilation prépare Pyodide, SQLite et DuckDB avec son extension Parquet, puis construit l’API et l’interface. Si le dossier web manque au démarrage, les routes de l’API restent disponibles. Relancer la compilation complète et redémarrer pour rétablir l’interface.
 
-Pour développer, lancer `npm run dev` à la place de la compilation et du démarrage. Ouvrir [Vite sur le port 5173](http://127.0.0.1:5173/). Son proxy cible `127.0.0.1:3333` pour `/api`. Garder ce port en développement. En production hors Docker, `PORT` change le port commun à l’interface et à l’API. Laisser `HOST` à sa valeur par défaut `127.0.0.1`.
+Pour développer, lancer `npm run dev` à la place de la compilation et du démarrage. Ouvrir [Vite sur le port 5173](http://127.0.0.1:5173/). Son proxy cible `127.0.0.1:3333` pour `/api`. Garder ce port et cette adresse IPv4 en développement.
+
+En production hors Docker, `PORT` change le port commun à l’interface et à l’API. L’adresse par défaut reste `127.0.0.1`. Pour écouter uniquement en IPv6 sur le poste, lancer `HOST=::1 npm start` ou `HOST=::1 npm run start:podman` et ouvrir [Trame en IPv6](http://[::1]:3333/). Les profils de calcul exigent une écoute sur la boucle locale. Les adresses génériques `0.0.0.0` et `::` sont refusées avec ces profils.
 
 ### Avec Docker Compose
 
@@ -141,7 +143,7 @@ Le champ de réponse `source` contient alors du texte JSON. Un modèle doit pren
 
 ## Limites de sécurité
 
-- **Accès local.** L’API accepte `127.0.0.1` et `localhost` avec le port d’écoute, ainsi que le port 5173 en développement. Ces contrôles ne permettent pas d’authentifier un utilisateur. Un autre processus local peut appeler l’API et consommer le crédit d’un modèle activé. Aucun quota de dépenses ni cloisonnement entre utilisateurs n’est prévu. Ne pas publier ce service sur le réseau.
+- **Accès local.** L’API accepte `localhost` et l’adresse locale correspondant au mode d’écoute (`127.0.0.1` ou `[::1]`) avec le port d’écoute, ainsi que le port 5173 en développement. Les demandes de calcul exigent un client local et une origine qui correspond exactement au nom d’hôte et au port de la requête. Ces contrôles ne permettent pas d’authentifier un utilisateur. Un autre processus local peut appeler l’API et consommer le crédit d’un modèle activé. Aucun quota de dépenses ni cloisonnement entre utilisateurs n’est prévu. Ne pas publier ce service sur le réseau.
 - **Contenu.** L’API traite les demandes d’assistance en mémoire, ne journalise pas les corps et marque les réponses API `no-store`. Les fichiers exportés, le presse-papiers, les éventuels journaux du démon local et les services tiers restent sous leur propre contrôle. Fermer l’assistant ne garantit pas l’interruption d’une génération déjà transmise.
 - **Exécution.** Par défaut, le serveur n’exécute aucune cellule. Avec `TRAME_RUNNERS`, il pilote Podman et écrit les fichiers Parquet dans un dossier temporaire privé. Un processus local peut utiliser ce service. Garder la version avec runners sur le poste individuel. Relire le code proposé ou importé avant de l’exécuter. Les workers du navigateur permettent d’interrompre un calcul, sans garantir l’isolation de code hostile.
 - **Fichiers servis.** En production, le serveur limite les chemins aux fichiers de `dist/apps/web` après résolution des liens symboliques. Ne déposer aucun secret dans ce dossier. La politique de sécurité du contenu limite les scripts, les workers et les connexions de la page à sa propre origine et autorise WebAssembly. Elle ne s’applique pas aux appels du serveur vers un modèle.
