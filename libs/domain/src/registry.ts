@@ -230,6 +230,7 @@ export class RevisionRegistry {
     const receipt = { table: target.name, operation, previousRevision, revision, rows }
     const change = {
       timestamp: Date.now(),
+      engine: writer.engine ?? 'sqlite',
       mutation,
       emptySchema: !rows && emptySchema ? emptyTableSchema(emptySchema) : undefined,
     }
@@ -250,7 +251,12 @@ export class RevisionRegistry {
     output: Output,
     inputs: readonly RevisionInput[],
     options: Options,
-    change?: { timestamp: number; mutation: Mutation; emptySchema?: EmptySchema },
+    change?: {
+      timestamp: number
+      engine: Cell['engine']
+      mutation: Mutation
+      emptySchema?: EmptySchema
+    },
   ) {
     const cellId = identity(cell.id)
     const previous = this.#cells.get(cellId)
@@ -278,7 +284,7 @@ export class RevisionRegistry {
       revision,
       name: cell.name,
       type: cell.type,
-      ...(cell.type === 'sql' ? { engine: cell.engine ?? 'sqlite' } : {}),
+      engine: change?.engine ?? (cell.type === 'sql' ? (cell.engine ?? 'sqlite') : undefined),
       ...(cell.parquet ? { parquet: true } : {}),
       ...(cell.delimited && { delimited: cell.delimited }),
       tabular: (mutation ? mutation.tableId === cellId : isTable(output.value)) || undefined,

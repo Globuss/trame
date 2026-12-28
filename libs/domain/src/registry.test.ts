@@ -250,6 +250,7 @@ describe('Publier une opération SQL et sa version de table', () => {
     expect(change.target).toMatchObject({
       cellId: data.id,
       revision: 5,
+      engine: 'duckdb',
       value: [{ prix: 10 }],
       tabular: true,
       inputs,

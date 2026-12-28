@@ -20,6 +20,7 @@ export function exportRegistry(registry: RevisionRegistry) {
           runner,
           bytes,
           available,
+          mutation,
           inputs,
         }) => ({
           cellId,
@@ -35,6 +36,7 @@ export function exportRegistry(registry: RevisionRegistry) {
           runner,
           bytes,
           available,
+          mutation,
           inputs,
         }),
       ),

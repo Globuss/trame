@@ -21,6 +21,11 @@ SELECT cell_id, cell_name, revision, available_at_export
 FROM trame_at('2026-03-01T10:08:00Z')
 ORDER BY cell_id;
 
+SELECT executed_at, cell_name, previous_revision, revision, operation,
+       writer_name, writer_revision, total_rows
+FROM trame_writes
+ORDER BY executed_at, revision;
+
 SELECT cell_name, revision, input_name, input_cell_id, input_revision, input_record_present
 FROM trame_provenance('2026-03-01T10:08:00Z')
 ORDER BY cell_name, input_cell_id;
@@ -45,6 +50,7 @@ with duckdb.connect(":memory:") as db:
 
 ## Lire le résultat
 
+- `trame_writes` montre les versions de table produites par une écriture DuckDB. Chaque opération figure une seule fois, même si le registre contient aussi le reçu de la cellule SQL. `total_rows` est le nombre de lignes de la table après l’opération. Les exports antérieurs à cette fonctionnalité donnent une vue vide.
 - `sql_engine` identifie SQLite ou DuckDB pour les requêtes. `parquet_preview` signale une révision de l’aperçu d’un fichier. Sa taille correspond à l’aperçu sérialisé. L’export ne contient ni le fichier ni son empreinte et ne permet pas de vérifier que le même fichier a été relié. Pour les anciens exports sans ces champs, les deux colonnes valent respectivement `NULL` et `false`.
 - `trame_latest` sélectionne le numéro le plus élevé de chaque cellule. `trame_at(instant)` sélectionne la dernière date inférieure ou égale à l’instant demandé. À date égale, le plus grand numéro l’emporte.
 - `trame_provenance(instant)` donne une ligne par entrée directe des révisions sélectionnées. Si `bilan` a lu `ventes` en révision 1 et que `ventes` est depuis passée en révision 3, la jointure retrouve la révision 1 grâce à l’identifiant et au numéro enregistrés. Les calculs sans entrée n’ont aucune ligne dans cette vue de provenance.

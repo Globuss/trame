@@ -13,6 +13,7 @@ SELECT
     interactive,
     "bytes" AS result_bytes,
     available AS available_at_export,
+    mutation,
     inputs
 FROM read_json(
     'trame-registre.json',
@@ -29,9 +30,19 @@ FROM read_json(
         'interactive': 'BOOLEAN',
         'bytes': 'BIGINT',
         'available': 'BOOLEAN',
+        'mutation': 'STRUCT(operation VARCHAR, tableId VARCHAR, tableName VARCHAR, previousRevision BIGINT, revision BIGINT, writerId VARCHAR, writerName VARCHAR, writerRevision BIGINT, rows BIGINT)',
         'inputs': 'STRUCT(cellId VARCHAR, revision BIGINT)[]'
     }
 );
+
+-- Un reçu et une version de table décrivent la même opération. Ne la compter qu'une fois.
+CREATE OR REPLACE TEMP VIEW trame_writes AS
+SELECT cell_name, revision, executed_at, mutation.operation AS operation,
+       mutation.previousRevision AS previous_revision, mutation.writerId AS writer_id,
+       mutation.writerName AS writer_name, mutation.writerRevision AS writer_revision,
+       mutation.rows AS total_rows
+FROM trame_revisions
+WHERE mutation.tableId = cell_id;
 
 -- Le numéro de révision suit l’ordre d’enregistrement, même si l’horloge recule.
 CREATE OR REPLACE TEMP VIEW trame_latest AS
