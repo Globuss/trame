@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Cell } from '@trame/domain'
+import { Session } from '@/lib/session'
+import { blank, makeCell } from '@/lib/templates'
+import { cellCommands } from './cellCommands'
+
+function setup(cell: Cell) {
+  const session = new Session(blank('Test', [cell]))
+  const run = vi.fn()
+  const insert = (cell: Cell, index: number) => session.dispatch({ type: 'insert', cell, index })
+  const setOverlay = vi.fn()
+  const askImport = vi.fn()
+  const commands = cellCommands(
+    { session, state: session.snapshot(), insert, run },
+    { close: vi.fn(), focus: cell.id, setFocus: vi.fn(), setOverlay },
+    { askImport },
+  )
+  return { session, run, commands, setOverlay, askImport }
+}
+
+describe('Commandes de cellule', () => {
+  it('passe par le contrôle de confiance pour exécuter une nouvelle requête SQL', () => {
+    const table = makeCell('data', 'ventes', '[]')
+    const { session, run, commands } = setup(table)
+    const direct = vi.spyOn(session, 'run')
+    commands.createQuery(table, 'SELECT * FROM ventes', true, 'duckdb')
+    const query = session.snapshot().doc.cells[1]
+    expect(query).toMatchObject({ type: 'sql', engine: 'duckdb', dependsOn: [table.id] })
+    expect(run).toHaveBeenCalledWith(query.id)
+    expect(direct).not.toHaveBeenCalled()
+  })
+
+  it('attend une confirmation avant de remplacer ou retirer une cellule', () => {
+    const note = makeCell('markdown', 'note', 'À conserver')
+    const { session, commands, setOverlay } = setup(note)
+    commands.convert(note, 'data', note.source)
+    expect(session.snapshot().doc.cells[0]).toEqual(note)
+    setOverlay.mock.calls[0][0].action()
+    const cell = session.snapshot().doc.cells[0]
+    expect(cell).toMatchObject({ id: note.id, type: 'data', source: '' })
+    commands.remove(cell)
+    expect(session.snapshot().doc.cells).toHaveLength(1)
+    setOverlay.mock.calls[1][0].action()
+    expect(session.snapshot().doc.cells).toHaveLength(0)
+  })
+
+  it('insère un appel TypeScript lié sans exécuter son code et délègue une demande de fichier', () => {
+    const python = makeCell('python', 'calcul', 'def total(): return 42')
+    const { session, run, commands, askImport } = setup(python)
+    commands.add('upload', 1)
+    expect(askImport).toHaveBeenCalledWith({ index: 1 })
+    commands.insertCall(python, 'total')
+    expect(session.snapshot().doc.cells[1]).toMatchObject({
+      type: 'typescript',
+      source: 'total()',
+      dependsOn: [python.id],
+      bindings: [{ name: 'total', cellId: python.id, alias: 'total' }],
+    })
+    expect(run).not.toHaveBeenCalled()
+    expect(session.snapshot().results).toEqual({})
+  })
+})

@@ -1,0 +1,86 @@
+import { toast } from 'sonner'
+import type { Cell, Command } from '@trame/domain'
+import { asError, type Session } from '@/lib/session'
+import { readConfig, type ChartConfig } from './settings'
+
+type Binding = NonNullable<Cell['bindings']>[number]
+type CellSession = Pick<Session, 'snapshot' | 'dispatch' | 'run' | 'previewChart' | 'stop'>
+export type SettingsPatch = Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'engine'>>
+
+function reportError(error: unknown) {
+  toast.error(asError(error))
+}
+
+export function cellCommands(cell: Cell, index: number, session: CellSession) {
+  const preview = () => session.previewChart(cell.id).catch(reportError)
+
+  function send(command: Command) {
+    try {
+      session.dispatch(command)
+    } catch (error) {
+      reportError(error)
+    }
+  }
+
+  function update(source: string) {
+    if (source !== cell.source) send({ type: 'update', id: cell.id, patch: { source } })
+  }
+
+  function updateTable(source: string) {
+    try {
+      session.dispatch({ type: 'update', id: cell.id, patch: { source } })
+      void session.run(cell.id).catch(reportError)
+    } catch (error) {
+      reportError(error)
+    }
+  }
+
+  function reference(id: string, name?: string, alias?: string) {
+    // Une complétion peut suivre une autre saisie avant le prochain rendu.
+    const { doc } = session.snapshot()
+    const current = doc.cells.find((c) => c.id === cell.id)!
+    const dependsOn = current.dependsOn.includes(id) ? current.dependsOn : [...current.dependsOn, id]
+    if (name && !current.bindings?.some((b) => b.cellId === id && b.name === name)) {
+      const bindings = [...(current.bindings ?? []), { cellId: id, name, alias: alias ?? name }]
+      send({ type: 'update', id: cell.id, patch: { dependsOn, bindings } })
+    } else if (dependsOn !== current.dependsOn) {
+      const parquet = doc.cells.find((c) => c.id === id)?.parquet
+      send({
+        type: 'update',
+        id: cell.id,
+        patch: { dependsOn, ...(parquet && { engine: 'duckdb' }) },
+      })
+    }
+  }
+
+  function unlink(binding: Binding) {
+    const bindings = cell.bindings!.filter((b) => b !== binding)
+    const dependsOn = bindings.some((b) => b.cellId === binding.cellId)
+      ? cell.dependsOn
+      : cell.dependsOn.filter((id) => id !== binding.cellId)
+    send({ type: 'update', id: cell.id, patch: { dependsOn, bindings } })
+  }
+
+  function saveSettings(patch: SettingsPatch) {
+    // La boîte de dialogue affiche les erreurs de validation sans perdre le brouillon.
+    session.dispatch({ type: 'update', id: cell.id, patch })
+    if (cell.type === 'chart') void preview()
+  }
+
+  function chooseChartKind(kind: ChartConfig['kind']) {
+    const current = readConfig(cell)
+    if (kind !== current.kind) update(JSON.stringify({ ...current, kind }))
+    void preview()
+  }
+
+  return {
+    move: (n: number) => send({ type: 'move', id: cell.id, index: index + n }),
+    stop: () => session.stop(),
+    update,
+    updateTable,
+    reference,
+    unlink,
+    saveSettings,
+    chooseChartKind,
+  }
+}

@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { applyCommand, parseParameter } from '@trame/domain'
+import { blank, makeCell } from '@/lib/templates'
+import { emptyNote, planConversion, planInsertion, requiresConfirmation } from './cellPlans'
+
+const rows = [{ mois: 'Janvier', total: 25 }]
+const output = { value: rows, stdout: '', ms: 1 }
+const table = makeCell('data', 'ventes', JSON.stringify(rows))
+const parquet = { ...makeCell('data', 'archive', ''), parquet: true as const }
+
+describe('Préparation des cellules dans le carnet', () => {
+  it('propose DuckDB pour le Parquet et limite un graphique aux données compatibles', () => {
+    const doc = blank('Exemple', [table, parquet])
+    const state = { doc, results: { [table.id]: output, [parquet.id]: output } }
+    const query = planInsertion(state, 'sql', 2)
+    expect(query.cell).toMatchObject({
+      engine: 'duckdb',
+      dependsOn: [parquet.id],
+      source: 'SELECT * FROM "archive" LIMIT 10;',
+    })
+    const chart = planInsertion(state, 'chart', 2)
+    expect(chart.preview).toBe(true)
+    expect(chart.cell.dependsOn).toEqual([table.id])
+    expect(JSON.parse(chart.cell.source)).toMatchObject({ x: 'mois', y: 'total' })
+    expect(doc.cells).toEqual([table, parquet])
+  })
+
+  it('ne prévisualise ni une sortie périmée ni un graphique de plus de 1 000 lignes', () => {
+    const doc = blank('Exemple', [table])
+    for (const result of [
+      { ...output, stale: true },
+      { ...output, value: Array(1001).fill(rows[0]) },
+    ]) {
+      const state = { doc, results: { [table.id]: result } }
+      expect(planInsertion(state, 'chart', 1).preview).toBe(false)
+    }
+  })
+
+  it('ne réutilise que la note initiale vide et respecte les noms personnalisés', () => {
+    const note = makeCell('markdown', 'note', '')
+    const doc = blank('Exemple', [note])
+    expect(emptyNote(doc)).toBe(note)
+    expect(emptyNote(blank('Texte', [{ ...note, source: 'Conserver' }]))).toBeUndefined()
+    expect(emptyNote(blank('Texte', [{ ...note, name: 'objectif' }]))).toBeUndefined()
+    expect(emptyNote(blank('Texte', [note, table]))).toBeUndefined()
+    const { command } = planConversion({ doc, results: {} }, note, 'parameter', '', note.id)
+    const param = applyCommand(doc, command).notebook.cells[0]
+    expect(param).toMatchObject({ name: 'parametre', type: 'parameter', dependsOn: [] })
+    expect(parseParameter(param.source)).toBeDefined()
+  })
+
+  it('écarte les dépendances circulaires et retire les sources Parquet hors SQL', () => {
+    const input = makeCell('python', 'calcul', '1')
+    const downstream = makeCell('python', 'suite', 'calcul', [input.id])
+    const state = {
+      doc: blank('Exemple', [parquet, downstream, input]),
+      results: { [downstream.id]: output },
+    }
+    const { command } = planConversion(state, input, 'sql', '')
+    expect(command).toMatchObject({ engine: 'duckdb', dependsOn: [parquet.id] })
+    const doc = applyCommand(state.doc, command).notebook
+    const back = planConversion({ ...state, doc }, doc.cells[2], 'python', '42')
+    expect(back.command.dependsOn).toEqual([])
+    expect(back.command.engine).toBeUndefined()
+  })
+
+  it('demande confirmation aux conversions qui remplacent un contenu existant', () => {
+    const note = makeCell('markdown', 'description', 'Conserver')
+    expect(requiresConfirmation(note, 'parameter', note.source)).toBe(true)
+    expect(requiresConfirmation(note, 'chart', note.source)).toBe(true)
+    expect(requiresConfirmation(note, 'data', note.source)).toBe(true)
+    expect(requiresConfirmation(note, 'data', table.source)).toBe(false)
+    expect(requiresConfirmation(note, 'typescript', note.source)).toBe(false)
+    const state = { doc: blank('Exemple', [note]), results: {} }
+    expect(planConversion(state, note, 'data', note.source).command.source).toBe('')
+    expect(planConversion(state, note, 'data', table.source).command.source).toBe(table.source)
+  })
+})

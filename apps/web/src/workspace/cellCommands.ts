@@ -1,0 +1,116 @@
+import { toast } from 'sonner'
+import type { Cell, CellType } from '@trame/domain'
+import type { InsertType } from '@/features/Common'
+import { freshName, makeCell, types } from '@/lib/templates'
+import { asTable } from '@/lib/tabular'
+import { emptyNote, planConversion, planInsertion, requiresConfirmation } from './cellPlans'
+import { failed, safe } from './errors'
+import type { Workspace } from './useWorkspace'
+import type { Navigation } from './useNavigation'
+import type { FileImport } from './useFileImport'
+
+export type CellCommands = ReturnType<typeof cellCommands>
+
+export function cellCommands(
+  { session, state, insert, run }: Pick<Workspace, 'session' | 'state' | 'insert' | 'run'>,
+  {
+    close,
+    focus,
+    setFocus,
+    setOverlay,
+  }: Pick<Navigation, 'close' | 'focus' | 'setFocus' | 'setOverlay'>,
+  { askImport }: Pick<FileImport, 'askImport'>,
+) {
+  const { doc, running } = state
+
+  function insertCall(cell: Cell, name: string) {
+    safe(() => {
+      const caller = makeCell('typescript', freshName(doc, 'appel_' + name), name + '()', [cell.id])
+      caller.bindings = [{ cellId: cell.id, name, alias: name }]
+      insert(caller, doc.cells.indexOf(cell) + 1)
+    })
+  }
+  function queryTable(cell: Cell) {
+    const output = state.results[cell.id]
+    const rows = asTable(output?.value)
+    if (running || !rows?.length || output.error || output.stale) {
+      toast.error('Actualisez le tableau avant de l’interroger.')
+      return
+    }
+    setOverlay({ query: cell, rows })
+  }
+  function createQuery(
+    table: Cell,
+    source: string,
+    execute: boolean,
+    engine: NonNullable<Cell['engine']>,
+  ) {
+    const cell = makeCell('sql', freshName(doc, 'requete_' + table.name), source, [table.id])
+    cell.engine = engine
+    insert(cell, doc.cells.findIndex((c) => c.id === table.id) + 1)
+    close()
+    if (execute) run(cell.id)
+  }
+
+  function add(type: InsertType, index: number, from?: Cell) {
+    if (type === 'upload') {
+      askImport({ index })
+      return
+    }
+    safe(() => {
+      const { cell, preview } = planInsertion(state, type, index, from)
+      const start = emptyNote(doc)
+      if (type !== 'markdown' && start && start.id === focus) {
+        convert(start, type, cell.source)
+        return
+      }
+      insert(cell, index)
+      if (type === 'data' || type === 'parameter') void session.run(cell.id).catch(failed)
+      if (preview) void session.previewChart(cell.id).catch(failed)
+    })
+  }
+
+  function convert(cell: Cell, to: CellType, text: string) {
+    const { id } = cell
+    const apply = () => {
+      const { command, preview } = planConversion(session.snapshot(), cell, to, text, focus)
+      session.dispatch(command)
+      setFocus(id)
+      if (to === 'parameter' || (to === 'data' && command.source)) void session.run(id).catch(failed)
+      if (preview) void session.previewChart(id).catch(failed)
+    }
+    if (requiresConfirmation(cell, to, text)) {
+      setOverlay({
+        title: 'Convertir en « ' + types[to] + ' » ?',
+        description:
+          'Cette conversion remplace le contenu par une nouvelle configuration. Vous pourrez l’annuler depuis la barre d’outils.',
+        confirm: 'Convertir',
+        action: apply,
+      })
+    } else safe(apply)
+  }
+
+  function copyRows(name: string, rows: Record<string, unknown>[]) {
+    safe(() => {
+      const copy = makeCell('data', freshName(doc, name), JSON.stringify(rows))
+      insert(copy, doc.cells.length)
+      void session.run(copy.id).catch(failed)
+    })
+  }
+
+  function duplicate(cell: Cell, index: number) {
+    safe(() => insert({ ...cell, id: crypto.randomUUID(), name: freshName(doc, cell.name) }, index))
+  }
+
+  function remove(cell: Cell) {
+    setOverlay({
+      title: 'Supprimer « ' + cell.name + ' » ?',
+      description: 'Les résultats des cellules qui en dépendent devront être recalculés.',
+      confirm: 'Supprimer',
+      danger: true,
+      action: () => session.dispatch({ type: 'remove', id: cell.id }),
+    })
+  }
+
+  return { add, convert, insertCall, queryTable, createQuery, copyRows, duplicate, remove }
+}

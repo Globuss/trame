@@ -20,6 +20,20 @@ Pour utiliser Docker à la place du serveur Node local, libérer le port 3333 pu
 
 Pour développer, arrêter le serveur de production puis lancer `npm run dev`. Ouvrir [Vite](http://127.0.0.1:5173/). Le proxy transmet les requêtes de l’API à NestJS sur le port 3333. `npm run check` lance les contrôles TypeScript, `npm test` les quatre suites Nx et `npm run test:tools` les tests de la passerelle MCP et du contrôle des secrets. Les tests emploient des moteurs réels pour les langages et des doubles de test pour les fournisseurs IA.
 
+## Exécuter avec Podman
+
+Le navigateur reste le choix par défaut. Pour exécuter des cellules dans des conteneurs locaux, suivre le [guide des environnements](./runners/README.md). Podman rootless doit être disponible. Sur macOS, préparer d’abord la VM dédiée décrite dans le guide.
+
+```sh
+npm run runners:build
+npm run runners:smoke
+npm run start:podman
+```
+
+Ouvrir **Atelier multilangage**, puis **Environnement** au bas de la navigation. Sélectionner **Podman (Analyse)** et **Autoriser ce profil**. **Tout exécuter** fait passer le résultat de Python à SQLite, puis à JavaScript et à TypeScript. Le bulletin affiche 16.3 °C. Cliquer sur la version du résultat pour retrouver le profil et son empreinte.
+
+Le serveur reçoit le code des cellules exécutées et leurs entrées déclarées, dont une copie complète de chaque Parquet utilisé. Les notes, paramètres et graphiques sont rendus dans le navigateur. Le choix du profil reste attaché à ce carnet ouvert. Les nouveaux carnets, les reprises et les imports utilisent le navigateur. Les deux modes exigent du code de confiance.
+
 ## Quatre essais de prise en main
 
 | Carnet | Geste | Résultat attendu avec les données fictives |
@@ -40,7 +54,7 @@ Pour partir d’une page vide, créer un carnet puis coller directement les lign
 3. La nouvelle cellule SQL peut être modifiée ou reliée à un graphique. Pour croiser deux fichiers, importer les deux puis sélectionner le second tableau après `JOIN` avec `@`. Pour deux feuilles d’un même classeur, l’importer deux fois. La sélection lie la source par son identifiant et l’éditeur suggère les colonnes disponibles. Pour une requête collée, vérifier les **Entrées liées** dans **Configurer**.
 4. Remplacer le fichier source pour réutiliser l’analyse. Les changements de colonnes ou de types détectés sur les tables liées demandent confirmation. L’actualisation recalcule les résultats marqués **À relancer**.
 
-La lecture et le calcul utilisent le navigateur. SQLite crée les tables temporaires nécessaires à partir des entrées liées, sans base à installer. Les valeurs d’un filtre saisi dans le formulaire deviennent du texte dans la requête et figurent donc dans les exports du carnet et du modèle.
+Par défaut, la lecture et le calcul utilisent le navigateur. SQLite crée les tables temporaires nécessaires à partir des entrées liées, sans base à installer. Les valeurs d’un filtre saisi dans le formulaire deviennent du texte dans la requête et figurent donc dans les exports du carnet et du modèle.
 
 ### Choisir le moteur SQL
 
@@ -52,7 +66,7 @@ SQLite reste le choix par défaut. Pour essayer DuckDB, ouvrir **Analyse des ven
 2. Sous l’aperçu, choisir **Interroger en SQL → Nombre de lignes → Créer et exécuter**. DuckDB compte les lignes du fichier complet. Pour croiser ce fichier avec un CSV ou une feuille Excel, ajouter une table avec `@` après `JOIN` et préciser la clé de jointure.
 3. Utiliser le résultat de la requête comme entrée d’un graphique, d’un calcul ou d’une autre requête. Chaque calcul DuckDB repart d’une base vide, y compris en mode interactif.
 
-Le fichier Parquet reste lié à l’onglet. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, relier le fichier. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
+Le fichier Parquet reste lié à l’onglet. Sous Podman, chaque lecture, aperçu inclus, transfère le fichier entier au serveur local. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, relier le fichier. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
 
 ## Analyser un tableau sans code
 
@@ -66,7 +80,7 @@ Le bouton **Variables** ouvre le panneau **Variables et fonctions**. Il affiche 
 
 Le [registre de session](./libs/domain/REGISTRY.md) est temporaire. **Journal d’activité → Effacer les résultats et le journal** le vide aussi pour les cellules supprimées. Les versions locales du document et les exports du carnet excluent le registre. **Exporter les métadonnées** produit à la demande un fichier séparé pour [examiner la provenance dans DuckDB](./tools/REGISTRY.md). Il contient les noms et les liens, sans valeurs, documentation des fonctions ni code.
 
-Exécuter une cellule Python qui définit une fonction autonome, puis choisir **Utiliser en TypeScript** ou saisir `@` dans une cellule JavaScript ou TypeScript. La suggestion indique la signature, la source et sa version. L’appel reste lié à la cellule, une modification de celle-ci impose une nouvelle exécution. Le moteur Python de l’appelant reconstruit uniquement la définition admise et exécute la fonction avec les arguments fournis. Le résultat de la cellule productrice n’est pas transmis automatiquement quand on lui emprunte une fonction. Les [règles du pont Python](./libs/kernels/README.md) détaillent les limites de cette première version.
+Dans le navigateur, exécuter une cellule Python qui définit une fonction autonome, puis choisir **Utiliser en TypeScript** ou saisir `@` dans une cellule JavaScript ou TypeScript. La suggestion indique la signature, la source et sa version. L’appel reste lié à la cellule, une modification de celle-ci impose une nouvelle exécution. Le moteur Python de l’appelant reconstruit uniquement la définition admise et exécute la fonction avec les arguments fournis. Le résultat de la cellule productrice n’est pas transmis automatiquement quand on lui emprunte une fonction. Les [règles du pont Python](./libs/kernels/README.md) détaillent les limites de cette première version.
 
 ## Transmettre un travail
 
@@ -105,7 +119,7 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 - Selon la valeur, la sortie offre une table, une courbe, des barres, un arbre, du JSON, un indicateur, du Markdown ou une image matricielle intégrée. **Position** projette les latitudes et longitudes sur une grille hors ligne. Les vues de sortie temporaires restent dans la page. Ajouter une cellule Graphique pour conserver ses réglages dans le document.
 - Cliquer sur le nom d’une cellule pour définir ses entrées. Le nom de sortie doit commencer par une lettre minuscule et utiliser les caractères `a-z`, `0-9` et `_`. Renommer une sortie ne réécrit pas le code des cellules liées.
 - En mode **Reproductible**, chaque calcul démarre dans un environnement neuf. La dernière expression produit une valeur JSON réutilisable. Les affichages restent distincts. **… → Dépendances** présente les liens par étape. Seules les sorties concernées sont marquées « À relancer ». Une exécution complète suit les dépendances et s’arrête à la première erreur.
-- **… → Mode de calcul → Interactif** partage des variables ou tables par langage pendant la session. Les dépendances implicites échappent au graphe. Actualiser le carnet entier redémarre tous les moteurs et rejoue tous les calculs. Changer de carnet termine la session interactive. Voir [les limites des moteurs](./libs/kernels/README.md).
+- Dans le navigateur, **… → Mode de calcul → Interactif** partage des variables ou tables par langage pendant la session. Les dépendances implicites échappent au graphe. Actualiser le carnet entier redémarre tous les moteurs et rejoue tous les calculs. Changer de carnet termine la session interactive. Voir [les limites des moteurs](./libs/kernels/README.md).
 
 ### Limites actuelles
 
@@ -116,7 +130,7 @@ Une sortie tabulaire peut aussi être téléchargée séparément en CSV. Le tri
 | Excel | Une feuille tabulaire à la fois, première ligne de titres, formules lues via leur valeur enregistrée |
 | Parquet | Fichier lié par référence, aperçu non vide de 50 lignes au plus, 200 colonnes et 2 Mio au maximum. La taille exploitable dépend de la requête et de la mémoire disponible. |
 | Graphique | 1 000 observations, une série numérique et une comparaison facultative |
-| Moteurs | 30 secondes par cellule, chargement compris, 2 Mio par résultat et 64 Kio d’affichage |
+| Moteurs | Dans le navigateur, 30 secondes par cellule, chargement compris. Avec Podman, délai défini par profil après réception des fichiers. Dans les deux cas, 2 Mio par résultat et 64 Kio d’affichage |
 | Registre | 16 Mio de valeurs sérialisées et 2 Mio de métadonnées, jusqu’à 2 000 révisions par carnet. Les plus anciennes sont évincées en premier. |
 
 ## Analyser des données avec Python
@@ -140,9 +154,9 @@ La dernière expression devient un tableau réutilisable en SQL. Pour conserver 
 | --- | --- |
 | [Domaine](./libs/domain/src) | Le carnet est l’agrégat. Les commandes vérifient les invariants et produisent des événements avec les identifiants concernés. Le graphe interdit les cycles et détermine les résultats à recalculer. |
 | [Session](./apps/web/src/lib/session.ts) | Projections en mémoire, exécutions, invalidation, journal des 150 dernières activités et 35 étapes d’annulation. Le journal exclut le code, les valeurs et les détails d’erreurs. L’historique d’annulation conserve des versions du document dans l’onglet. |
-| [Interface](./apps/web/src) | React, Tailwind, shadcn/ui, CodeMirror et graphiques SVG. TanStack Query gère les échanges avec l’API d’assistance. La session locale fournit le document à React. Voir le [système de design](./DESIGN.md). |
+| [Interface](./apps/web/src) | React, Tailwind, shadcn/ui, CodeMirror et graphiques SVG. TanStack Query charge le catalogue des environnements et gère les échanges avec l’API d’assistance. La session locale fournit le document à React. Voir le [système de design](./DESIGN.md). |
 | [Moteurs](./libs/kernels/README.md) | Python via Pyodide, SQLite via sql.js, DuckDB-Wasm avec Apache Arrow et Parquet, JavaScript via QuickJS, TypeScript transpilé puis exécuté dans QuickJS. Un Web Worker par calcul par défaut, ou par langage en mode interactif sauf pour DuckDB. |
-| [API NestJS](./apps/api/README.md) | Sert l’application et expose la santé, les modèles disponibles et les propositions de cellule ou de carnet. Aucune route de stockage ou d’exécution de carnet. |
+| [API NestJS](./apps/api/README.md) | Sert l’application et expose la santé, les modèles disponibles et les propositions de cellule ou de carnet. Sur activation explicite, exécute une cellule dans un conteneur Podman. Le serveur ne sauvegarde aucun carnet. |
 
 La provenance se déduit des liens déclarés et de la session en cours. Les événements servent à signaler ce qui change. Ils ne constituent ni un historique durable de versions ni un contrôle des sorties réseau.
 
@@ -162,4 +176,4 @@ Les contrôles recherchent des noms de fichiers sensibles et des motifs connus. 
 
 Une seule base fonctionnelle, accessible en auto-hébergement sans abonnement ni quota commercial. Une future offre gérée financerait l’exploitation, les mises à jour et l’assistance. Le logiciel n’intègre aucun verrou par édition. La licence de distribution reste à choisir avant publication.
 
-Le prochain test consiste à donner le modèle de livraisons à un collègue et à vérifier qu’il peut remplacer ses fichiers, identifier une exception et expliquer l’effet du seuil. Les priorités suivantes sont la mesure des limites de DuckDB sur de gros fichiers Parquet et les autorisations explicites des agents. La collaboration en direct, le cloud géré et les moteurs Rust, Go, C et C++ restent à développer.
+Le prochain test consiste à donner le modèle de livraisons à un collègue et à vérifier qu’il peut remplacer ses fichiers, identifier une exception et expliquer l’effet du seuil. Les priorités suivantes sont la mesure des jointures DuckDB sur des données métier volumineuses et les autorisations explicites des agents. La collaboration en direct, le cloud géré et les moteurs Rust, Go, C et C++ restent à développer.

@@ -38,7 +38,7 @@ export function ImportDialog({
       title={replace ? 'Remplacer « ' + replace + ' »' : 'Importer un fichier'}
       body={
         replace
-          ? 'Gardez les noms de colonnes utilisés par les calculs liés. Le traitement se fait dans cet onglet.'
+          ? 'Gardez les noms de colonnes utilisés par les calculs liés. Le traitement suit l’environnement du carnet.'
           : 'Un carnet Trame ou Jupyter s’ouvre séparément, sans exécuter son code. Un tableau rejoint le carnet actif.'
       }
     >
@@ -77,7 +77,7 @@ export function ImportDialog({
               <>
                 CSV ou Excel (.xlsx) jusqu’à 5 Mio, avec une ligne de titres. Chaque tableau converti
                 peut occuper jusqu’à 2 Mio. Sous le tableau, choisissez « Interroger en SQL » pour
-                filtrer ou regrouper les lignes dans le navigateur.
+                filtrer ou regrouper les lignes.
               </>
             )}
           </p>
@@ -85,8 +85,9 @@ export function ImportDialog({
             <>
               <h3>Parquet</h3>
               <p>
-                Reliez un fichier .parquet à DuckDB. L’aperçu montre jusqu’à 50 lignes. Le fichier reste
-                dans cet onglet et devra être choisi à nouveau à la réouverture du carnet.
+                Reliez un fichier .parquet à DuckDB. L’aperçu montre jusqu’à 50 lignes. Avec Podman, le
+                serveur reçoit une copie temporaire du fichier complet pour chaque lecture, aperçu
+                inclus. Reliez le fichier à chaque réouverture.
               </p>
             </>
           )}
@@ -359,8 +360,10 @@ function PrivacyGuide() {
       <h3>Exécution locale</h3>
       <p>
         Le navigateur exécute le code avec une limite de 30 secondes par cellule. En mode interactif, les
-        variables et les tables peuvent rester accessibles aux calculs suivants du même langage.
-        N’exécutez que du code de confiance, quel que soit le mode.
+        variables et les tables peuvent rester accessibles aux calculs suivants du même langage. Avec
+        Podman, le serveur reçoit le code des cellules exécutées et leurs entrées, y compris les fichiers
+        Parquet complets pour chaque lecture. Il supprime les copies en fin de calcul. Un arrêt brutal
+        peut laisser des fichiers temporaires. N’exécutez que du code de confiance.
       </p>
       <h3>Assistant</h3>
       <p>
@@ -414,10 +417,10 @@ function QuickGuide() {
       </p>
       <h3>Retrouver une valeur ou une fonction</h3>
       <p>
-        Ouvrez « Variables et fonctions » ou cliquez sur le numéro de version d’un résultat. Pour appeler
-        une fonction Python autonome depuis TypeScript ou JavaScript, exécutez sa définition puis
-        sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Les fonctions qui utilisent
-        un import ou une variable globale restent en Python.
+        Ouvrez « Variables et fonctions » ou cliquez sur le numéro de version d’un résultat. Dans le
+        navigateur, pour appeler une fonction Python autonome depuis TypeScript ou JavaScript, exécutez
+        sa définition puis sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Les
+        fonctions qui utilisent un import ou une variable globale restent en Python.
       </p>
       <h3>Lire ou utiliser le carnet</h3>
       <p>
@@ -433,10 +436,11 @@ function QuickGuide() {
       </p>
       <h3>Choisir le mode de calcul</h3>
       <p>
-        Par défaut, chaque calcul repart de zéro avec ses entrées déclarées. Dans « Outils du carnet »,
-        ouvrez « Mode de calcul » pour activer le mode interactif. Les cellules d’un même langage
-        partagent alors leurs variables et leurs tables. Comme les liens implicites ne sont pas suivis,
-        une actualisation redémarre les moteurs et relance tout.
+        Dans « Environnement », choisissez le navigateur ou un profil Podman proposé par votre serveur
+        local. Chaque calcul repart de zéro avec ses entrées déclarées. Avec le navigateur, dans « Outils
+        du carnet », ouvrez « Mode de calcul » pour activer le mode interactif. Les cellules d’un même
+        langage partagent alors leurs variables et leurs tables. Comme les liens implicites ne sont pas
+        suivis, une actualisation redémarre les moteurs et relance tout.
       </p>
       <h3>Conserver son travail</h3>
       <p>

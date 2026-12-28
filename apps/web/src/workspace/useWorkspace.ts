@@ -1,0 +1,146 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import type { Cell, Notebook } from '@trame/domain'
+import { useDrafts } from '@/features/Versions'
+import { blank, examples, makeCell } from '@/lib/templates'
+import { Session } from '@/lib/session'
+import type { Navigation } from './useNavigation'
+import { failed } from './errors'
+import { SessionOrigin } from './sessionOrigin'
+
+export type Workspace = ReturnType<typeof useWorkspace>
+
+export function useWorkspace(navigation: Navigation) {
+  const { jump, setOverlay } = navigation
+  const [books, setBooks] = useState(() => examples().map((doc) => new Session(doc, true)))
+  const drafts = useDrafts(books)
+  const [session, select] = useState(books[0])
+  const state = useSyncExternalStore(session.subscribe, session.snapshot)
+  const { doc } = state
+  const missing = doc.cells.filter(
+    (c) => c.type === 'data' && !c.source.trim() && !session.hasFile(c.id),
+  )
+  const [origin] = useState(() => new SessionOrigin())
+
+  function change(next: Session) {
+    if (next !== session) session.release()
+    select(next)
+    navigation.reset(origin.isApplication(next))
+  }
+
+  function open(next: Session) {
+    setBooks((previous) => [next, ...previous])
+    change(next)
+  }
+
+  function createNotebook(title: string) {
+    const start = makeCell('markdown', 'note', '')
+    open(origin.create(blank(title, [start]), 'local'))
+    navigation.setFocus(start.id)
+  }
+
+  function duplicateNotebook(book: Session) {
+    open(origin.duplicate(book))
+  }
+
+  function openImported(doc: Notebook, application = false) {
+    open(origin.create(doc, application ? 'application' : 'file'))
+  }
+
+  function openCopy(doc: Notebook, version?: string) {
+    const copy = origin.create(doc, 'untrustedCopy')
+    if (version) copy.markSaved(copy.snapshot().doc, version)
+    open(copy)
+  }
+
+  function insert(cell: Cell, index: number) {
+    session.dispatch({ type: 'insert', cell, index })
+    navigation.editCell(cell.id)
+  }
+
+  function run(id?: string, refresh = false) {
+    if (!id && missing.length) {
+      jump(missing[0].id)
+      toast.error('Chargez les données de « ' + missing[0].name + ' » avant de lancer tous les calculs.')
+      return
+    }
+    const go = () => {
+      origin.trust(session)
+      const execution = refresh ? session.refresh() : session.run(id)
+      execution.catch(failed)
+    }
+    if (origin.requiresTrust(session)) {
+      setOverlay({
+        title: 'Faire confiance à ce carnet ?',
+        description:
+          'Lisez ses cellules avant de continuer. Les moteurs locaux ne constituent pas une isolation suffisante pour du code hostile. Autorisez seulement un carnet de confiance.',
+        confirm: 'Je fais confiance à ce carnet',
+        action: go,
+      })
+    } else go()
+  }
+  function askDelete(s: Session) {
+    const title = s.snapshot().doc.title
+    setOverlay({
+      title: 'Supprimer « ' + title + ' » ?',
+      description:
+        'Le carnet et ses résultats seront retirés de la session. Les brouillons, les versions locales et les fichiers déjà exportés resteront disponibles.',
+      confirm: 'Supprimer',
+      danger: true,
+      action: () => {
+        if (s !== session) s.release()
+        const list = books.filter((b) => b !== s)
+        if (!list.length) list.push(new Session(blank()))
+        setBooks(list)
+        if (s === session) change(list[0])
+      },
+    })
+  }
+  function askClear() {
+    setOverlay({
+      title: 'Effacer les résultats ?',
+      description:
+        'Les résultats, leurs versions, le journal et les actions annulables seront effacés. Les fichiers Parquet seront détachés. Les données intégrées resteront dans le carnet.',
+      confirm: 'Effacer',
+      action: () => session.clear(),
+    })
+  }
+
+  useEffect(() => {
+    // Le titre privé ne doit pas figurer dans l’historique du navigateur.
+    document.title = state.example ? doc.title + ' (Trame)' : 'Carnet privé (Trame)'
+  }, [state.example, doc.title])
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      const unsaved = books.some((book) => {
+        const { dirty, localVersion, doc } = book.snapshot()
+        return dirty && !localVersion && !drafts.isSaved(doc)
+      })
+      if (unsaved) {
+        event.preventDefault()
+        event.returnValue = ''
+      }
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [books, drafts])
+
+  return {
+    books,
+    drafts,
+    session,
+    state,
+    missing,
+    untrusted: origin.requiresTrust(session),
+    change,
+    createNotebook,
+    duplicateNotebook,
+    openImported,
+    openCopy,
+    askDelete,
+    askClear,
+    insert,
+    run,
+  }
+}

@@ -253,6 +253,11 @@ export function Explorer({
                 <span className="ml-2">
                   {version.bytes.toLocaleString('fr-FR')} octet{version.bytes > 1 ? 's' : ''}
                 </span>
+                {version.runner && (
+                  <span className="ml-2" title={version.runner.version}>
+                    Podman ({version.runner.id}, {version.runner.version.slice(0, 8)})
+                  </span>
+                )}
                 {version.interactive && <span className="ml-2">Mode interactif</span>}
               </p>
               {!valid && (

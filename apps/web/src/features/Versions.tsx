@@ -32,7 +32,7 @@ function Environments() {
       </summary>
       <div className="mt-3 space-y-3 text-muted-foreground">
         <p>
-          En mode reproductible, chaque cellule repart de zéro avec les entrées choisies. Le mode
+          Dans le navigateur, chaque cellule repart par défaut de zéro avec les entrées choisies. Le mode
           interactif conserve un état en mémoire par langage. Cet état reste hors des versions.
         </p>
         <dl className="space-y-2 [&_dt]:font-medium [&_dt]:text-foreground">
@@ -63,6 +63,10 @@ function Environments() {
         <p>
           Par cellule, 30 secondes chargement compris, 8 Mio d’entrées JSON, 2 Mio de résultat et 64 Kio
           d’affichage.
+        </p>
+        <p>
+          Pour Podman, le profil choisi dans « Environnement » indique les moteurs et leurs limites. La
+          réouverture d’une version utilise toujours le navigateur.
         </p>
         <p>Exécutez uniquement du code de confiance.</p>
       </div>

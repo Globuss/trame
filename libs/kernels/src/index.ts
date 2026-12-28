@@ -1,3 +1,4 @@
+export { validateRequest, validateResult } from './protocol'
 import type {
   FunctionBinding,
   KernelInputs,

@@ -1,0 +1,92 @@
+import * as ui from '@/components/ui/notebook'
+import { FunctionSquare, Settings2, Upload } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { OutputView } from '../OutputView'
+import type { CellViewState } from './useCellView'
+
+const placeholder =
+  'grid min-h-27 place-items-center text-ui text-muted-foreground [&_button]:h-auto [&_button]:max-w-full [&_button]:wrap-anywhere [&_button]:whitespace-normal'
+
+export function CellOutput({ view }: { view: CellViewState }) {
+  const { cell, reading, hasData, editing, out, ready, running, actions } = view
+  const { replace, updateTable, onSql, onChart, configure } = actions
+  const isData = cell.type === 'data'
+  const isChart = cell.type === 'chart'
+  if (out?.stale && reading) {
+    return (
+      <p className="mr-1 text-xs text-warning @max-[545px]:text-caption px-4 py-3">
+        Résultat à actualiser
+      </p>
+    )
+  }
+  if (isData && !hasData && !editing && !reading) {
+    return (
+      <div className={placeholder}>
+        <Button variant="outline" size="sm" onClick={replace}>
+          <Upload />
+          {cell.parquet ? 'Relier un fichier Parquet pour ' : 'Charger un fichier pour '}
+          {cell.name}
+        </Button>
+      </div>
+    )
+  }
+  if (out) {
+    if (cell.type === 'markdown' || (isData && editing && !reading && !out.error)) return null
+    return (
+      <>
+        {cell.parquet && ready && (
+          <p className={ui.muted + ' ' + 'px-4 py-2'}>
+            Aperçu de 50 lignes maximum. DuckDB interroge le fichier complet.{' '}
+            {view.isolated
+              ? 'Chaque requête envoie une copie temporaire au serveur local.'
+              : 'Le fichier reste lié à cet onglet.'}
+          </p>
+        )}
+        <OutputView
+          output={out}
+          cell={cell}
+          onEdit={isData && !cell.parquet && ready && !reading ? updateTable : undefined}
+          onSql={reading || !ready || running ? undefined : onSql}
+          onChart={reading || !ready || cell.parquet ? undefined : onChart}
+        />
+      </>
+    )
+  }
+  if (!reading && !isChart && (!isData || editing)) return null
+  return (
+    <div className={placeholder}>
+      {isChart && !reading ? (
+        <Button variant="outline" size="sm" onClick={configure}>
+          <Settings2 />
+          Configurer le graphique
+        </Button>
+      ) : (
+        <span>Aucun résultat. Lancez le calcul.</span>
+      )}
+    </div>
+  )
+}
+
+export function PublishedFunctions({ view }: { view: CellViewState }) {
+  const { out, ready, reading, actions } = view
+  if (!ready) return null
+  return out.functions?.map((fn) => (
+    <div key={fn.name} className={ui.fnRow}>
+      <div>
+        <FunctionSquare size={15} />
+        <code>{fn.signature}</code>
+        {fn.documentation && <span>{fn.documentation}</span>}
+      </div>
+      {!reading && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={ui.visualizeBtn}
+          onClick={() => actions.useFunction(fn.name)}
+        >
+          Utiliser en TypeScript
+        </Button>
+      )}
+    </div>
+  ))
+}

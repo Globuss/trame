@@ -20,7 +20,7 @@ export default defineConfig({
     fs: { allow: [resolve(root, '../..')] },
     proxy: { '/api': { target: 'http://127.0.0.1:3333', changeOrigin: false } },
     headers: {
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'Content-Security-Policy':
         "default-src 'self'; connect-src 'self' ws://127.0.0.1:5173; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     },

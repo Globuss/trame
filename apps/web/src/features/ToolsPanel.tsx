@@ -35,7 +35,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
   const [query, search] = useState('')
   const [replace, setReplace] = useState('')
   const [confirm, ask] = useState(false)
-  const { doc, results, baseline, interactive } = useSyncExternalStore(
+  const { doc, results, baseline, interactive, environment } = useSyncExternalStore(
     session.subscribe,
     session.snapshot,
   )
@@ -220,9 +220,10 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
           </button>
           <button
             className={ui.traceCard}
+            disabled={!!environment}
             aria-pressed={interactive}
             onClick={() => {
-              if (!interactive) session.setInteractive(true)
+              if (!interactive && !environment) session.setInteractive(true)
             }}
           >
             Interactif{' '}
@@ -231,6 +232,12 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
               tables créées. Une exécution complète redémarre les moteurs.
             </small>
           </button>
+          {environment && (
+            <p>
+              Le profil Podman « {environment.label} » fonctionne uniquement en mode reproductible. Pour
+              partager des variables, choisissez le navigateur dans Environnement.
+            </p>
+          )}
           {interactive && (
             <>
               <p>
@@ -248,9 +255,10 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
           )}
           <h3>Python</h3>
           <p>
-            NumPy et pandas se chargent localement avec <code>import numpy as np</code> ou{' '}
-            <code>import pandas as pd</code>. Pour réutiliser un DataFrame, laissez-le en dernière
-            expression. Ajoutez <code>.reset_index()</code> pour conserver son index.
+            Dans le navigateur et le profil Analyse fourni, NumPy et pandas se chargent localement avec{' '}
+            <code>import numpy as np</code> ou <code>import pandas as pd</code>. Pour réutiliser un
+            DataFrame, laissez-le en dernière expression. Ajoutez <code>.reset_index()</code> pour
+            conserver son index.
           </p>
           <h3>Moteurs SQL</h3>
           <p>
@@ -258,8 +266,8 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
             est le moteur par défaut.
           </p>
           <p>
-            DuckDB analyse les données en mémoire. Il se charge localement à la demande, sans extension à
-            installer. Chaque requête utilise une instance isolée, même en mode interactif.
+            DuckDB traite les fichiers liés dans l’environnement choisi. Chaque requête utilise une
+            nouvelle instance, même en mode interactif.
           </p>
         </>
       )}

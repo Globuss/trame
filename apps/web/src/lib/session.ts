@@ -2,7 +2,6 @@ import {
   applyCommand,
   affectedCells,
   planExecution,
-  parseParameter,
   RevisionRegistry,
   type Cell,
   type Command,
@@ -10,6 +9,8 @@ import {
   type Notebook,
 } from '@trame/domain'
 import { KernelSession, type KernelResult } from '@trame/kernels'
+import type { ExecutionPort, ProfileExecution, RunnerProfile } from '../runners/application/execution'
+import { nativeResult, runCell, previewFile, checkProfile } from './cellRuntime'
 import { asTable } from './tabular'
 
 export type Output = KernelResult & { ms: number; revision?: number; stale?: boolean; error?: string }
@@ -23,56 +24,13 @@ type State = {
   localVersion?: string
   example: boolean
   interactive: boolean
+  environment?: RunnerProfile
   baseline?: { results: Record<string, Output>; time: string; names: Record<string, string> }
 }
 export function asError(e: unknown) {
   return e instanceof Error && e.message.trim() ? e.message : 'Une erreur est survenue.'
 }
-export function chartConfig(cell: Cell) {
-  const obj = JSON.parse(cell.source)
-  if (
-    !obj ||
-    ['title', 'x', 'y', 'unit', 'compare', 'kind'].some((k) => typeof obj[k] !== 'string') ||
-    !['line', 'bar'].includes(obj.kind) ||
-    (obj.indicator !== undefined && !['sum', 'average', 'last', 'none'].includes(obj.indicator))
-  )
-    throw new Error('Configuration du graphique invalide.')
-  return { indicator: 'sum', ...obj } as {
-    title: string
-    x: string
-    y: string
-    unit: string
-    compare: string
-    kind: 'line' | 'bar'
-    indicator?: 'sum' | 'average' | 'last' | 'none'
-  }
-}
-function nativeResult(cell: Cell, input: unknown): KernelResult {
-  if (cell.type === 'parameter') return { value: parseParameter(cell.source).value, stdout: '' }
-  if (cell.type === 'data') {
-    if (!cell.source.trim())
-      throw new Error('Choisissez un fichier CSV ou Excel pour remplir « ' + cell.name + ' ».')
-    const value = JSON.parse(cell.source)
-    if (
-      !Array.isArray(value) ||
-      value.some((row) => !row || Array.isArray(row) || typeof row !== 'object')
-    )
-      throw new Error('Données attendues sous forme de liste d’objets JSON.')
-    return { value, stdout: '' }
-  }
-  const { x, y, compare } = chartConfig(cell)
-  const rows = asTable(input)
-  if (!rows?.length || !x || !y)
-    throw new Error('Choisissez une source, un axe et une série dans les réglages du graphique.')
-  if (rows.length > 1000) throw new Error('Limitez le résultat à 1 000 lignes avant de le tracer.')
-  if (
-    rows.some(
-      (row) => row[x] == null || !Number.isFinite(row[y]) || (compare && !Number.isFinite(row[compare])),
-    )
-  )
-    throw new Error('Vérifiez les colonnes du graphique. Les séries doivent être numériques.')
-  return { value: rows, stdout: '' }
-}
+export { chartConfig } from './cellRuntime'
 
 type Listener = () => void
 const captions: Record<DomainEvent['type'], string> = {
@@ -101,7 +59,7 @@ export class Session {
   constructor(
     doc: Notebook,
     example = false,
-    private readonly kernels: Pick<KernelSession, 'dispose' | 'run'> = new KernelSession(),
+    private readonly browser: ExecutionPort = new KernelSession(),
   ) {
     this.state = { doc, results: {}, log: [], dirty: !example, example, interactive: false }
     // Only decode the built-in literals. Code and imported files never run on open.
@@ -115,6 +73,21 @@ export class Session {
       }
     }
   }
+  private isolated?: ProfileExecution
+  private get kernels(): ExecutionPort {
+    return this.isolated ?? this.browser
+  }
+  setEnvironment(next?: ProfileExecution) {
+    if (this.state.running)
+      throw new Error('Arrêtez le calcul en cours avant de changer d’environnement.')
+    if (this.isolated?.profile.version === next?.profile.version) return
+    this.kernels.dispose()
+    this.isolated = next
+    this.set(
+      { environment: next?.profile, interactive: false, results: {}, baseline: undefined },
+      this.record(next ? 'Profil Podman activé (' + next.profile.id + ')' : 'Retour au navigateur'),
+    )
+  }
   private publish(cell: Cell, result: KernelResult, ms: number): Output {
     const inputs = cell.dependsOn.map((cellId) => {
       const input = this.state.results[cellId]
@@ -124,6 +97,13 @@ export class Session {
     })
     const { revision } = this.registry.record(cell, { ...result, ms }, inputs, {
       interactive: this.state.interactive && !cell.parquet && cell.engine !== 'duckdb',
+      runner:
+        this.isolated &&
+        cell.type !== 'chart' &&
+        cell.type !== 'parameter' &&
+        (cell.type !== 'data' || cell.parquet)
+          ? { id: this.isolated.profile.id, version: this.isolated.profile.version }
+          : undefined,
     })
     return { ...result, ms, revision }
   }
@@ -134,11 +114,6 @@ export class Session {
     for (const id of this.files.keys()) {
       if (!doc.cells.some((c) => c.id === id && c.parquet)) this.files.delete(id)
     }
-  }
-  private previewFile(file: File) {
-    return this.kernels.run('duckdb', 'SELECT * FROM source_parquet LIMIT 50', {}, false, undefined, {
-      source_parquet: file,
-    })
   }
   // Valider l’aperçu avant de modifier le document. En cas d’échec conserver
   // le fichier précédent et toutes les sorties qui lui sont liées.
@@ -154,7 +129,7 @@ export class Session {
     this.set({ running: cell.id })
     const start = performance.now()
     try {
-      const sample = await this.previewFile(file)
+      const sample = await previewFile(this.kernels, file)
       if (token !== this.token) return false
       if (!asTable(sample.value)?.length)
         throw new Error('Aperçu Parquet indisponible. Vérifiez le contenu et le nombre de colonnes.')
@@ -203,6 +178,8 @@ export class Session {
     this.set({ baseline: undefined })
   }
   setInteractive(interactive: boolean) {
+    if (interactive && this.isolated)
+      throw new Error('Le mode interactif nécessite un environnement navigateur.')
     this.stop()
     this.kernels.dispose()
     this.set(
@@ -365,6 +342,9 @@ export class Session {
       this.set({ results: {} })
     }
     const cells = new Map(doc.cells.map((c) => [c.id, c]))
+    if (this.isolated && !preview) {
+      for (const id of plan) checkProfile(cells.get(id)!, this.isolated.profile)
+    }
     for (const id of plan) {
       if (this.token !== token) return
       const cell = cells.get(id)!
@@ -372,76 +352,23 @@ export class Session {
       if (cell.parquet && id !== target && prev?.revision && !prev.stale && !prev.error) continue
       if ((refresh || (target && id !== target)) && prev && !prev.error && !prev.stale) continue
       const native = cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
-      if (preview && !native) {
+      if (preview && (!native || cell.parquet)) {
         this.set({ running: undefined })
         throw new Error('Exécutez la source « ' + cell.name + ' » pour actualiser le graphique.')
       }
       this.set({ running: id, results: this.invalidate(affectedCells(doc, id)) })
       const start = performance.now()
       try {
-        const bindings = (cell.bindings ?? []).map((binding) => {
-          const producer = cells.get(binding.cellId)!
-          const output = this.state.results[producer.id]
-          if (
-            producer.type !== 'python' ||
-            output?.stale ||
-            output?.error ||
-            !output?.functions?.some((fn) => fn.name === binding.name)
-          )
-            throw new Error(
-              'La fonction « ' +
-                binding.name +
-                ' » n’est plus disponible dans « ' +
-                producer.name +
-                ' ». Vérifiez la liaison.',
-            )
-          return { ...binding, source: producer.source }
-        })
-        // Une liaison de fonction ne donne pas accès à la valeur de sortie du producteur.
-        const functionInputs = new Set(bindings.map((b) => b.cellId))
-        const files: Record<string, File> = {}
-        for (const dep of cell.dependsOn) {
-          const input = cells.get(dep)!
-          if (!input.parquet) continue
-          const file = this.files.get(dep)
-          if (!file || cell.engine !== 'duckdb')
-            throw new Error('Reliez le fichier Parquet « ' + input.name + ' » à DuckDB.')
-          files[input.name] = file
-        }
-        const inputs = Object.fromEntries(
-          cell.dependsOn
-            .filter((dep) => !functionInputs.has(dep) && !cells.get(dep)?.parquet)
-            .map((dep) => {
-              const input = cells.get(dep)!
-              const value = this.state.results[dep]?.value
-              return [
-                input.name,
-                cell.type === 'sql' && input.type === 'parameter' ? [{ value }] : value,
-              ]
-            }),
-        )
         if (cell.type === 'markdown') continue
-        const parquet = this.files.get(cell.id)
-        if (cell.parquet && !parquet)
-          throw new Error('Reliez un fichier Parquet à « ' + cell.name + ' ».')
-        const result =
-          cell.parquet && parquet
-            ? await this.previewFile(parquet)
-            : cell.engine === 'duckdb'
-              ? await this.kernels.run('duckdb', cell.source, inputs, false, undefined, files)
-              : cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
-                ? nativeResult(cell, Object.values(inputs)[0])
-                : bindings.length
-                  ? await this.kernels.run(
-                      cell.type,
-                      cell.source,
-                      inputs,
-                      this.state.interactive,
-                      bindings,
-                    )
-                  : this.state.interactive
-                    ? await this.kernels.run(cell.type, cell.source, inputs, true)
-                    : await this.kernels.run(cell.type, cell.source, inputs)
+        const pending = runCell(
+          cell,
+          cells,
+          this.state.results,
+          this.files,
+          this.kernels,
+          this.state.interactive,
+        )
+        const result = 'then' in pending ? await pending : pending
         if (token !== this.token) return
         const ms = Math.round(performance.now() - start)
         this.set(

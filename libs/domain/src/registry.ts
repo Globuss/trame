@@ -3,7 +3,9 @@ import type { Cell, CellType } from './types'
 export type RevisionInput = { cellId: string; revision: number }
 export type RevisionFunction = { name: string; signature: string; documentation: string }
 
+type Runner = { id: string; version: string }
 type Details = {
+  runner?: Runner
   cellId: string
   revision: number
   name: string
@@ -139,7 +141,7 @@ export class RevisionRegistry {
     cell: Cell,
     output: { value: unknown; ms: number; functions?: readonly RevisionFunction[] },
     inputs: readonly RevisionInput[],
-    options: { interactive?: boolean } = {},
+    options: { interactive?: boolean; runner?: Runner } = {},
   ): Revision {
     const cellId = identity(cell.id)
     const previous = this.#cells.get(cellId)
@@ -153,7 +155,14 @@ export class RevisionRegistry {
     }
     const value = encodeValue(output.value)
     const timestamp = Date.now()
+    if (
+      options.runner &&
+      (!/^[a-z][a-z0-9-]{0,47}$/.test(options.runner.id) ||
+        !/^[a-f0-9]{64}$/.test(options.runner.version))
+    )
+      throw new Error('Profil de calcul invalide.')
     const info: Details = {
+      ...(options.runner ? { runner: { id: options.runner.id, version: options.runner.version } } : {}),
       cellId,
       revision,
       name: cell.name,
