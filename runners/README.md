@@ -171,6 +171,23 @@ Les contrôles HTTP limitent les appels depuis d’autres pages. Un processus lo
 
 Références pour vérifier les options de [création de machine](https://docs.podman.io/en/latest/markdown/podman-machine-init.1.html), [les limites des conteneurs](https://docs.podman.io/en/latest/markdown/podman-run.1.html) et [les recommandations OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html).
 
+## Vérifications automatiques
+
+À chaque push et pull request, le [workflow de vérification](../.github/workflows/ci.yml) installe dans un environnement Python temporaire la version de DuckDB épinglée pour le profil Analyse. `TRAME_REQUIRE_DUCKDB=1` rend sa présence obligatoire pour les tests d’aperçu et de sérialisation SQL. Sur un poste sans DuckDB, `npm run test:runners` peut toujours ignorer ces tests si la variable est absente.
+
+Le [workflow d’intégration Podman](../.github/workflows/runners.yml) est prévu le lundi à 04 h 23 UTC et peut aussi être lancé depuis GitHub Actions. Il utilise une VM Ubuntu éphémère. Le service utilisateur de la VM est démarré avant de vérifier les prérequis de l’API. Toutes les constructions et les exécutions Podman restent sans privilèges.
+
+Après compilation de l’API, refaire le parcours complet sur une machine de test avec Podman prêt. Les constructions remplacent les profils et identifiants générés localement.
+
+```sh
+npm run runners:build -- --jupyter
+npm run runners:smoke -- --full
+node tools/lake/build.mjs
+node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/lake/quality.mjs
+```
+
+Le mode `--full` exige les profils et fonctions nécessaires aux tests Rust, Python et R. Sans cette option, le test s’adapte aux profils installés. Le scénario DuckLake utilise un volume temporaire distinct et des données fictives.
+
 ## Reproduire les mesures
 
 Ces scripts utilisent des données synthétiques et une API éphémère locale. Les clients de charge sont des processus Node. Les résultats de mémoire concernent le client et l’API dans un même processus, hors VM et navigateur.

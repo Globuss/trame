@@ -10,7 +10,7 @@ import { verifyKernels } from './verify-kernels.mjs'
 import { verifyRustFunctions } from './verify-rust-functions.mjs'
 import { verifyPythonFunctions } from './verify-python-functions.mjs'
 
-const { values } = parseArgs({ options: { large: { type: 'boolean' } } })
+const { values } = parseArgs({ options: { large: { type: 'boolean' }, full: { type: 'boolean' } } })
 const require = createRequire(import.meta.url)
 const { createApp } = require('../../dist/apps/api/app.js')
 const { profiles } = require('../../dist/apps/api/runners/domain/profiles.js')
@@ -37,6 +37,14 @@ try {
   const url = origin + '/api/runners'
   const catalog = await (await fetch(url)).json()
   assert.ok(catalog.available, 'Démarrez Podman rootless.')
+  const jupyter = catalog.profiles.find((p) => p.id === 'jupyter')
+  if (values.full) {
+    // En CI, un profil manquant doit échouer avant les tests conditionnels.
+    assert.ok(profile.images.rust && profile.rustFunctions, 'Profil Analyse sans fonctions Rust.')
+    assert.ok(profile.csvFiles && profile.pythonFunctions, 'Profil Analyse incomplet.')
+    assert.ok(jupyter?.pythonSessionFunctions && jupyter.reuseParquet, 'Profil Jupyter incomplet.')
+    assert.ok(jupyter.capabilities?.r?.interactive, 'Kernel R indisponible.')
+  }
   async function run(language, source, inputs = {}, options = {}) {
     const { id, version } = options.short
       ? catalog.profiles.at(-1)
@@ -150,7 +158,7 @@ json!({"total":total})`
     console.log(
       'Python, Rust et TypeScript vérifiés avec recompilation évitée après modification des entrées.',
     )
-    if (profile.rustFunctions) await verifyRustFunctions(run)
+    if (profile.rustFunctions) await verifyRustFunctions(run, profile)
   }
   await run('python', 'print("a"*65537)', {}, { error: /64 Kio/ })
   await run(
@@ -187,7 +195,6 @@ json!({"total":total})`
       seconds: +((performance.now() - start) / 1000).toFixed(3),
     }),
   )
-  const jupyter = catalog.profiles.find((p) => p.id === 'jupyter')
   for (const available of catalog.profiles.filter((p) => p.csvFiles)) await verifyCsv(run, available)
   if (jupyter) await verifyKernels(run, jupyter, bytes, count)
 } finally {

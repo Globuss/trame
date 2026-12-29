@@ -1,0 +1,49 @@
+name: Intégration Podman
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  podman:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Préparer la session utilisateur de la VM
+        run: |
+          # Le runner GitHub peut démarrer sans session de connexion.
+          sudo systemctl start "user@$(id -u).service"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+      - name: Installer les dépendances et compiler uniquement l’API
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node_modules/.bin/tsc --build apps/api/tsconfig.build.json
+      - name: Vérifier Podman rootless, seccomp et cgroup v2 avant les constructions
+        run: |
+          podman --remote=false version
+          node --input-type=module <<'JS'
+          import { Podman } from './dist/apps/api/runners/infrastructure/podman.js'
+          if (!(await new Podman().ready(AbortSignal.timeout(10000)))) {
+            throw new Error('Vérifiez Podman rootless, seccomp et les contrôleurs cpu, memory et pids de cgroup v2.')
+          }
+          JS
+      - name: Construire les profils Analyse et Jupyter
+        run: npm run runners:build -- --jupyter
+      - name: Tester l’isolation, les appels entre langages et les sessions Python et R
+        run: npm run runners:smoke -- --full
+      - name: Tester les contrôles qualité, les versions et la reprise DuckLake
+        run: |
+          node tools/lake/build.mjs
+          node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/lake/quality.mjs

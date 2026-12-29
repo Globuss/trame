@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import sqlite3
 import unittest
 
@@ -55,12 +56,29 @@ class TableOutput(unittest.TestCase):
         self.assertEqual(calls, [{"i": 1}, {"i": 2}])
 
 
-@unittest.skipUnless(importlib.util.find_spec("duckdb"), "DuckDB fourni par le conteneur Python")
+@unittest.skipIf(
+    os.environ.get("TRAME_REQUIRE_DUCKDB") != "1" and not importlib.util.find_spec("duckdb"),
+    "DuckDB fourni par le conteneur Python",
+)
 class DuckDBOutput(unittest.TestCase):
     def read(self, source):
         request = dict(language="duckdb", source=source, inputs={}, files=[], allowPreview=True)
         result, truncated = query(request, encode, 2 * 1024 * 1024)
         return json.loads(result), truncated
+
+    def test_serialize_select_without_opening_a_table(self):
+        rows, truncated = self.read(
+            "SELECT json_serialize_sql('SELECT montant AS total FROM ventes') AS syntaxe, "
+            "current_setting('enable_external_access') AS externe"
+        )
+        self.assertFalse(truncated)
+        self.assertFalse(rows[0]["externe"])
+        tree = json.loads(rows[0]["syntaxe"])
+        self.assertFalse(tree["error"])
+        node = tree["statements"][0]["node"]
+        self.assertEqual(node["type"], "SELECT_NODE")
+        self.assertEqual(node["from_table"]["table_name"], "ventes")
+        self.assertEqual(node["select_list"][0]["alias"], "total")
 
     def test_bound_only_applies_after_views_and_user_limit(self):
         prelude = (
