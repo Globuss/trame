@@ -54,6 +54,10 @@ function record(item) {
   return item !== null && typeof item === 'object' && !Array.isArray(item)
 }
 
+function validParams(params) {
+  return record(params) && (params._meta === undefined || record(params._meta))
+}
+
 function protocol(text) {
   let phase = 'start'
   return (line) => {
@@ -68,22 +72,30 @@ function protocol(text) {
     }
     const { id, method, params = {} } = rpc
     if (!Object.hasOwn(rpc, 'id')) {
-      if (method === 'notifications/initialized' && phase === 'starting') phase = 'ready'
+      if (method === 'notifications/initialized' && phase === 'starting' && validParams(params))
+        phase = 'ready'
       return
     }
     if (typeof id !== 'string' && !Number.isSafeInteger(id))
       return failure(null, -32600, 'Identifiant invalide.')
     const ok = (result) => ({ jsonrpc: '2.0', id, result })
     const invalid = () => failure(id, -32602, 'Paramètres invalides.')
-    if (!record(params)) return invalid()
+    if (!validParams(params)) return invalid()
     if (method === 'ping') return ok({})
     if (method === 'initialize') {
-      if (phase !== 'start' || typeof params.protocolVersion !== 'string') return invalid()
+      const { protocolVersion, capabilities, clientInfo } = params
+      if (
+        phase !== 'start' ||
+        typeof protocolVersion !== 'string' ||
+        !record(capabilities) ||
+        !record(clientInfo) ||
+        typeof clientInfo.name !== 'string' ||
+        typeof clientInfo.version !== 'string'
+      )
+        return invalid()
       phase = 'starting'
       return ok({
-        protocolVersion: versions.includes(params.protocolVersion)
-          ? params.protocolVersion
-          : versions[0],
+        protocolVersion: versions.includes(protocolVersion) ? protocolVersion : versions[0],
         capabilities: { tools: {} },
         serverInfo: { name: 'trame', version: '0.1.0' },
       })

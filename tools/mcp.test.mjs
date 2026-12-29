@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
@@ -94,6 +96,87 @@ test('stdio négocie MCP, expose uniquement une structure numérotée, sans modi
   })
   assert.deepEqual(pong.result, {})
   assert.equal(readFileSync(file, 'utf8'), json)
+})
+
+test('un client stdio découvre puis appelle l’outil avant de fermer son flux', async (t) => {
+  const file = setup(t)
+  const server = spawn(process.execPath, [join(import.meta.dirname, 'mcp.mjs'), file], {
+    timeout: 5000,
+  })
+  t.after(() => server.kill())
+  const closed = once(server, 'close')
+  const responses = createInterface({ input: server.stdout })[Symbol.asyncIterator]()
+  let errors = ''
+  server.stderr.on('data', (data) => {
+    errors += data
+  })
+  async function request(id, method, params) {
+    server.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\r\n')
+    const line = await responses.next()
+    assert.ok(!line.done)
+    assert.doesNotMatch(line.value, /secret|prive|confidentiel|throw|trame\.json/)
+    const response = JSON.parse(line.value)
+    assert.equal(response.jsonrpc, '2.0')
+    assert.equal(response.id, id)
+    assert.equal(response.error, undefined)
+    return response.result
+  }
+
+  const hello = await request(0, 'initialize', {
+    protocolVersion: '2025-11-25',
+    capabilities: { roots: { listChanged: true } },
+    clientInfo: { name: 'client de vérification', version: '1.0' },
+  })
+  assert.equal(hello.protocolVersion, '2025-11-25')
+  assert.deepEqual(hello.capabilities, { tools: {} })
+  server.stdin.write(JSON.stringify(init[1]) + '\n')
+  const { tools } = await request(1, 'tools/list', {})
+  assert.deepEqual(
+    tools.map((tool) => tool.name),
+    ['trame_structure'],
+  )
+  const { name, inputSchema } = tools[0]
+  assert.deepEqual(inputSchema, { type: 'object', properties: {}, additionalProperties: false })
+
+  // Le processus sert uniquement l’instantané du lancement, même si le fichier change.
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(json), cells: [] }))
+  const { content } = await request('appel', 'tools/call', { name, _meta: { progressToken: 1 } })
+  assert.equal(content[0].type, 'text')
+  assert.deepEqual(JSON.parse(content[0].text).cells[1].dependsOn, [1])
+  assert.deepEqual(await request(2, 'ping'), {})
+  server.stdin.end()
+  assert.deepEqual(await closed, [0, null])
+  assert.equal((await responses.next()).done, true)
+  assert.equal(errors, '')
+})
+
+test('une initialisation incomplète ne débloque pas les outils et reste récupérable', (t) => {
+  const hello = { ...init[0], params: { ...init[0].params, protocolVersion: 'inconnue' } }
+  const { status, stdout, stderr } = launch(
+    [setup(t)],
+    [
+      { ...hello, id: 0, params: { protocolVersion: '2025-11-25' } },
+      hello,
+      { ...init[1], params: null },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+      init[1],
+      { jsonrpc: '2.0', id: 3, method: 'tools/list' },
+    ],
+  )
+  assert.equal(status, 0)
+  assert.equal(stderr, '')
+  const messages = stdout
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  assert.deepEqual(
+    messages.map((message) => message.id),
+    [0, 1, 2, 3],
+  )
+  assert.equal(messages[0].error.code, -32602)
+  assert.equal(messages[1].result.protocolVersion, '2025-11-25')
+  assert.equal(messages[2].error.code, -32002)
+  assert.equal(messages[3].result.tools.length, 1)
 })
 
 test('aucune ouverture par RPC, lecture de code ou écriture, même après initialisation', (t) => {

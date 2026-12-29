@@ -22,16 +22,17 @@ La passerelle [mcp.mjs](mcp.mjs) propose un seul outil, `trame_structure`. Il in
   "mcpServers": {
     "trame": {
       "command": "node",
-      "args": [
-        "/chemin/vers/notebook/tools/mcp.mjs",
-        "/chemin/vers/rapport.trame.json"
-      ]
+      "args": ["/chemin/vers/notebook/tools/mcp.mjs", "/chemin/vers/rapport.trame.json"]
     }
   }
 }
 ```
 
 4. Appelez `trame_structure` sans argument, par exemple pour identifier les cellules qui dépendent de la première. Pour changer de fichier ou prendre en compte une nouvelle version, redémarrez la passerelle avec le fichier choisi.
+
+## Compatibilité des clients
+
+La passerelle accepte les versions MCP `2025-11-25`, `2025-06-18`, `2025-03-26` et `2024-11-05`. Le client envoie `initialize` avec sa version du protocole, ses capacités et ses informations de version. Il vérifie la version retenue, puis envoie la notification `notifications/initialized` avant tout appel à `tools/list` ou `tools/call`. La réponse de l’outil est un bloc de texte contenant le JSON du graphe.
 
 ## Accès aux données
 
@@ -41,4 +42,4 @@ Le client MCP connaît le chemin utilisé pour lancer le processus. Il peut jour
 
 ## Vérification
 
-Depuis la racine du dépôt, `node --test tools/mcp.test.mjs` lance le processus sur des fichiers temporaires et échange des messages JSON-RPC via son entrée et sa sortie standard. Les tests vérifient l’initialisation, l’appel sans argument, la confidentialité des réponses et le refus de fichiers non valides. Ils sont indépendants des tests Nx et n’utilisent aucun client distant.
+Depuis la racine du dépôt, `node --test tools/mcp.test.mjs` lance le processus sur des fichiers temporaires. Un client de test attend chaque réponse, découvre l’outil, modifie le fichier de test et vérifie que l’appel renvoie toujours le graphe initial. Les autres cas couvrent la négociation de version, la confidentialité des réponses et le refus des fichiers non valides. Aucun client distant n’est nécessaire.
