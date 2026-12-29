@@ -52,7 +52,7 @@ Pour vérifier les contrôles du carnet sur le moteur natif, exécuter `node_mod
 
 ### Remplacement sur 200 Mio
 
-Dans un essai sur les données répétitives de `smoke.mjs --large`, remplacer `S` par `LOL` a touché 5 242 878 des 5 242 879 lignes. L’écriture en une seule instruction épuisait la mémoire du conteneur. Trame répartit désormais ce travail par plages de 500 000 identifiants de ligne au sein d’une transaction unique. La correction a pris 17,9 s, la comparaison 1,07 s. L’essai a vérifié la création d’une seule version, sa relecture après redémarrage, la répétition de la même commande et le rejet d’une écriture concurrente sur la version de départ.
+Ajouter `--large` à la commande de vérification des contrôles pour reproduire ce scénario. Dans un essai sur les données répétitives de `smoke.mjs --large`, remplacer `S` par `LOL` a touché 5 242 878 des 5 242 879 lignes. L’écriture en une seule instruction épuisait la mémoire du conteneur. Trame répartit désormais ce travail par plages de 500 000 identifiants de ligne au sein d’une transaction unique. La correction a pris 17,9 s, la comparaison 1,07 s. L’essai a vérifié la création d’une seule version, sa relecture après redémarrage, la répétition de la même commande et le rejet d’une écriture concurrente sur la version de départ.
 
 Cette mesure ne garantit pas la réussite de tout remplacement massif. Une colonne utilisateur nommée `rowid` masque l’identifiant interne et impose une seule instruction. Les noms `rowid`, `snapshot_id` et `change_type` empêchent la comparaison automatique. Les écritures restent soumises aux limites de ressources du conteneur.
 

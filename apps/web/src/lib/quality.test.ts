@@ -92,17 +92,21 @@ describe('Contrôles dans le plan de calcul', () => {
     ])
   }, 20000)
 
-  it.each([
-    ['required', 1, 5, 1],
-    ['minimum', 2, -1, 2],
-    ['maximum', 3, 5, 3],
-    ['allowed', 2, 3, 2],
-    ['unique', 1, 4, 2],
-  ] as const)(
-    'calcule %s avec NULL et une valeur non numérique',
-    async (kind, anomalies, measure, lines) => {
-      vi.stubGlobal('Worker', DuckWorker)
-      const column = 'prix "TTC"'
+  it('vérifie dans DuckDB le décompte et le détail de chaque règle en présence de NULL et de texte', async () => {
+    vi.stubGlobal('Worker', DuckWorker)
+    const cases = [
+      ['required', 1, 5, 1],
+      ['minimum', 2, -1, 2],
+      ['maximum', 3, 5, 3],
+      ['allowed', 2, 3, 2],
+      ['unique', 1, 4, 2],
+    ] as const
+    const column = 'prix "TTC"'
+    const inputs = {
+      ventes: ['5', null, '-1', '5', '1', 'invalide'].map((value) => ({ [column]: value })),
+    }
+    // Une seule initialisation du moteur Wasm pour les dix requêtes.
+    const checks = cases.map(([kind], i) => {
       const config: QualityRule = {
         kind,
         column,
@@ -113,16 +117,28 @@ describe('Contrôles dans le plan de calcul', () => {
             ? { threshold: 1 }
             : {}),
       }
-      const inputs = {
-        ventes: ['5', null, '-1', '5', '1', 'invalide'].map((value) => ({ [column]: value })),
-      }
-      const result = await runDuckDB(qualitySql(config, 'ventes'), inputs)
-      expect(result.value).toEqual([{ status: 'warning', total: 6, anomalies, measure }])
-      const detail = await runDuckDB(anomaliesSql(config, 'ventes'), inputs)
-      expect(detail.value).toHaveLength(lines)
-    },
-    15000,
-  )
+      return (
+        'SELECT ' +
+        i +
+        ' AS id, *, (SELECT count(*) FROM (' +
+        anomaliesSql(config, 'ventes') +
+        ')) AS details FROM (' +
+        qualitySql(config, 'ventes') +
+        ')'
+      )
+    })
+    const result = await runDuckDB(checks.join(' UNION ALL ') + ' ORDER BY id', inputs)
+    expect(result.value).toEqual(
+      cases.map(([, anomalies, measure, details], id) => ({
+        id,
+        status: 'warning',
+        total: 6,
+        anomalies,
+        measure,
+        details,
+      })),
+    )
+  }, 15000)
 
   it('refuse les statuts incohérents et les résultats tronqués', async () => {
     expect(qualityVerdict([{ total: 2, anomalies: 1, status: 'ok', measure: 1 }])).toBeUndefined()

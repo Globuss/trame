@@ -153,16 +153,16 @@ describe('Lecture des versions DuckLake', () => {
     expect(renderRows({ ...current, total: 1 }, false)).toContain('Copier dans une cellule indépendante')
   })
 
-  it('indique que les valeurs sont un exemple quand plusieurs lignes changent', () => {
+  it('affiche le remplacement vérifié sur toutes les lignes concernées', () => {
     const detail = { previous: 1, column: 'nature', count: 45406, before: 'L', after: 'LOL' }
     const html = renderRows(current, true, detail)
     expect(html).toMatch(/45\s406 lignes modifiées/)
-    expect(html).toContain('Exemple sur une ligne modifiée')
+    expect(html).not.toContain('Exemple sur une ligne modifiée')
     expect(html).toContain('Avant (v1)')
     expect(html).toContain('Après (v4)')
     expect(html).toContain('>L<')
     expect(html).toContain('>LOL<')
-    expect(renderRows(current, true, { ...detail, count: 1 })).not.toContain('Exemple')
+    expect(renderRows(current, true, { ...detail, count: 1 })).toContain('1 ligne modifiée')
   })
 
   it('réserve la correction à la version courante et respecte le plafond des versions', () => {

@@ -71,3 +71,14 @@ export async function withLakeTest(size, csv, run) {
     }
   }
 }
+
+// Un fragment à la fois, sans créer de fichier ni assembler les 200 Mio côté client.
+export function* salesCsv(total) {
+  yield 'id,nature,montant,secteur,lot,reference\n'
+  yield '10000000,L,10000,FR,10000000,F000000000\n'
+  const line = '10000001,S,12000,FR,10000001,F000000001\n'
+  const chunk = line.repeat(16384)
+  let left = total - 1
+  for (; left >= 16384; left -= 16384) yield chunk
+  if (left) yield line.repeat(left)
+}

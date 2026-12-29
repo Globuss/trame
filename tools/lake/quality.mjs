@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { compareVersions } from '../../apps/web/src/lake/compareVersions.ts'
 import { Session } from '../../apps/web/src/lib/session.ts'
 import { blank, makeCell } from '../../apps/web/src/lib/templates.ts'
-import { withLakeTest } from './test-api.mjs'
+import { salesCsv, withLakeTest } from './test-api.mjs'
 
 const file = 'id,prix\n1,10\n2,\n2,30\n'
 const source = { ...makeCell('data', 'ventes', ''), delimited: 'csv', lakeId: 'c'.repeat(64) }
@@ -104,3 +104,51 @@ await withLakeTest(
     )
   },
 )
+
+if (process.argv.includes('--large')) {
+  const size = 200 * 1024 ** 2
+  const total = size / 40 - 1
+  await withLakeTest(
+    size,
+    () => salesCsv(total),
+    async ({ post, restart }) => {
+      const imported = await post({ action: 'import', format: 'csv' })
+      assert.equal(imported.total, total)
+      const write = {
+        action: 'replace',
+        column: 'nature',
+        from: 'S',
+        to: 'LOL',
+        expected: imported.version,
+        operationId: randomUUID(),
+      }
+      const start = performance.now()
+      const corrected = await post(write)
+      const count = total - 1
+      assert.equal(corrected.changed, count)
+      assert.deepEqual(corrected.versions, [corrected.version, imported.version])
+      console.log(
+        count,
+        'remplacements dans une transaction en',
+        Math.round(performance.now() - start),
+        'ms.',
+      )
+      await restart()
+      const replay = await post(write)
+      assert.deepEqual(replay.snapshots, corrected.snapshots)
+      assert.equal(replay.changed, count)
+      await post({ ...write, operationId: randomUUID() }, 409)
+      const read = (_key, version, sql) => post({ action: 'read', version, sql })
+      const t = performance.now()
+      const summary = await compareVersions('', source.lakeId, replay, { read })
+      assert.deepEqual(summary, {
+        previous: imported.version,
+        count,
+        column: 'nature',
+        before: write.from,
+        after: write.to,
+      })
+      console.log('Comparaison vérifiée en', Math.round(performance.now() - t), 'ms.')
+    },
+  )
+}

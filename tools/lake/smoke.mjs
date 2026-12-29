@@ -1,21 +1,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { withLakeTest } from './test-api.mjs'
+import { salesCsv, withLakeTest } from './test-api.mjs'
 
 const large = process.argv.includes('--large')
 const size = (large ? 200 : 5) * 1024 ** 2
 const total = size / 40 - 1
 
-// Un fragment à la fois, sans créer de fichier ni assembler les 200 Mio côté client.
-function* csv() {
-  yield 'id,nature,montant,secteur,lot,reference\n'
-  yield '10000000,L,10000,FR,10000000,F000000000\n'
-  const line = '10000001,S,12000,FR,10000001,F000000001\n'
-  const chunk = line.repeat(16384)
-  let left = total - 1
-  for (; left >= 16384; left -= 16384) yield chunk
-  if (left) yield line.repeat(left)
-}
+const csv = () => salesCsv(total)
 
 await withLakeTest(size, csv, async ({ post, restart }) => {
   const original = await post({ action: 'import', format: 'csv' })
