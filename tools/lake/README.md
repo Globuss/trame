@@ -1,6 +1,6 @@
 # Stockage local DuckLake
 
-Lancer `npm run trame -- --lake` depuis la racine du dépôt. Le [parcours d’import](../../docs/guide.md#versioning-large-tables-with-ducklake) commence sous la cellule du fichier lié. Il faut confirmer **Créer et utiliser la table versionnée** pour conserver les données dans Podman et faire lire cette table aux cellules SQL. Les anciennes copies nécessitent une activation via **Utiliser dans le carnet**. Sans cette action, un CSV lié continue de suivre les règles du moteur sélectionné.
+Lancer `npm run trame -- --lake` depuis la racine du dépôt. Le [parcours d’import](../../docs/guide.md#versioning-large-tables-with-ducklake) commence sous la cellule du fichier lié. Il faut confirmer **Activer l’historique des données** puis **Créer et utiliser la copie** pour conserver les données dans Podman et faire lire cette table aux cellules SQL. Les anciennes copies nécessitent une activation via **Utiliser dans le carnet**. Sans cette action, un CSV lié continue de suivre les règles du moteur sélectionné.
 
 ## Conserver et supprimer une table
 
@@ -35,6 +35,19 @@ Le nom technique ne contient ni le fichier ni la clé d’accès. Vérifier l’
 Le [port de stockage](../../apps/api/src/lake/application/tables.ts) sépare l’orchestration de [l’adaptateur Podman](../../apps/api/src/lake/infrastructure/ducklake.ts). Le [contrat partagé](../../libs/execution-contract/src/lake.ts) transmet les références hors des données du document. Le journal de version est propre à chaque copie. Lorsque la source a une empreinte publique `lakeId`, la syntaxe `@v1` vise un instantané DuckLake. Le client vérifie la correspondance avec la clé locale avant chaque lecture. Le numéro de révision de la cellule dans le registre reste indépendant.
 
 Une requête DuckDB avec alias lit une seule table sur un seul instantané. Les définitions de vues et les paramètres scalaires liés et référencés sont intégrés sous forme de CTE, dans la limite de 16 384 caractères pour la requête complète. Les autres entrées directes et les écritures SQL ne sont pas prises en charge. Le formulaire de remplacement reste le seul chemin de modification. La comparaison de versions consécutives exige un reçu de remplacement. Elle agrège les flux `ducklake_table_deletions` et `ducklake_table_insertions` séparément pour éviter les jointures internes de `table_changes` sur des millions de lignes. Elle vérifie les comptes des images avant et après, la présence d’une seule colonne modifiée et l’homogénéité du remplacement. Les empreintes agrégées par colonne servent à détecter les incohérences, sans constituer une preuve d’audit. Les lots mixtes, les noms techniques en conflit et les versions sans reçu restent hors de ce résumé. Elle ne reconstitue pas les lignes contributrices d’un agrégat.
+
+## Relire une vue en Python
+
+Avec le profil Analyse ou Jupyter en mode reproductible, définir une vue SQL DuckDB puis la lier par son nom dans Python. Trame reprend la version utilisée pour calculer la vue, y compris si une correction a eu lieu entretemps. Une version absente ou un reçu incohérent arrête le calcul. Le niveau d’isolation est le volume d’une table. Une requête avancée peut lire son historique.
+
+Le runner DuckLake reçoit une version, un alias et un SELECT, sous le même verrou que les autres opérations de stockage. Le montage du volume reste en lecture seule. La seule sortie partagée est un Parquet temporaire contrôlé par le serveur. Le second conteneur n’a accès qu’à cette projection et aux entrées JSON directes de Python. La limite du fichier est le minimum entre 512 Mio et le plafond du profil. Les anciennes règles de rétention de la table restent inchangées.
+
+Pour tester le passage du CSV lié à une copie versionnée, lancer le premier scénario. Le second utilise un CSV synthétique de 200 Mio avec Jupyter. Les deux vérifient les colonnes livrées, la correction, la relecture de la v1 après redémarrage de l’API et la suppression du volume de test.
+
+```sh
+node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/lake/python.mjs
+node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/lake/python.mjs --large
+```
 
 ## Vérification de bout en bout
 

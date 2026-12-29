@@ -61,7 +61,7 @@ Start Trame with Podman and DuckLake enabled:
 npm run trame -- --lake
 ```
 
-1. **Import & persist:** Import a CSV, TSV, or Parquet file (up to 512 MiB). Under the linked data cell, click **Versionner la table** → **Créer et utiliser la table versionnée**. Trame streams the file once into an isolated Podman volume.
+1. **Import & persist:** Import a CSV, TSV, or Parquet file (up to 512 MiB). Under the linked data cell, click **Activer l’historique des données** then **Créer et utiliser la copie**. Trame streams the file once into an isolated Podman volume.
 2. **Save locally:** Save a checkpoint in **Versions locales** (or enable auto-draft) so reopening the notebook in the same browser profile reconnects to the volume without re-uploading the source file.
 3. **Query normally:** Use the cell's normal name in any DuckDB SQL cell (`FROM table_csv`). Large `SELECT` queries automatically produce 50-row previews and replay cleanly as views in downstream DuckDB cells.
 4. **Fix values atomically:** Open **Historique** → **Remplacer une valeur**. Pick a column, enter the exact value to replace (or check **Valeurs manquantes (NULL)** to target SQL `NULL` separately from empty strings), enter the new value, and click **Créer une version**. Massive updates are batched inside a single transaction so they create one atomic snapshot.
@@ -74,7 +74,17 @@ FROM ventes@v1
 WHERE prix_eur >= (SELECT value FROM seuil);
 ```
 
-**Current DuckLake limits:** One versioned table and one snapshot per SQL cell; writes go through the replacement form; up to 100 versions per table. See [tools/lake/README.md](../tools/lake/README.md) for volume management and benchmarks.
+### Read a full DuckLake view in Python
+
+Select **Analyse** or **Jupyter** in **Reproductible** mode. In a DuckDB cell named `detail`, enable **Utiliser comme vue** and link the versioned table. For example, use `SELECT prix_eur FROM ventes@v1`. In a Python cell, select `@detail` to link the view and run the following expression.
+
+```python
+detail.aggregate("count(*), sum(prix_eur)").fetchone()
+```
+
+Open **Variables et fonctions**, choose the Python result, and check **Résultats utilisés** for the view revision, attached DuckLake version, and Parquet row count and size. The view preview remains limited to 50 rows. A direct Python file input must be switched to an explicit SQL view before enabling history.
+
+Each SQL cell uses one versioned table and one default snapshot. Changes go through the replacement form, with up to 100 versions per table. See [tools/lake/README.md](../tools/lake/README.md) for volume management and benchmarks.
 
 ---
 

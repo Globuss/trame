@@ -14,6 +14,10 @@ Les [schémas de table](../execution-contract/src/tables.ts) du moteur sont prio
 
 `transfer` relie le Parquet livré à Python à l’identifiant et au numéro de la vue relue. Son schéma et son nombre de lignes décrivent le fichier livré, indépendamment de l’aperçu initial. Le reçu ne donne accès ni au fichier ni à une copie figée des données.
 
+La fonction [`logicalColumns`](src/logicalColumns.ts) normalise le type pour les contrôles et l’explorateur sans modifier le schéma enregistré. Par exemple, `INT64` et `BIGINT` décrivent des entiers. `nullable` décrit le format de sortie, uniquement quand il déclare cette information. La valeur `unknown` ne permet de conclure ni sur les contraintes de la table d’origine ni sur la présence d’une valeur nulle.
+
+Pour une projection DuckLake, le registre associe au résultat Python la révision de la vue et la version de table attachée, qui peuvent être différentes. Le reçu doit correspondre à l’empreinte publique et à la version de la vue. L’export les conserve dans `lake` même si la fiche de la vue a expiré. L’alias SQL et la clé de volume ne sont pas repris dans cette référence.
+
 Les noms de colonnes peuvent contenir des littéraux. Le registre conserve ces métadonnées dans son budget de fiches, même après éviction des valeurs. Ces propriétés non énumérables sont décodées à la demande. L’[export de provenance](../../tools/REGISTRY.md) sélectionne explicitement les compteurs partageables.
 
 ## Lectures d’une table versionnée

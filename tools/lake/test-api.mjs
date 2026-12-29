@@ -4,10 +4,13 @@ import { readFileSync } from 'node:fs'
 import { createApp } from '../../dist/apps/api/app.js'
 
 // Port, identifiant et volume propres à cet essai. Aucune clé de table utilisateur.
-export async function withLakeTest(size, csv, run) {
+export async function withLakeTest(size, csv, run, { runners = false } = {}) {
   const id = randomUUID()
   const env = {
     HOST: '127.0.0.1',
+    ...(runners && {
+      TRAME_RUNNERS: readFileSync(new URL('../../.runners.generated.local', import.meta.url), 'utf8'),
+    }),
     TRAME_LAKE_IMAGE: readFileSync(new URL('../../.lake-image.local', import.meta.url), 'utf8').trim(),
   }
   async function start() {
@@ -58,7 +61,7 @@ export async function withLakeTest(size, csv, run) {
     return result.data
   }
   try {
-    await run({ post, request, restart })
+    await run({ post, request, restart, ...(runners && { id, origin: () => app.getUrl() }) })
   } finally {
     try {
       if (created) {

@@ -22,7 +22,8 @@ Every cell declares its inputs in `dependsOn` (automatically populated when sele
 
 - **Reproducible mode (default):** Each cell runs in a fresh Web Worker (or fresh container under Podman) receiving only its declared inputs. The last expression produces a JSON-serializable output; `stdout` stays separate.
 - **Interactive mode (opt-in):** Python, JavaScript, and TypeScript share a browser worker per language (or an IPython/R Jupyter session under Podman), keeping in-memory state across cells for exploratory work. Changing notebooks or refreshing the entire notebook resets the session.
-- **Large results & transparent DuckDB views:** A DuckDB `SELECT` over a linked file or DuckLake table returns all rows up to 10,000 rows / 2 MiB JSON. Above either threshold, Trame displays a 50-row preview automatically while downstream DuckDB cells replay the upstream `SELECT` as a temporary view (or CTE on DuckLake) over the full dataset.
+- **Large results and DuckDB views.** A DuckDB `SELECT` returns up to 10,000 rows for a linked file and 1,000 for a DuckLake query, subject to the 2 MiB response budget. Larger queries eligible for preview return up to 50 rows. Downstream DuckDB cells replay the upstream `SELECT` as a temporary view or a CTE on DuckLake.
+- **Python inputs.** An explicit view can feed one read-only Parquet projection into a reproducible Python cell. The SQL producer opens the requested DuckLake snapshot or reads the linked files. The Python consumer receives the projection without mounting the source volume. Staging removes the temporary file at the end of the run. The registry tracks the view revision, the attached snapshot, the output schema and the size of the projection. A snapshot identifies the default read context. SQL can explicitly query the table's history.
 
 ### No-Code Quality Checks
 
