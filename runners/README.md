@@ -121,6 +121,7 @@ TRAME_RUNNERS="$(cat .runners.custom.local)" npm start
 | `pythonFunctions` | Option `true` pour les fonctions Python autonomes. Requiert des images Python et Node compatibles. Les profils qui omettent cette option continuent de prendre en charge les échanges de valeurs. |
 | `rustFunctions` | Option `true` pour les appels directs depuis JavaScript ou TypeScript. Requiert les images Rust et Node compatibles. Omettre pour un profil limité au partage des valeurs. |
 | `csvFiles` | Option `true` pour autoriser les fichiers liés CSV et TSV. Nécessite DuckDB et des images compatibles avec `fileFormats`. |
+| `materializeViews` | Option `true` pour transmettre une vue DuckDB à Python en mode reproductible. Les images doivent gérer la production et la lecture de Parquet. Requiert `maxFileMiB` positif. |
 | `reuseParquet` | Option `true` pour garder temporairement le dernier lot de fichiers. Nécessite DuckDB. Omettre pour supprimer les fichiers après chaque lecture. |
 | `cpus` | 1 à 8, par défaut 1 |
 | `memoryMiB` | 128 à 8 192, par défaut 512. Analyse utilise 768 Mio. |
@@ -136,9 +137,28 @@ Pour choisir une autre version de Node, construire une image compatible avec [le
 * `GET /api/runners` renvoie les disponibilités, les limites, les moteurs et une empreinte de chaque configuration. Un profil modifié impose une nouvelle sélection.
 * `POST /api/runners/run` accepte un flux binaire à longueur connue, sans compression HTTP, avec l’origine locale exacte et `X-Trame-Run: 1`. Les quatre premiers octets donnent la taille de l’en-tête JSON UTF-8 en entier non signé big-endian. Les champs sont `profile`, `version`, `language`, `source`, `inputs` et `files`. Chaque pièce est décrite par son nom de table, sa taille en octets et, pour les fichiers texte, un champ `format` valant `csv` ou `tsv`. L’absence de ce champ désigne un fichier Parquet. Les octets des fichiers suivent dans cet ordre. Le client ne transmet pas leurs noms d’origine.
 * Le serveur accepte un calcul reproductible à la fois et jusqu’à quatre sessions interactives par processus. Une session traite une requête à la fois. Huit requêtes au maximum peuvent être en réception ou en traitement. Un dépassement renvoie HTTP 429. Les entrées JSON sont limitées à 8 Mio, le code à 2 Mio et l’en-tête complet à 12 Mio. Le délai de réception maximal est de 30 minutes. Le calcul peut être annulé via **Arrêter**.
-* DuckDB et Python Jupyter en mode reproductible acceptent jusqu’à huit fichiers liés (Parquet, CSV et TSV). Par défaut chaque lecture, y compris l’aperçu de 50 lignes, envoie le fichier entier. Trame assemble le corps avec des références `File`. Le serveur écrit progressivement une copie par fichier, vérifie les marqueurs PAR1 ou l’encodage UTF-8 sans octet nul et contrôle l’espace libre au départ et tous les 256 Mio. Prévoir la taille cumulée et une marge d’au moins 4 Gio. Le moteur valide la structure des données lors de la lecture.
+* DuckDB et Python en mode reproductible sur les profils Analyse et Jupyter à jour acceptent jusqu’à huit fichiers liés (Parquet, CSV et TSV). Par défaut chaque lecture, y compris l’aperçu de 50 lignes, envoie le fichier entier. Trame assemble le corps avec des références `File`. Le serveur écrit progressivement une copie par fichier, vérifie les marqueurs PAR1 ou l’encodage UTF-8 sans octet nul et contrôle l’espace libre au départ et tous les 256 Mio. Prévoir la taille cumulée et une marge d’au moins 4 Gio. Le moteur valide la structure des données lors de la lecture.
 * Le conteneur lit un objet JSON sur stdin avec `language`, `source`, `inputs` et `files` (noms de tables). Le dictionnaire facultatif `fileFormats` associe chaque table texte à son format. Les fichiers sont montés en lecture seule sous `/inputs/<nom>.<format>` avec les extensions `.parquet`, `.csv` ou `.tsv`. Il renvoie sur stdout un seul objet avec `value` et `stdout`, ou un objet avec `error`. Les valeurs JSON restent limitées à 2 Mio et l’affichage à 64 Kio. Les résultats SQL sont bornés à 10 000 lignes.
 * Pour un SELECT DuckDB réutilisable comme vue, le carnet transmet `allowPreview: true`. La limite de 10 001 lignes appliquée à la lecture finale sert à détecter une ligne en excès. Au-delà de 10 000 lignes ou de 2 Mio, le moteur renvoie `truncated: true` et au plus 50 lignes entières. La cellule suivante reconstruit la vue à partir du SELECT d’origine. Une réponse partielle sans autorisation, une écriture trop grande ou une première ligne dépassant le budget échouent. Pour mettre à jour des images existantes, relancer `npm run runners:build` avec les options habituelles, puis redémarrer Trame.
+
+### Utiliser une vue complète dans Python
+
+Ouvrir le [carnet d’exemple](../exemples/vue-python.trame.json) en mode reproductible avec le profil Analyse ou Jupyter. Il génère un million de ventes sans fichier externe. Pour un fichier local, le lier dans une cellule Données, écrire un SELECT dans une cellule SQL DuckDB nommée `ventes`, puis cocher **Utiliser comme vue** dans ses réglages.
+
+Dans une cellule Python, taper `@ventes` pour lier la vue. L’éditeur insère `ventes`, une [relation DuckDB](https://duckdb.org/docs/stable/clients/python/relational_api). Pour compter toutes les lignes sans charger un DataFrame complet, utiliser par exemple le calcul suivant.
+
+```python
+ventes.count("*").fetchone()[0]
+```
+
+Le choix explicite stabilise le type Python même si le nombre de lignes varie. Une requête ordinaire reste une liste de lignes quand elle tient en JSON. Si elle dépasse le budget d’affichage, le carnet demande de la convertir en vue avant de la transmettre à Python. Une cellule Python accepte une seule vue, éventuellement composée de vues imbriquées, et ses entrées JSON directes. Pour joindre plusieurs fichiers, faire la jointure dans la vue. Cette version ne prend pas en charge les vues sur DuckLake ni les sessions interactives.
+
+La requête HTTP ajoute un champ `relation` avec `name`, `source` et `inputs`. Les fichiers joints appartiennent alors exclusivement au calcul SQL. Le serveur exécute deux conteneurs successifs dans le même délai du profil.
+
+1. DuckDB réexécute le SELECT sur les entrées de la vue. Un `LIMIT` de l’auteur est respecté. L’aperçu à 50 lignes est réservé au carnet. La révision désigne la définition relue, une expression volatile comme `random()` peut donc donner une autre valeur.
+2. Le serveur réserve un seul fichier privé en écriture pour ce calcul et contrôle sa taille et les marqueurs Parquet après l’arrêt du producteur. Le plafond est le plus petit de 512 Mio et de `maxFileMiB`, mesuré sur le Parquet. Le serveur monte uniquement cette projection en lecture seule dans Python et supprime le fichier à la fin, y compris en cas d’erreur ou d’annulation. Le retour JSON de Python reste limité à 2 Mio.
+
+Le profil **Analyse** retransmet les fichiers liés à chaque lecture. Pour un gros CSV, le profil **Jupyter** avec réutilisation permet un seul envoi du même lot. Les règles d’expiration de la source restent indépendantes de la suppression du Parquet intermédiaire. Un arrêt brutal du serveur peut laisser des fichiers temporaires. Cette séparation des entrées ne constitue pas un contrôle d’accès multi-utilisateur.
 
 ### Signatures et appels
 
@@ -182,6 +202,7 @@ Après compilation de l’API, refaire le parcours complet sur une machine de te
 ```sh
 npm run runners:build -- --jupyter
 npm run runners:smoke -- --full
+node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/runners/relations.mjs --large
 node tools/lake/build.mjs
 node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/lake/quality.mjs
 ```

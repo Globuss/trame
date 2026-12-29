@@ -43,6 +43,8 @@ jobs:
         run: npm run runners:build -- --jupyter
       - name: Tester l’isolation, les appels entre langages et les sessions Python et R
         run: npm run runners:smoke -- --full
+      - name: Transmettre une vue complète de DuckDB à Python sur un CSV de 200 Mio
+        run: node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/runners/relations.mjs --large
       - name: Tester les contrôles qualité, les versions et la reprise DuckLake
         run: |
           node tools/lake/build.mjs

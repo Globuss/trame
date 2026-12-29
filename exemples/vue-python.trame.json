@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "exemple-vue-python",
+  "title": "Un million de ventes de SQL à Python",
+  "updatedAt": "2026-12-29T11:56:00.000Z",
+  "cells": [
+    {
+      "id": "guide",
+      "type": "markdown",
+      "name": "guide",
+      "source": "Choisissez **Analyse** ou **Jupyter** avec Podman en mode **Reproductible**, puis cliquez sur **Tout exécuter**. La vue SQL génère un million de ventes fictives à 12,50 € et affiche 50 lignes. Python lit la vue entière. Le total attendu est de **12 500 000 €**.",
+      "dependsOn": []
+    },
+    {
+      "id": "ventes",
+      "type": "sql",
+      "name": "ventes",
+      "engine": "duckdb",
+      "view": true,
+      "source": "SELECT i AS id, 12.50::DECIMAL(10, 2) AS montant\nFROM range(1, 1000001) AS t(i);",
+      "dependsOn": []
+    },
+    {
+      "id": "bilan",
+      "type": "python",
+      "name": "bilan",
+      "source": "lignes, total = ventes.aggregate('count(*), sum(montant)').fetchone()\n[{'ventes': lignes, 'total_euros': str(total)}]",
+      "dependsOn": ["ventes"]
+    }
+  ]
+}
