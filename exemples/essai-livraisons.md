@@ -2,6 +2,8 @@
 
 Prévoir cinq séances individuelles de 20 minutes avec des personnes qui rapprochent déjà deux exports de commandes et de suivi. Choisir des personnes qui n’ont pas créé le carnet. Vérifier si chacune peut reprendre le travail sans aide le deuxième jour.
 
+Pour observer aussi la création autonome, prévoir dix minutes supplémentaires en fin de séance pour [passer d’un CSV à un rapport sur carnet vierge](./carnet-vierge/README.md). Chronométrer les deux exercices séparément.
+
 ## Préparer chaque séance
 
 1. Ouvrir Trame sur un poste de test, dans un profil de navigateur vierge, sans modèle IA ni profil Podman. Vérifier au préalable le code de l’[application fournie](./livraisons.app.trame.json) et sa provenance. La séance porte sur un fichier connu. Ne pas demander d’autoriser un fichier d’origine inconnue.

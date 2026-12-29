@@ -74,6 +74,8 @@ Start Trame and try either a built-in example from the sidebar or import one of 
 | **Mutations foncières** | [`exemples/mutations-foncieres.trame.json`](./exemples/mutations-foncieres.trame.json) | Linked large CSV queried with DuckDB views and bounded 50-row previews |
 | **Atelier multilangage** | Built-in (sidebar) | Chaining Python → SQL → JavaScript → TypeScript in one dependency graph |
 
+For usability sessions in French, try [creating a report from a blank notebook in ten minutes](./exemples/carnet-vierge/README.md), [taking over delivery tracking](./exemples/essai-livraisons.md), or [checking a monthly invoice batch](./exemples/facturation/README.md). Each guide separates participant materials from the observer’s answer key.
+
 ## Optional Capabilities
 
 - **Podman runners (Rust, R, CPython, DuckDB, Node).** Execute cells inside network-disabled, read-only local containers with strict CPU, memory, and timeout caps. On macOS, create the dedicated `trame-runner` Podman VM once. See [runners/README.md](./runners/README.md).

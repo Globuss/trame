@@ -51,6 +51,7 @@ service-account*.json
 !exemples/parametres.csv
 !exemples/suivi.csv
 !exemples/controle-commandes.trame.json
+!exemples/carnet-vierge/participant/courses-juin.csv
 !exemples/facturation/participant/facturation.app.trame.json
 !exemples/facturation/participant/avril.csv
 !exemples/facturation/mars.csv

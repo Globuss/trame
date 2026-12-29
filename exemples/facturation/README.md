@@ -2,6 +2,8 @@
 
 Prévoir 3 à 5 séances individuelles de 30 à 45 minutes avec des personnes qui vérifient déjà des factures. Le point à trancher est simple. Une personne peut-elle décider si un lot est exploitable, expliquer sa décision et reprendre le travail le mois suivant sans l’auteur du carnet ?
 
+Pour évaluer ensuite la création autonome, prévoir dix minutes supplémentaires pour [passer d’un CSV à un rapport sur carnet vierge](../carnet-vierge/README.md). Conserver une grille distincte pour cet exercice.
+
 ## Préparation
 
 1. Sur un poste d’essai, ouvrir Trame dans un profil de navigateur vierge, sans IA. Vérifier la provenance et le contenu du [carnet de facturation](./participant/facturation.app.trame.json) avant la séance. Il comprend six lignes fictives, une vue DuckDB, un total et deux contrôles. Le navigateur suffit.

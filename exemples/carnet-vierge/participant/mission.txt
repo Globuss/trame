@@ -1,0 +1,8 @@
+Frais de taxi de juin
+
+La comptabilité veut connaître le montant total demandé et savoir si elle
+peut rembourser le lot en l’état. Le plafond est de 100 € par course.
+
+Dans le carnet vide, importez le fichier courses-juin.csv et vérifiez-le.
+Préparez un court résumé de votre décision avec un graphique, prêt à
+partager en PDF. Gardez le document sur ce poste.
