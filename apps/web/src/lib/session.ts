@@ -174,7 +174,8 @@ export class Session {
           ? this.runner
           : undefined,
     })
-    if (result.lake) this.sqlHistory.remember(result.lake.tableId, result.lake.versions)
+    if (result.lake)
+      this.sqlHistory.remember(result.lake.tableId, result.lake.versions, result.lake.snapshots)
     return { ...result, ms, revision, ...(published.view && { view: true }) }
   }
   private publishWrite(

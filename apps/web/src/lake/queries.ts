@@ -1,5 +1,5 @@
-import { sqlTables, sqlViewQuery, type Cell } from '@trame/domain'
-import { PREVIEW_ROWS, type LakeResult } from '@trame/execution-contract'
+import { type Cell, parseParameter, sqlTables, sqlViewQuery } from '@trame/domain'
+import { type LakeResult, PREVIEW_ROWS } from '@trame/execution-contract'
 import type { Output } from '@/lib/session'
 import { rewriteTables } from '@/lib/sqlHistory'
 import { planViews } from '@/lib/sqlViews'
@@ -25,16 +25,46 @@ export type TableSnapshot = {
   tableId: string
   version: number
   versions: number[]
+  snapshots?: LakeResult['snapshots']
   total: number
 }
 
 export function tableResult(tableId: string, result: LakeResult) {
-  const { version, versions, total, rows, truncated } = result
-  return { value: rows, stdout: '', truncated, lake: { tableId, version, versions, total } }
+  const { version, versions, snapshots, total, rows, truncated } = result
+  return { value: rows, stdout: '', truncated, lake: { tableId, version, versions, snapshots, total } }
 }
 
 function versioned(cell: Cell): cell is Cell & { lakeId: string } {
   return cell.type === 'data' && !!cell.lakeId
+}
+
+function checkSize(length: number) {
+  if (length > 16384)
+    throw new Error(
+      'Requête, vues et paramètres trop longs pour cette table (16 384 caractères maximum).',
+    )
+}
+
+// Comme dans le noyau DuckDB du navigateur, un paramètre est une table
+// d’une seule ligne, avec une colonne value. Seul le scalaire publié part.
+function scalar(input: Cell, result?: Output) {
+  const { value } = parseParameter(input.source)
+  if (!result || result.error || result.stale || result.value !== value)
+    throw new Error('Actualisez le paramètre « ' + input.name + ' » avant de lancer ce calcul.')
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
+  if (typeof value === 'number') {
+    if (Number.isInteger(value) && !Number.isSafeInteger(value))
+      throw new Error(
+        'Nombre hors plage dans « ' + input.name + ' ». Fournissez les grands entiers en texte.',
+      )
+    return "CAST('" + value + "' AS " + (Number.isInteger(value) ? 'BIGINT' : 'DOUBLE') + ')'
+  }
+  // Aucun octet du texte ne devient de la syntaxe SQL, même pour les
+  // apostrophes, retours à la ligne et caractères nuls. Taille bornée à 4 000.
+  if (/[\ud800-\udfff]/u.test(value))
+    throw new Error('Texte Unicode invalide dans « ' + input.name + ' ».')
+  const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(value)))
+  return "decode(from_base64('" + encoded + "'))"
 }
 
 // Le graphe original inclut les sources figées, retirées du graphe de recalcul.
@@ -57,8 +87,10 @@ export function planTableRead(
       'Interrogez la table versionnée dans une cellule SQL DuckDB. Les autres langages peuvent utiliser le résultat de cette requête.',
     )
   const { views, leaves } = planViews(cell, cells, results)
-  const source = cells.get(leaves[0])
-  if (!source || leaves.length !== 1 || !versioned(source))
+  const inputs = leaves.map((id) => cells.get(id)!)
+  const tables = inputs.filter((input) => input.type !== 'parameter')
+  const [source] = tables
+  if (tables.length !== 1 || !versioned(source))
     throw new Error(
       'Interrogez une seule table versionnée à la fois. Pour croiser des sources, utilisez leurs résultats SQL dans une autre cellule.',
     )
@@ -67,6 +99,18 @@ export function planTableRead(
   // dans la même requête, sans écrire d’objet persistant dans le catalogue.
   const { id: sourceId, name: sourceName } = source
   const versions = new Set<number | undefined>()
+  const parameters = new Map(
+    inputs.filter((input) => input.type === 'parameter').map((input) => [input.name, input]),
+  )
+  const definitions: string[] = []
+  let length = 0
+  function define(name: string, sql: string) {
+    const definition = '"' + name.replaceAll('"', '""') + '" AS (' + sql + ')'
+    length += definition.length
+    checkSize(length)
+    definitions.push(definition)
+  }
+
   function statement(reader: Cell) {
     if (/^\s*(?:update|delete|insert)\b/i.test(reader.source))
       throw new Error(
@@ -80,6 +124,11 @@ export function planTableRead(
       if (!direct || name !== sourceName) {
         if (revision !== undefined)
           throw new Error('Seule la table versionnée accepte @v dans cette requête.')
+        const parameter = parameters.get(name)
+        if (parameter && reader.dependsOn.includes(parameter.id)) {
+          define(name, 'SELECT ' + scalar(parameter, results[parameter.id]) + ' AS value')
+          parameters.delete(name)
+        }
         return
       }
       if (revision === 0) throw new Error('Choisissez une version à partir de @v1.')
@@ -91,7 +140,7 @@ export function planTableRead(
     return rewritten
   }
 
-  const definitions = views.map((view) => '"' + view.name + '" AS (\n' + statement(view) + '\n)')
+  for (const view of views) define(view.name, '\n' + statement(view) + '\n')
   const query = cell.view ? 'SELECT * FROM "' + cell.name + '" LIMIT ' + PREVIEW_ROWS : statement(cell)
   if (versions.size !== 1)
     throw new Error(
@@ -112,7 +161,6 @@ export function planTableRead(
   const sql = definitions.length
     ? 'WITH ' + definitions.join(',\n') + '\nSELECT * FROM (\n' + query + '\n)'
     : query
-  if (sql.length > 16384)
-    throw new Error('Requête et vues trop longues pour cette table (16 384 caractères maximum).')
+  checkSize(sql.length)
   return { source, version, sql }
 }

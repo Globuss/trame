@@ -12,7 +12,7 @@ import {
 import type { Output } from './session'
 import { emptyTableSql, prepareWrite, snapshotSql } from './sqlMutation'
 import { canPreview, defineView, planViews, previewView } from './sqlViews'
-import { MAX_INPUTS, MAX_SOURCE } from '@trame/execution-contract'
+import { MAX_INPUTS, MAX_SOURCE, type LakeSnapshot } from '@trame/execution-contract'
 
 const parsed = new WeakMap<Cell, SqlTable[]>()
 
@@ -54,14 +54,22 @@ export function liveNotebook(doc: Notebook, skip?: string): Notebook {
 export class SqlHistory {
   readonly #detached = new Map<string, Set<string>>()
 
-  readonly #snapshots = new Map<string, readonly number[]>()
+  readonly #snapshots = new Map<
+    string,
+    { versions: readonly number[]; metadata?: readonly LakeSnapshot[] }
+  >()
 
-  remember(tableId: string, versions: readonly number[]) {
-    this.#snapshots.set(tableId, versions)
+  remember(tableId: string, versions: readonly number[], metadata?: readonly LakeSnapshot[]) {
+    if (!versions.length) this.#snapshots.delete(tableId)
+    else this.#snapshots.set(tableId, { versions, metadata })
   }
 
   snapshots(tableId: string) {
-    return this.#snapshots.get(tableId) ?? []
+    return this.#snapshots.get(tableId)?.versions ?? []
+  }
+
+  snapshotInfo(tableId: string) {
+    return this.#snapshots.get(tableId)?.metadata
   }
 
   constructor(doc: Notebook) {
@@ -221,7 +229,7 @@ function resolveVersions(
   const localNames: string[] = []
   const source = rewriteTables(original.source, sources, ({ name, revision }) => {
     if (revision === undefined) return
-    if (!revision) throw new Error('Utilisez VERSION AS OF suivi d’un numéro entier à partir de 1.')
+    if (!revision) throw new Error('Utilisez @v suivi d’un numéro entier à partir de 1.')
     const key = name + '@v' + revision
     if (aliases.has(key)) return aliases.get(key)
     const cellId = allowed.get(name)

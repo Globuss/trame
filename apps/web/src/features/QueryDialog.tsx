@@ -120,6 +120,7 @@ export function QueryDialog({
       {(!preview || table.lakeId) && (
         <SqlVersionField
           history={history}
+          metadata={output?.lake?.snapshots}
           snapshots={table.lakeId ? (output?.lake?.versions ?? []) : undefined}
           revision={revision}
           latest={

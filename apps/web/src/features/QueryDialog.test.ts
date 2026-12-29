@@ -33,8 +33,8 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(current).toContain('Le calcul porte sur toutes les lignes de la vue.')
     expect(current).toContain('SELECT COUNT(*)')
     expect(current).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
-    expect(current).not.toMatch(/Suivre la dernière version|VERSION AS OF|LIMIT/)
-    expect(render(1)).toContain('VERSION AS OF 1 AS t')
+    expect(current).not.toMatch(/Suivre la dernière version|@v|LIMIT/)
+    expect(render(1)).toContain('@v1 AS t')
     expect(render(3)).not.toContain('Créer et exécuter')
   })
 
@@ -55,7 +55,7 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(html).toContain('FROM &quot;ventes&quot; AS t;')
     expect(html).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
     expect(html).toMatch(/<input [^>]+checked=""[^>]+value="duckdb"/)
-    expect(html).not.toMatch(/Suivre la dernière version|VERSION AS OF|LIMIT 50|LIMIT 100/)
+    expect(html).not.toMatch(/Suivre la dernière version|@v|LIMIT 50|LIMIT 100/)
     expect(render(1)).not.toContain('Créer et exécuter')
   })
 
@@ -80,7 +80,7 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(latest).not.toContain('SQLite')
     registry.record(table, { value: [{ nouveau: 42 }], ms: 0 }, [])
     const fixed = renderToStaticMarkup(createElement(QueryDialog, { ...props, initialRevision: 3 }))
-    expect(fixed).toContain('VERSION AS OF 3 AS t')
+    expect(fixed).toContain('@v3 AS t')
     expect(fixed).toContain('prix_actuel')
     expect(fixed).not.toContain('nouveau')
   })
@@ -92,8 +92,8 @@ describe('Version des données dans le formulaire SQL', () => {
     const latest = render()
     expect(latest).toContain('Suivre la dernière version (v2)')
     expect(latest).toContain('prix_actuel')
-    expect(latest).not.toContain('VERSION AS OF')
-    expect(render(2)).toContain('VERSION AS OF 2 AS t')
+    expect(latest).not.toContain('@v')
+    expect(render(2)).toContain('@v2 AS t')
   })
 
   it('utilise le schéma historique avec une source périmée et écarte les versions incompatibles', () => {
@@ -109,7 +109,7 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(html).toContain('ancien_prix')
     expect(html).not.toContain('prix_actuel')
     expect(html).not.toMatch(/Version (3|4) du/)
-    expect(html).toContain('VERSION AS OF 1 AS t')
+    expect(html).toContain('@v1 AS t')
   })
 
   it('bloque une version expirée sans revenir à la dernière', () => {
@@ -136,7 +136,7 @@ describe('Version des données dans le formulaire SQL', () => {
       expect(html).not.toContain('LIMIT')
       expect(html).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
       expect(html).toMatch(/<input [^>]+checked=""[^>]+value="duckdb"/)
-      expect(html).not.toMatch(/Parquet|Suivre la dernière version|VERSION AS OF/)
+      expect(html).not.toMatch(/Parquet|Suivre la dernière version|@v/)
       expect(render(1)).not.toContain('Créer et exécuter')
     },
   )

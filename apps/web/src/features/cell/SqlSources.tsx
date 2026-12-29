@@ -90,11 +90,9 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
     () =>
       rewriteTables(cell.source, refs, (t, i) => {
         if (t.revision === choices[i]) return
-        if (view.links.byId.get(refs[i].id)?.lakeId)
-          return '"' + t.name + '"' + (choices[i] ? '@v' + choices[i] : '')
-        return '"' + t.name + '"' + (choices[i] ? ' VERSION AS OF ' + choices[i] : '')
+        return '"' + t.name + '"' + (choices[i] ? '@v' + choices[i] : '')
       }),
-    [cell, refs, choices, view.links.byId],
+    [cell, refs, choices],
   )
   const detached = sqlHistory.detached(cell)
   function apply() {
@@ -162,6 +160,7 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
             label={'Version de ' + selected.name}
             history={history}
             snapshots={snapshots}
+            metadata={tableId ? sqlHistory.snapshotInfo(tableId) : undefined}
             revision={choices[index]}
             latest={
               snapshots

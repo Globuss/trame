@@ -135,7 +135,7 @@ export function makeQuery(table: string, columns: Column[], query: Query): strin
       ') AS ' +
       quote(alias)
   }
-  const version = revision === undefined ? '' : ' VERSION AS OF ' + revision
+  const version = revision === undefined ? '' : '@v' + revision
   const lines = ['SELECT ' + projection, 'FROM ' + quote(table) + version + ' AS t']
   if (filter) {
     const { column, comparison, value } = filter

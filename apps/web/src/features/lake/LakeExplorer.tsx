@@ -8,6 +8,7 @@ import * as ui from '@/components/ui/notebook'
 import { Select } from '@/components/ui/select'
 import { tableNumber } from '@/lib/numbers'
 import { DataTable } from '../table/DataTable'
+import { snapshotLabel } from '@/lake/snapshotLabels'
 import type { LakeState } from './useLake'
 import type { Comparison } from '@/lake/compareVersions'
 
@@ -57,7 +58,7 @@ export function LakeExplorer({ state, snapshot, active, name, copy }: Props) {
           value={String(version)}
           options={versions.map((v, index) => ({
             value: String(v),
-            label: 'Version ' + v + (index === 0 ? ' (dernière)' : ''),
+            label: snapshotLabel(v, table.snapshots, index === 0),
           }))}
           onValueChange={(value) => {
             edit(undefined)
@@ -185,13 +186,14 @@ function ReplaceForm({ table, state }: { table: LakeResult; state: Controls }) {
   const [column, select] = useState(table.columns[0])
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const disabled = state.busy || from === to || !column || column.length > 256
+  const [missing, setMissing] = useState(false)
+  const disabled = state.busy || (missing ? !to.length : from === to) || !column || column.length > 256
   return (
     <form
       className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!disabled) state.replace({ column, from, to })
+        if (!disabled) state.replace({ column, from: missing ? null : from, to })
       }}
     >
       <div className="grid gap-3 @min-[545px]:grid-cols-3">
@@ -206,18 +208,35 @@ function ReplaceForm({ table, state }: { table: LakeResult; state: Controls }) {
             disabled: name.length > 256,
           }))}
         />
-        <label className={ui.formField}>
-          Valeur exacte
-          <input
-            maxLength={1024}
-            disabled={state.busy}
-            value={from}
-            onChange={(event) => setFrom(event.target.value)}
-          />
-        </label>
+        <div className="space-y-2">
+          <label className={ui.formField}>
+            Valeur exacte
+            <input
+              name="from"
+              autoComplete="off"
+              maxLength={1024}
+              disabled={state.busy || missing}
+              value={missing ? '' : from}
+              onChange={(event) => setFrom(event.target.value)}
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs text-heading">
+            <input
+              type="checkbox"
+              name="missing"
+              checked={missing}
+              disabled={state.busy}
+              className="size-4 shrink-0 accent-primary"
+              onChange={(event) => setMissing(event.target.checked)}
+            />
+            Valeurs manquantes (NULL)
+          </label>
+        </div>
         <label className={ui.formField}>
           Nouvelle valeur
           <input
+            name="to"
+            autoComplete="off"
             maxLength={1024}
             disabled={state.busy}
             value={to}
@@ -226,8 +245,12 @@ function ReplaceForm({ table, state }: { table: LakeResult; state: Controls }) {
         </label>
       </div>
       <p className="text-xs text-subtle">
-        Toutes les lignes qui correspondent seront modifiées. La version {table.version} restera
-        consultable.
+        {missing
+          ? 'Seules les valeurs NULL seront remplacées. Les textes vides resteront inchangés.'
+          : from === ''
+            ? 'La valeur vide cible le texte vide. Pour une donnée absente, cochez « Valeurs manquantes ».'
+            : 'Toutes les lignes qui correspondent seront modifiées.'}{' '}
+        La version {table.version} restera consultable.
       </p>
       <Button size="sm" type="submit" disabled={disabled}>
         Créer une version

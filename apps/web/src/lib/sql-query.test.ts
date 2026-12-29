@@ -21,7 +21,7 @@ describe('Construire une cellule SQL depuis un tableau', () => {
   it('place la version avant l’alias pour les deux moteurs et valide son numéro', () => {
     for (const engine of ['duckdb', 'sqlite'] as const) {
       expect(makeQuery('ventes', columns, { calculation: 'count', engine, revision: 3 })).toBe(
-        'SELECT COUNT(*) AS "nombre"\nFROM "ventes" VERSION AS OF 3 AS t;',
+        'SELECT COUNT(*) AS "nombre"\nFROM "ventes"@v3 AS t;',
       )
     }
     for (const revision of [0, -2, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1])

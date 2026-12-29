@@ -5,6 +5,7 @@ import {
   type CompletionContext,
 } from '@codemirror/autocomplete'
 import { sqlMutationTarget, sqlTables, type Cell, type Notebook } from '@trame/domain'
+import { snapshotLabel } from '@/lake/snapshotLabels'
 import { referenceCandidates } from '@/lib/detection'
 import type { Session } from '@/lib/session'
 import { isQueryVersion, isSqlPreview, sqlVersionDate } from '@/lib/sql-query'
@@ -53,7 +54,7 @@ export function sqlVersionCompletions(ctx: CompletionContext, prefix: string, cu
     const operation = entry?.mutation ? entry.mutation.operation + ', ' : ''
     const detail = entry
       ? operation + entry.summary + ', ' + sqlVersionDate.format(new Date(entry.at))
-      : 'Table versionnée, instantané ' + revision
+      : snapshotLabel(revision, sqlHistory.snapshotInfo(target.lakeId!))
     const option: Completion = {
       label,
       type: 'constant',

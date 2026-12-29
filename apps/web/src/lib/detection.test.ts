@@ -521,9 +521,20 @@ describe('Choisir une version SQL après le nom de la table', () => {
     const editor = await complete('sql', 'SELECT * FROM ventes@', undefined, ({ doc, sqlVersions }) => {
       const id = 'a'.repeat(64)
       Object.assign(doc.cells[1], { delimited: 'csv', lakeId: id })
-      sqlVersions.sqlHistory.remember(id, [4, 2, 1])
+      sqlVersions.sqlHistory.remember(
+        id,
+        [4, 2, 1],
+        [
+          { version: 4, at: '2026-12-29T10:20:00.000Z', changed: 2 },
+          { version: 2, at: '2026-12-29T10:10:00.000Z', changed: 1 },
+          { version: 1, at: '2026-12-29T09:00:00.000Z' },
+        ],
+      )
     })
     expect(editor.labels).toEqual(['@v4', '@v2', '@v1'])
+    expect(editor.options[0].detail).toMatch(/2026.*2 lignes modifiées/)
+    expect(editor.options[1].detail).toContain('1 ligne modifiée')
+    expect(editor.options[2].detail).toContain('import')
     expect(editor.choose('@v2')).toBe('SELECT * FROM ventes@v2')
     expect(editor.onReference).toHaveBeenCalledWith('prices')
     expect(editor.onRun).not.toHaveBeenCalled()

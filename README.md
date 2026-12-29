@@ -165,8 +165,16 @@ GROUP BY "Nature culture"
 ORDER BY nb DESC;
 ```
 
-5. Dans **Historique**, choisir **Remplacer une valeur**. Sélectionner la colonne, saisir `L` puis `LOL` et choisir **Créer une version**. La correction s’applique aux correspondances exactes dans la table versionnée. Le fichier d’origine reste intact. **Comparer à la v1** indique le nombre de lignes modifiées et les valeurs avant et après sur une ligne exemple.
-6. Relancer la requête pour lire la table corrigée. Pour relire l’original, écrire `FROM table_csv@v1` ou choisir la version dans **Versions des sources**. Après lecture de la table, la saisie de `table_csv@` propose les instantanés connus. La version consultée dans **Historique** ne modifie pas les requêtes. Enregistrer à nouveau le carnet pour retrouver les modifications du SQL.
+5. Dans **Historique**, choisir **Remplacer une valeur**. Sélectionner la colonne, saisir `L` puis `LOL` et choisir **Créer une version**. La correction s’applique aux correspondances exactes dans la table versionnée. Pour remplacer un NULL SQL, cocher **Valeurs manquantes (NULL)**. Saisir le mot `NULL` cible le texte et laisser le champ vide cible une chaîne vide. Le fichier d’origine reste intact. **Comparer à la v1** indique le nombre de lignes modifiées et les valeurs avant et après sur une ligne exemple.
+6. Relancer la requête pour lire la table corrigée. Pour relire l’original, écrire `FROM table_csv@v1` ou choisir la version dans **Versions des sources**. Après lecture de la table, la saisie de `table_csv@` propose les instantanés connus avec leur date et le nombre de lignes corrigées. La version consultée dans **Historique** ne modifie pas les requêtes. Enregistrer à nouveau le carnet pour retrouver les modifications du SQL.
+
+Pour piloter la requête depuis la vue Application, ajouter un paramètre numérique `seuil`. Dans une cellule DuckDB, lier la table `ventes` et le paramètre dans **Entrées**. La requête suivante relit la première version à chaque changement du seuil.
+
+```sql
+SELECT count(*) AS ventes_retenues
+FROM ventes@v1
+WHERE prix_eur >= (SELECT value FROM seuil);
+```
 
 **Limites actuelles.** Une requête sur une table versionnée accepte un seul SELECT DuckDB, éventuellement avec WITH, et une seule table versionnée à un seul instantané. Le moteur traite les données sur le serveur local même si le carnet utilise le navigateur. Les grands SELECT deviennent des aperçus de 50 lignes maximum au-delà de 1 000 lignes ou 2 Mio. La cellule DuckDB suivante relit toutes les lignes grâce à la définition de la vue. Pour combiner plusieurs sources ou utiliser Python, produire des résultats réduits dans des cellules SQL séparées. **Tout exécuter** n’écrit pas dans DuckLake.
 
@@ -391,7 +399,7 @@ La dernière expression devient un tableau réutilisable en SQL. Pour conserver 
 
 La provenance se déduit des liens déclarés et de la session en cours. Les événements servent à signaler ce qui change. Ils ne constituent ni un historique durable de versions ni un contrôle des sorties réseau.
 
-Le [stockage DuckLake facultatif](./tools/lake/README.md) conserve les données et les versions dans Podman. Le registre de session enregistre l’empreinte publique et le numéro de l’instantané lu. Le serveur reçoit le fichier lors de la création, puis le nom de la table, la requête et les éventuelles définitions de vues lors du calcul. Le reste du carnet reste dans le navigateur.
+Le [stockage DuckLake facultatif](./tools/lake/README.md) conserve les données et les versions dans Podman. Le registre de session enregistre l’empreinte publique et le numéro de l’instantané lu. Le serveur reçoit le fichier lors de la création, puis le nom de la table, la requête, les éventuelles définitions de vues et les valeurs des paramètres référencés lors du calcul. Les textes des paramètres sont encodés en Base64, sans chiffrement. Le reste du carnet reste dans le navigateur.
 
 Par défaut, aucune génération distante n’est activée. L’assistant prépare une consigne à copier et accepte une réponse saisie manuellement. Avec un fournisseur configuré, la demande contient la consigne, le langage et éventuellement le contenu de la cellule choisie. Le serveur ajoute les instructions de génération. L’interface montre la destination et demande confirmation. Relire le code proposé avant son exécution. Un envoi externe implique les politiques de conservation du fournisseur et de ses sous-traitants.
 

@@ -283,9 +283,9 @@ function QuickGuide() {
       <p>
         Sous la cellule SQL, ouvrez « Versions des sources ». L’option « Suivre la dernière version »
         actualise les données au prochain calcul. Pour garder la deuxième version en mémoire,
-        choisissez-la dans la liste ou écrivez <code>FROM ventes VERSION AS OF 2</code> sur une table
-        liée. Le registre de cet onglet est temporaire. Pour conserver le tableau dans le fichier, ouvrez
-        « Variables », sélectionnez la version et choisissez « Copier dans le carnet ».
+        choisissez-la dans la liste ou écrivez <code>FROM ventes@v2</code> sur une table liée. Le
+        registre de cet onglet est temporaire. Pour conserver le tableau dans le fichier, ouvrez «
+        Variables », sélectionnez la version et choisissez « Copier dans le carnet ».
       </p>
       <h3>Écrire et convertir</h3>
       <p>
