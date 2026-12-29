@@ -36,6 +36,7 @@ type Details = {
   name: string
   type: CellType
   engine?: Cell['engine']
+  view?: true
   parquet?: true
   delimited?: 'csv' | 'tsv'
   tabular?: true
@@ -101,7 +102,7 @@ function isTable(value: unknown): value is unknown[] {
 }
 
 export function writableTable(cell: Cell) {
-  return !linkedFormat(cell) && (cell.type === 'data' || cell.type === 'sql')
+  return !cell.view && !linkedFormat(cell) && (cell.type === 'data' || cell.type === 'sql')
 }
 
 function emptyTableSchema(columns: EmptySchema): EmptySchema {
@@ -203,6 +204,7 @@ export class RevisionRegistry {
     options: Pick<Options, 'runner'> = {},
   ): { target: Revision; writer: Revision } {
     const { value, ms, emptySchema } = output
+    if (writer.view || target.view) throw new Error('Une vue DuckDB est en lecture seule.')
     if (writer.type !== 'sql' || writer.id === target.id || !writableTable(target))
       throw new Error('Choisissez une table distincte de la cellule SQL et du fichier lié.')
     if (!writer.dependsOn.includes(target.id))
@@ -213,6 +215,11 @@ export class RevisionRegistry {
     const previousRevision = inputs.find((input) => input.cellId === target.id)?.revision
     if (!previousRevision || previousRevision !== this.#cells.get(target.id)?.last)
       throw new Error('La version de la table a changé. Relancez la modification.')
+    // Changer le mode d'une cellule ne transforme pas son ancien aperçu en table.
+    if (this.latest(target.id)?.view)
+      throw new Error(
+        'Relancez la requête avant toute modification. Seul l’aperçu de la vue est disponible.',
+      )
 
     const rows = value.length
     const revision = previousRevision + 1
@@ -285,9 +292,11 @@ export class RevisionRegistry {
       name: cell.name,
       type: cell.type,
       engine: change?.engine ?? (cell.type === 'sql' ? (cell.engine ?? 'sqlite') : undefined),
+      view: cell.view,
       ...(cell.parquet ? { parquet: true } : {}),
       ...(cell.delimited && { delimited: cell.delimited }),
-      tabular: (mutation ? mutation.tableId === cellId : isTable(output.value)) || undefined,
+      tabular:
+        (!cell.view && (mutation ? mutation.tableId === cellId : isTable(output.value))) || undefined,
       at: new Date(timestamp).toISOString(),
       ms: output.ms,
       inputs: provenance(inputs),
@@ -298,7 +307,7 @@ export class RevisionRegistry {
       summary:
         mutation?.writerId === cellId
           ? mutation.operation + ' sur ' + mutation.tableName + ' v' + mutation.revision
-          : describe(output.value),
+          : (cell.view ? 'Aperçu de la vue, ' : '') + describe(output.value),
     }
     const details = encoder.encode(JSON.stringify(info))
     if (details.byteLength > MAX_METADATA) throw new Error('Métadonnées de révision trop volumineuses.')

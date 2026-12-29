@@ -7,14 +7,14 @@ type Token = { text: string; from: number; to: number }
 
 // Analyse lexicale sans arbre ni copie de la requête. Chaque chaîne, commentaire
 // ou paramètre forme un seul jeton, même en cours de saisie.
-function lexer(source: string) {
+function lexer(source: string, dialect?: 'duckdb') {
   const token =
-    /\s+|--[^\r\n]*|\/\*|e'(?:[^'\\]|\\.|'')*(?:'|$)|'(?:[^']|'')*(?:'|$)|"(?:[^"]|"")*(?:"|$)|`(?:[^`]|``)*(?:`|$)|\[[^\]]*(?:\]|$)|\$(?:[a-z_]\w*)?\$|[:@]?[\w$\u0080-\uffff]+|./isy
+    /\s+|--[^\r\n]*|\/\*|e'(?:[^'\\]|\\.|'')*(?:'|$)|'(?:[^']|'')*(?:'|$)|"(?:[^"]|"")*(?:"|$)|`(?:[^`]|``)*(?:`|$)|\$(?:[a-z_]\w*)?\$|[:@]?[\w$\u0080-\uffff]+|./isy
   const block = /\/\*|\*\//g
   return (from: number): Token => {
     token.lastIndex = from
     for (let m; (m = token.exec(source));) {
-      const raw = m[0]
+      let raw = m[0]
       if (/^\s|^--/.test(raw)) continue
       if (raw === '/*') {
         block.lastIndex = token.lastIndex
@@ -28,6 +28,12 @@ function lexer(source: string) {
         const end = source.indexOf(raw, token.lastIndex)
         return { text: '', from: m.index, to: end === -1 ? source.length : end + raw.length }
       }
+      // Les crochets citent un identifiant SQLite, mais délimitent une liste dans DuckDB.
+      if (raw === '[' && dialect !== 'duckdb') {
+        const end = source.indexOf(']', token.lastIndex)
+        token.lastIndex = end === -1 ? source.length : end + 1
+        raw = source.slice(m.index, token.lastIndex)
+      }
       // 64 caractères pour un nom de cellule, plus deux délimiteurs éventuels.
       // Garder le préfixe d'une version trop longue pour la signaler comme invalide.
       const text = raw.length <= 66 ? raw.toLowerCase() : raw.startsWith('@') ? '@' : ''
@@ -35,6 +41,30 @@ function lexer(source: string) {
     }
     return { text: '', from: source.length, to: source.length }
   }
+}
+
+/** Prépare la définition d'une vue pour son insertion dans une sous-requête.
+ * La syntaxe complète reste validée par DuckDB au moment de l'exécution. */
+export function sqlViewQuery(source: string): string {
+  const next = lexer(source, 'duckdb')
+  const first = next(0)
+  const message = 'Une vue accepte un seul SELECT, éventuellement précédé de WITH.'
+  if (first.text !== 'select' && first.text !== 'with') throw new Error(message)
+  let selected = first.text === 'select'
+  let depth = 0
+  for (let t = next(first.to); t.from < source.length; t = next(t.to)) {
+    if (t.text === ';') {
+      if (depth || !selected || next(t.to).from < source.length) throw new Error(message)
+      return source.slice(0, t.from) + source.slice(t.to)
+    }
+    if (t.text === '(') depth++
+    if (t.text === ')' && --depth < 0) throw new Error(message)
+    if (t.text === 'select' && !depth) selected = true
+    if (/^(?:insert|into|update|delete|merge|create|alter|drop|truncate|copy)$/.test(t.text))
+      throw new Error(message)
+  }
+  if (depth || !selected) throw new Error(message)
+  return source
 }
 
 function reference(

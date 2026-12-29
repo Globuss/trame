@@ -14,6 +14,8 @@ export interface Cell {
   images?: Record<string, string>
   dependsOn: string[]
   engine?: 'sqlite' | 'duckdb'
+  /** Une vue DuckDB expose sa requête entière. Le résultat affiché est un aperçu. */
+  view?: true
   /** Placeholder only. File handles belong to a live session. */
   parquet?: true
   delimited?: 'csv' | 'tsv'
@@ -42,6 +44,7 @@ export type Command =
       dependsOn: string[]
       name?: string
       engine?: Cell['engine']
+      view?: true
       parquet?: true
       delimited?: 'csv' | 'tsv'
     }
@@ -50,7 +53,10 @@ export type Command =
       type: 'update'
       id: string
       patch: Partial<
-        Pick<Cell, 'source' | 'name' | 'dependsOn' | 'bindings' | 'engine' | 'images' | 'disabled'>
+        Pick<
+          Cell,
+          'source' | 'name' | 'dependsOn' | 'bindings' | 'engine' | 'view' | 'images' | 'disabled'
+        >
       >
     }
   | { type: 'remove'; id: string }

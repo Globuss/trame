@@ -70,6 +70,7 @@ export function applyCommand(
       next.cells[index] = {
         ...current,
         engine: command.engine,
+        view: command.view,
         parquet: command.parquet,
         delimited: command.delimited,
         images: command.to === 'markdown' ? current.images : undefined,
@@ -117,7 +118,16 @@ export function applyCommand(
       if (
         Object.keys(patch).some(
           (key) =>
-            !['source', 'name', 'dependsOn', 'bindings', 'engine', 'images', 'disabled'].includes(key),
+            ![
+              'source',
+              'name',
+              'dependsOn',
+              'bindings',
+              'engine',
+              'view',
+              'images',
+              'disabled',
+            ].includes(key),
         )
       ) {
         throw new Error('Ce champ de cellule ne peut pas être modifié.')

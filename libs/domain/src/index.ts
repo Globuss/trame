@@ -19,5 +19,12 @@ export {
   type RevisionInput,
   type RevisionFunction,
 } from './registry'
-export { sqlMutation, sqlMutationTarget, sqlTables, type SqlMutation, type SqlTable } from './sqlTables'
+export {
+  sqlMutation,
+  sqlMutationTarget,
+  sqlTables,
+  sqlViewQuery,
+  type SqlMutation,
+  type SqlTable,
+} from './sqlTables'
 export type { RevisionCall } from './calls'
