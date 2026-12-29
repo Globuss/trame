@@ -1,22 +1,21 @@
 import { MAX_METADATA, linkedFileFormat } from '@trame/execution-contract'
 import { encodeRequestInputs } from '@trame/kernels'
+import type { authorizeProjection } from '@/lake/storage'
 import type { Calculation, RunnerProfile } from '../application/execution'
 
 // Laisser une partie de chaque image à React, aux événements et au rendu.
 const sliceMs = 4
+type Projection = Awaited<ReturnType<typeof authorizeProjection>>['metadata']
 
 // Une source Python par cellule liée, même si plusieurs fonctions sont appelées.
-function* linkedInputs({
-  language,
-  source,
-  inputs,
-  files,
-  pythonBindings,
-  relation,
-}: Calculation): Generator<BlobPart> {
+function* linkedInputs(
+  { language, source, inputs, files, pythonBindings, relation }: Calculation,
+  projection?: Projection,
+): Generator<BlobPart> {
   if (relation) {
     const { name, source, inputs } = relation
     yield ',"relation":{"name":' + JSON.stringify(name) + ',"source":' + JSON.stringify(source)
+    if (projection) yield ',"lake":' + JSON.stringify(projection)
     yield* linkedInputs({ language: 'duckdb', source, inputs, files })
   }
   if (pythonBindings?.length) {
@@ -41,13 +40,30 @@ function* linkedInputs({
   yield '}}'
 }
 
-export async function encode(profile: RunnerProfile, request: Calculation, signal: AbortSignal) {
+export async function encode(
+  profile: RunnerProfile,
+  request: Calculation,
+  signal: AbortSignal,
+  projection?: Projection,
+) {
   signal.throwIfAborted()
   const { language, source, files } = request
   const attachments = Object.entries(files)
+  if (
+    Boolean(projection) !== Boolean(request.relation?.lake) ||
+    (projection &&
+      (language !== 'python' ||
+        attachments.length ||
+        request.session ||
+        request.parquet ||
+        Object.keys(request.relation!.inputs).length))
+  )
+    throw new Error(
+      'Utilisez une seule vue DuckLake, sans fichier supplémentaire, en mode reproductible.',
+    )
   const parts: BlobPart[] = []
   let start = performance.now()
-  for (const fragment of linkedInputs(request)) {
+  for (const fragment of linkedInputs(request, projection)) {
     parts.push(fragment)
     if (performance.now() - start >= sliceMs) {
       // Une vraie tâche permet au navigateur de traiter un arrêt entre deux sources.

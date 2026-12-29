@@ -1,9 +1,12 @@
 import {
   isLakeResult,
+  isLakeRevision,
   isSessionId,
+  isValidCellName,
   type LakeChange,
   type LakeRequest,
   type LinkedFileFormat,
+  type RelationPlan,
   MAX_LAKE_FILE,
 } from '@trame/execution-contract'
 
@@ -84,6 +87,25 @@ async function matchingKey(binding: string, expected?: string) {
   if (expected !== undefined && ((await fingerprint(id)) !== expected || key(binding) !== id))
     throw new Error('La table d’origine a été remplacée. Ses versions ne sont plus accessibles ici.')
   return id
+}
+
+// Autorisation éphémère, limitée à l'adaptateur HTTP. La clé reste hors
+// du plan de calcul et la liaison du carnet ne quitte pas cet onglet.
+export async function authorizeProjection({
+  binding,
+  alias,
+  tableId,
+  version,
+}: NonNullable<RelationPlan['lake']>) {
+  if (!isLakeRevision({ tableId, version }) || !isValidCellName(alias))
+    throw new Error('Vérifiez la table et la version de la vue DuckLake.')
+  const id = await matchingKey(binding, tableId)
+  return {
+    metadata: { id, alias, tableId, version },
+    check() {
+      if (key(binding) !== id) throw new Error('La table d’origine a été remplacée pendant le calcul.')
+    },
+  }
 }
 
 export const lake = {

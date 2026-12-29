@@ -7,6 +7,8 @@ import {
   type RevisionRegistry,
 } from '@trame/domain'
 import type { Output } from './session'
+import type { RelationPlan } from '@trame/execution-contract'
+import { planTableProjection } from '@/lake/queries'
 import { liveNotebook, prepareSql, type SqlHistory } from './sqlHistory'
 import { selectView } from './sqlViews'
 
@@ -39,7 +41,7 @@ type SqlPlan = ReturnType<typeof prepareSql>
 export type CalculationPlan = {
   cell: Cell
   sql?: SqlPlan
-  relation?: { name: string; query: SqlPlan }
+  relation?: { name: string; query: SqlPlan } | { projection: RelationPlan }
 }
 
 export function prepareCalculation(
@@ -50,6 +52,7 @@ export function prepareCalculation(
   history: SqlHistory,
   results: Record<string, Output>,
   active: ReadonlyMap<string, Cell>,
+  notebook: string,
 ): CalculationPlan {
   const compile = (query: Cell, current = query) =>
     prepareSql(query, current, cells, registry, history, results, active)
@@ -84,13 +87,17 @@ export function prepareCalculation(
 
   // Comme tout lecteur SQL, seul ce SELECT reçoit les feuilles de la vue.
   // La publication conserve les liens du carnet, sans exposer ces feuilles à Python.
-  const query = compile({
+  const reader: Cell = {
     id: cell.id,
     name: cell.name,
     type: 'sql',
     engine: 'duckdb',
     dependsOn: [id],
     source: selectView(name),
-  })
-  return { cell: { ...cell, dependsOn: direct }, relation: { name, query } }
+  }
+  const projection = planTableProjection(reader, cells, results, notebook)
+  return {
+    cell: { ...cell, dependsOn: direct },
+    relation: projection ? { projection } : { name, query: compile(reader) },
+  }
 }

@@ -1,5 +1,5 @@
 import { type Cell, parseParameter, sqlTables, sqlViewQuery } from '@trame/domain'
-import { type LakeResult, PREVIEW_ROWS } from '@trame/execution-contract'
+import { type LakeResult, PREVIEW_ROWS, type RelationPlan } from '@trame/execution-contract'
 import type { Output } from '@/lib/session'
 import { rewriteTables } from '@/lib/sqlHistory'
 import { planViews } from '@/lib/sqlViews'
@@ -31,8 +31,14 @@ export type TableSnapshot = {
 }
 
 export function tableResult(tableId: string, result: LakeResult) {
-  const { version, versions, snapshots, total, rows, truncated } = result
-  return { value: rows, stdout: '', truncated, lake: { tableId, version, versions, snapshots, total } }
+  const { version, versions, snapshots, total, rows, truncated, schema } = result
+  return {
+    value: rows,
+    stdout: '',
+    truncated,
+    ...(schema && { schema }),
+    lake: { tableId, version, versions, snapshots, total },
+  }
 }
 
 function versioned(cell: Cell): cell is Cell & { lakeId: string } {
@@ -167,4 +173,29 @@ export function planTableRead(
     : query
   checkSize(sql.length)
   return { source, version, sql }
+}
+
+// Le lecteur est une requête sur la vue, jamais la requête d'aperçu de la vue.
+// Les paramètres sont déjà intégrés aux CTE du plan DuckLake.
+export function planTableProjection(
+  reader: Cell,
+  cells: ReadonlyMap<string, Cell>,
+  results: Readonly<Record<string, Output>>,
+  notebook: string,
+): RelationPlan | undefined {
+  const plan = planTableRead(reader, cells, results)
+  if (!plan) return
+  const { source, version, sql } = plan
+  if (!sql || !version) throw new Error('Actualisez la vue avant de la transmettre à Python.')
+  return {
+    name: cells.get(reader.dependsOn[0])!.name,
+    source: sql,
+    inputs: {},
+    lake: {
+      binding: notebook + '/' + source.id,
+      tableId: source.lakeId,
+      alias: source.name,
+      version,
+    },
+  }
 }

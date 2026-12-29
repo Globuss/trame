@@ -2,6 +2,7 @@ import { callProvenance, declaredTypes, type RevisionCall } from './calls'
 import type { CallSummary, PublishedFunction } from '../../execution-contract/src/functions'
 import {
   isTableTransfer,
+  type LakeRevision,
   type TableSchema,
   type TableTransfer,
 } from '../../execution-contract/src/tables'
@@ -23,12 +24,12 @@ type Output = {
   schema?: TableSchema
   transfer?: TableTransfer
 }
-type LakeSnapshot = { tableId: string; version: number; previousVersion?: number }
+type LakeSnapshot = LakeRevision & { previousVersion?: number }
 type Options = {
   interactive?: boolean
   runner?: Runner
   lake?: LakeSnapshot & { total?: number }
-  activeView?: Pick<Cell, 'id' | 'type' | 'view' | 'name'>
+  activeView?: Pick<Cell, 'id' | 'type' | 'view' | 'name'> & { lake?: LakeRevision }
 }
 type Mutation = {
   operation: SqlMutation['operation']
@@ -311,12 +312,25 @@ export class RevisionRegistry {
       const current =
         active?.id === cellId && this.#cells.get(cellId)?.last === revision ? active : undefined
       const source = this.get(cellId, revision) ?? current
-      return source?.view && source.type === 'sql' && source.name === receipt.name
+      return (
+        source?.view &&
+        source.type === 'sql' &&
+        source.name === receipt.name &&
+        source.lake?.tableId === receipt.lake?.tableId &&
+        source.lake?.version === receipt.lake?.version
+      )
     })
     if (sources.length !== 1)
       throw new Error('La vue transmise ne correspond pas aux entrées de ce calcul.')
-    const { name, rows, bytes, schema } = receipt
-    return { ...sources[0], name, rows, bytes, schema }
+    const { name, rows, bytes, schema, lake } = receipt
+    return {
+      ...sources[0],
+      name,
+      rows,
+      bytes,
+      schema,
+      ...(lake && { lake: { tableId: lake.tableId, version: lake.version } }),
+    }
   }
 
   #prepare(
@@ -366,7 +380,9 @@ export class RevisionRegistry {
     }
     const info: Details = {
       mutation,
-      lake: options.lake === undefined ? undefined : lakeSnapshot(cell, options.lake),
+      // La table source et la vue ont des compteurs indépendants.
+      // Garder l'instantané du transfert même si la vue expire ensuite.
+      lake: options.lake === undefined ? description.transfer?.lake : lakeSnapshot(cell, options.lake),
       ...(options.runner ? { runner: { id: options.runner.id, version: options.runner.version } } : {}),
       cellId,
       revision,

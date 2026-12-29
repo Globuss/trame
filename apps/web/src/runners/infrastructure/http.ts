@@ -18,6 +18,7 @@ import {
   type RunnerProfile,
 } from '../application/execution'
 import { validateResult } from '@trame/kernels'
+import { authorizeProjection } from '@/lake/storage'
 import { encode } from './encode'
 
 function validCapabilities(profile: RunnerProfile) {
@@ -125,12 +126,15 @@ function readSchema(schema: unknown, rows: unknown, request: Calculation) {
 }
 
 function readTransfer(transfer: unknown, request: Calculation) {
-  if (transfer === undefined) return
+  const expected = request.relation?.lake
+  if (transfer === undefined && !expected) return
   if (
     request.language !== 'python' ||
     !request.relation ||
     !isTableTransfer(transfer) ||
-    transfer.name !== request.relation.name
+    transfer.name !== request.relation.name ||
+    transfer.lake?.tableId !== expected?.tableId ||
+    transfer.lake?.version !== expected?.version
   )
     throw new Error('Reçu de transfert inattendu ou invalide.')
   return transfer
@@ -190,7 +194,11 @@ export class HttpRunners implements RunnerGateway {
     return data
   }
   async execute(profile: RunnerProfile, calculation: Calculation, signal: AbortSignal) {
-    const body = await encode(profile, calculation, signal)
+    signal.throwIfAborted()
+    const snapshot = calculation.relation?.lake
+    const access = snapshot && (await authorizeProjection(snapshot))
+    const body = await encode(profile, calculation, signal, access?.metadata)
+    access?.check()
     const data = await this.send('/api/runners/run', signal, {
       method: 'POST',
       body,
@@ -201,6 +209,7 @@ export class HttpRunners implements RunnerGateway {
       referrerPolicy: 'same-origin',
       headers: { 'X-Trame-Run': '1' },
     })
+    access?.check()
     if (typeof data?.error === 'string') throw new KernelCellError(data.error)
     if (!data || typeof data.stdout !== 'string' || !Object.hasOwn(data, 'value'))
       throw new Error('Réponse de calcul invalide.')

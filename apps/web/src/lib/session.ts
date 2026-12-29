@@ -165,11 +165,16 @@ export class Session {
     const inputs = this.revisionInputs(cell, pinned)
     // Seule cette révision devient une vue. Une prochaine exécution peut tenir en mémoire.
     const published = result.truncated ? { ...cell, view: true as const } : cell
+    const view = result.transfer && this.state.doc.cells.find((c) => c.name === result.transfer?.name)
     const { revision, emptySchema } = this.registry.record(published, { ...result, ms }, inputs, {
       lake: result.lake,
-      activeView: result.transfer
-        ? this.state.doc.cells.find((c) => c.name === result.transfer?.name)
-        : undefined,
+      activeView: view && {
+        id: view.id,
+        type: view.type,
+        name: view.name,
+        view: view.view,
+        lake: this.state.results[view.id]?.lake,
+      },
       interactive: !result.lake && this.state.interactive && usesSession(cell, this.isolated?.profile),
       runner:
         !result.lake &&
@@ -706,6 +711,7 @@ export class Session {
           this.sqlHistory,
           results,
           active,
+          this.localNotebookId,
         )
         result = await runCell(calculation, cells, results, this.files, this.kernels, false, signal)
       }
@@ -768,7 +774,8 @@ export class Session {
           )
         const control = cell.type === 'quality' ? planQuality(cell, cells) : undefined
         const task = control?.query ?? cell
-        const table = planTableRead(task, cells, this.state.results)
+        // Python lit une projection préparée par son plan de calcul, jamais un aperçu DuckLake.
+        const table = task.type === 'python' ? undefined : planTableRead(task, cells, this.state.results)
         const calculation = table
           ? { cell: task }
           : prepareCalculation(
@@ -779,6 +786,7 @@ export class Session {
               this.sqlHistory,
               this.state.results,
               active,
+              this.localNotebookId,
             )
         const { sql } = calculation
         const pending = table

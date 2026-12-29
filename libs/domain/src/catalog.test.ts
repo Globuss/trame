@@ -109,6 +109,22 @@ describe('Catalogue des résultats', () => {
     expect(JSON.stringify(exact)).not.toContain('montant')
   })
 
+  it('distingue une révision de la vue du numéro DuckLake et refuse tout décalage', () => {
+    const lake = { tableId: 'b'.repeat(64), version: 7 }
+    const registry = new RevisionRegistry()
+    registry.record(view, result([{ nature: 'S' }]), [], { lake })
+    const ref = [{ cellId: view.id, revision: 1 }]
+    const receipt = { name: view.name, bytes: 128, rows: 700, schema }
+    for (const invalid of [{ ...lake, version: 6 }, { ...lake, tableId: 'c'.repeat(64) }, undefined]) {
+      const output = { ...result(700), transfer: { ...receipt, ...(invalid && { lake: invalid }) } }
+      expect(() => registry.record(consumer, output, ref)).toThrow('vue transmise')
+    }
+    const rev = registry.record(consumer, { ...result(700), transfer: { ...receipt, lake } }, ref)
+    expect(rev.lake).toEqual(lake)
+    expect(rev.transfer).toMatchObject({ lake, revision: 1, rows: 700 })
+    expect(rev.resource).toEqual({ kind: 'scalar', type: 'number' })
+  })
+
   it('lie le reçu à la vue exacte et sépare le type écrit en Parquet du type de sortie SQL', () => {
     const registry = new RevisionRegistry()
     registry.record(view, { ...result([{ nature: 'S' }]), schema }, [])

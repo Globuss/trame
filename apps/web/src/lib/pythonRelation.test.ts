@@ -193,35 +193,144 @@ describe('Une vue complète dans une cellule Python reproductible', () => {
     expect(run).not.toHaveBeenCalled()
     expect(runWithRelation).not.toHaveBeenCalled()
   })
+})
 
-  it.each([false, true])(
-    'ne livre aucun aperçu DuckLake à Python, vues imbriquées %s',
-    async (nested) => {
-      const lake: Cell = { ...makeCell('data', 'ventes', ''), delimited: 'csv', lakeId: 'b'.repeat(64) }
-      const initial = view('origine', 'SELECT prix FROM ventes@v1', lake)
-      const projection = view('prix_nets', 'SELECT prix FROM origine', initial)
-      const python = makeCell('python', 'lecture', '1', [nested ? projection.id : lake.id])
-      const run = vi.fn<ExecutionPort['run']>()
-      const runWithRelation = vi.fn<NonNullable<ExecutionPort['runWithRelation']>>()
-      const query = vi.fn(async () => ({
-        version: 1,
-        versions: [1],
-        columns: ['prix'],
-        rows: [{ prix: 10 }],
-        total: 25000,
-      }))
-      const session = new Session(
-        blank('Historique', [lake, initial, projection, python]),
-        false,
-        undefined,
-        'historique',
-        { query },
-      )
-      session.setEnvironment({ profile, run, runWithRelation, dispose() {} })
-      await expect(session.run(python.id)).rejects.toThrow()
-      expect(session.snapshot().results[python.id].error).toMatch(/table versionnée/)
-      expect(run).not.toHaveBeenCalled()
-      expect(runWithRelation).not.toHaveBeenCalled()
-    },
-  )
+describe('Transmettre une vue DuckLake complète à Python', () => {
+  const tableId = 'b'.repeat(64)
+  const schema = { format: 'duckdb' as const, columns: [{ name: 'prix', type: 'DECIMAL(14,2)' }] }
+  const lake: Cell = { ...makeCell('data', 'ventes', ''), delimited: 'csv', lakeId: tableId }
+  const snapshot = (version: number) => ({
+    version,
+    versions: [2, 1],
+    columns: ['prix'],
+    rows: [{ prix: 10 }],
+    total: 25000,
+    schema,
+  })
+  function simulation(...cells: Cell[]) {
+    const run = vi.fn<ExecutionPort['run']>(async () => ({ value: [{ prix: 10 }], stdout: '' }))
+    const runWithRelation = vi.fn<NonNullable<ExecutionPort['runWithRelation']>>(
+      async (_, __, plan) => ({
+        value: 25000,
+        stdout: '',
+        transfer: {
+          name: plan.name,
+          rows: 25000,
+          bytes: 102400,
+          schema,
+          ...(plan.lake && { lake: { tableId, version: plan.lake.version } }),
+        },
+      }),
+    )
+    const query = vi.fn(async (_key: string, _identity: string, version = 2) => snapshot(version))
+    const session = new Session(blank('Historique', cells), false, undefined, 'historique', { query })
+    session.setEnvironment({ profile, run, runWithRelation, dispose() {} })
+    return { session, run, runWithRelation, query }
+  }
+
+  it('conserve le même nom et le même usage Python après le versionnage du CSV', async () => {
+    const file = { ...lake, lakeId: undefined }
+    const projection = view('prix_nets', 'SELECT prix FROM ventes', file)
+    const python = makeCell('python', 'lecture', 'prix_nets.count("*").fetchone()[0]', [projection.id])
+    const { session, runWithRelation } = simulation(file, projection, python)
+    const csv = new File(['prix,secret\n10,prive'], 'source.csv')
+    await session.attachFile(file, csv, 0)
+    await session.run(python.id)
+    expect(runWithRelation.mock.calls[0][3]).toEqual({ ventes: csv })
+    expect(runWithRelation.mock.calls[0][2].lake).toBeUndefined()
+    session.activateVersionedTable(file.id, tableId, snapshot(2))
+    await session.run(python.id)
+    const [source, inputs, relation, files] = runWithRelation.mock.calls[1]
+    expect(source).toBe(python.source)
+    expect(inputs).toEqual({})
+    expect(files).toEqual({})
+    expect(relation.name).toBe('prix_nets')
+    expect(relation.lake).toEqual({
+      binding: 'historique/' + file.id,
+      tableId,
+      version: 2,
+      alias: 'ventes',
+    })
+    expect(relation.source).not.toContain('LIMIT')
+    expect(session.registry.latest(python.id)?.lake).toEqual({ tableId, version: 2 })
+    expect(session.snapshot().results[python.id].lake).toBeUndefined()
+    expect(session.snapshot().results[projection.id].schema).toEqual(schema)
+  })
+
+  it('rejoue la version figée, les vues imbriquées et les paramètres sans réinjecter l’aperçu', async () => {
+    const seuil = parameter('seuil', 7)
+    const facteur = parameter('facteur', 2)
+    const initial = view(
+      'origine',
+      'SELECT prix FROM ventes@v1 WHERE prix > (SELECT value FROM seuil)',
+      lake,
+      seuil,
+    )
+    const projection = view('prix_nets', 'SELECT prix FROM origine LIMIT 25000', initial)
+    const python = makeCell('python', 'lecture', 'prix_nets.count("*").fetchone()[0] * facteur', [
+      projection.id,
+      facteur.id,
+    ])
+    const { session, run, query, runWithRelation } = simulation(
+      lake,
+      seuil,
+      facteur,
+      initial,
+      projection,
+      python,
+    )
+    await session.run(python.id)
+    expect(query.mock.calls.map((args) => args[2])).toEqual([1, 1])
+    expect(session.snapshot().results[lake.id]).toBeUndefined()
+    expect(run).not.toHaveBeenCalled()
+    const [, inputs, relation, files] = runWithRelation.mock.calls[0]
+    expect(inputs).toEqual({ facteur: 2 })
+    expect(files).toEqual({})
+    expect(relation.inputs).toEqual({})
+    expect(relation.source).toContain("CAST('7' AS BIGINT)")
+    expect(relation.source).toContain('main."ventes"')
+    expect(relation.source).toContain('SELECT * FROM "prix_nets"')
+    expect(relation.source).toContain('LIMIT 25000')
+    expect(relation.source).not.toMatch(/@v1|LIMIT 50|facteur/)
+    expect(relation.lake).toEqual({
+      binding: 'historique/' + lake.id,
+      tableId,
+      version: 1,
+      alias: 'ventes',
+    })
+    expect(session.registry.latest(python.id)?.transfer).toMatchObject({
+      cellId: projection.id,
+      revision: 1,
+      lake: { tableId, version: 1 },
+    })
+    expect(session.registry.latest(python.id)?.inputs).toEqual([
+      { cellId: projection.id, revision: 1 },
+      { cellId: facteur.id, revision: 1 },
+    ])
+    const other = makeCell('python', 'autre', '1')
+    for (let i = 0; i < 2000; i++) session.registry.record(other, { value: i, ms: 1 }, [])
+    expect(session.registry.latest(projection.id)).toBeUndefined()
+    await session.run(python.id)
+    expect(session.registry.latest(python.id)?.lake).toEqual({ tableId, version: 1 })
+    expect(query).toHaveBeenCalledTimes(2)
+  })
+
+  it('ne transmet pas directement une table versionnée à Python', async () => {
+    const python = makeCell('python', 'lecture', '1', [lake.id])
+    const { session, run, runWithRelation } = simulation(lake, python)
+    await expect(session.run(python.id)).rejects.toThrow()
+    expect(session.snapshot().results[python.id].error).toMatch(/table versionnée/)
+    expect(run).not.toHaveBeenCalled()
+    expect(runWithRelation).not.toHaveBeenCalled()
+  })
+
+  it('refuse un instantané différent de celui de la vue sans relire le CSV', async () => {
+    const projection = view('origine', 'SELECT prix FROM ventes@v1', lake)
+    const python = makeCell('python', 'lecture', 'origine', [projection.id])
+    const { session, query, runWithRelation } = simulation(lake, projection, python)
+    query.mockResolvedValueOnce(snapshot(2))
+    await expect(session.run(python.id)).rejects.toThrow()
+    expect(runWithRelation).not.toHaveBeenCalled()
+    expect(session.registry.latest(python.id)).toBeUndefined()
+  })
 })

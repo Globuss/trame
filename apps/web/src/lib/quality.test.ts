@@ -251,7 +251,22 @@ function testSession(
   const control = check(lake, { kind: 'variation', threshold: 10, column: 'prix', severity: 'warning' })
   const query = vi.fn<TableReader['query']>(async (_key, _id, version = 5, sql): Promise<LakeResult> => {
     const rows = sql ? [{ amount: version === 5 ? current : previous, invalid }] : [{ prix: 1000 }]
-    return { version, versions, columns: ['prix'], rows, total: 5242879 }
+    return {
+      version,
+      versions,
+      columns: ['prix'],
+      rows,
+      total: 5242879,
+      schema: {
+        format: 'duckdb',
+        columns: sql
+          ? [
+              { name: 'amount', type: 'DOUBLE' },
+              { name: 'invalid', type: 'BIGINT' },
+            ]
+          : [{ name: 'prix', type: 'BIGINT' }],
+      },
+    }
   })
   const session = new Session(blank('Test', [lake, control]), false, engine, 'local', { query })
   return { query, session, control }
@@ -327,6 +342,13 @@ describe('Variation de somme DuckLake', () => {
     await session.run()
     const result = session.snapshot().results[control.id]
     const verdict = qualityVerdict(result.value)!
+    expect(result.schema).toBeUndefined()
+    expect(session.registry.latest(control.id)?.resource).toMatchObject({
+      schema: {
+        format: 'json',
+        columns: expect.arrayContaining([{ name: 'anomalies', type: 'NUMBER' }]),
+      },
+    })
     expect(verdict).toMatchObject({
       total: 1,
       status,

@@ -144,5 +144,11 @@ export async function readVariation(
     previous,
     current,
   }
-  return { ...result, lake: { ...result.lake, previousVersion }, value: [verdict] }
+  // Le verdict remplace l'agrégat SQL et possède ses propres colonnes.
+  return {
+    stdout: result.stdout,
+    truncated: result.truncated,
+    lake: { ...result.lake, previousVersion },
+    value: [verdict],
+  }
 }

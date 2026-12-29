@@ -83,6 +83,12 @@ function cellInputs(
           input.name +
           ' » en SQL avant de transmettre son résultat.',
       )
+    if (input.lakeId && cell.type === 'python')
+      throw new Error(
+        'Pour lire la table versionnée « ' +
+          input.name +
+          ' » dans Python, créez une cellule SQL DuckDB, activez « Utiliser comme vue » et liez cette vue avec @.',
+      )
     if (input.lakeId) throw new Error('Utilisez une requête DuckDB pour lire la table versionnée.')
     if (!linkedFormat(input)) continue
     const file = attachments.get(dep)
@@ -118,6 +124,8 @@ export function runCell(
       throw new Error(
         'Pour lire une vue DuckDB en Python, choisissez un profil Podman compatible en mode reproductible.',
       )
+    if ('projection' in relation)
+      return kernels.runWithRelation(cell.source, inputs, relation.projection, {}, signal)
     const { name, query } = relation
     const leaves = cellInputs(query.cell, cells, results, attachments, query)
     return kernels.runWithRelation(
