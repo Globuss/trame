@@ -14,6 +14,12 @@ class TableError extends Error {
   ) {
     super(message)
   }
+
+  get importRefused() {
+    // Dans l’API locale, 503 (stockage indisponible) et 507 (espace temporaire)
+    // précèdent la création du volume. Un 502 ou 504 peut suivre une écriture.
+    return this.status < 500 || this.status === 503 || this.status === 507
+  }
 }
 
 async function send(request: LakeRequest, file?: File) {
@@ -98,7 +104,7 @@ export const lake = {
     } catch (error) {
       if (
         error instanceof TableError &&
-        error.status < 500 &&
+        error.importRefused &&
         localStorage.getItem(slot(binding)) === id
       )
         localStorage.removeItem(slot(binding))

@@ -18,6 +18,40 @@ function setup() {
 }
 afterEach(() => vi.unstubAllGlobals())
 
+it.each([503, 507])(
+  'permet de relancer un import refusé avant création du volume (HTTP %i)',
+  async (status) => {
+    const { values, send } = setup()
+    send.mockResolvedValueOnce(Response.json({ message: 'refus' }, { status }))
+    await expect(lake.create(key, csv, 'csv')).rejects.toThrow('refus')
+    expect(values.size).toBe(0)
+    await expect(lake.create(key, csv, 'csv')).resolves.toEqual(table)
+    expect(lake.has(key)).toBe(true)
+  },
+)
+
+it.each([500, 502, 504, 200])(
+  'garde la clé quand la création reste incertaine (HTTP %i)',
+  async (status) => {
+    const { send } = setup()
+    send.mockResolvedValueOnce(Response.json({}, { status }))
+    await expect(lake.create(key, csv, 'csv')).rejects.toThrow()
+    expect(lake.has(key)).toBe(true)
+    await expect(lake.read(key)).resolves.toEqual(table)
+  },
+)
+
+it('ne retire pas la liaison créée entre-temps dans un autre onglet', async () => {
+  const { send, values } = setup()
+  const other = crypto.randomUUID()
+  send.mockImplementationOnce(async () => {
+    for (const slot of values.keys()) values.set(slot, other)
+    return Response.json({ message: 'refus' }, { status: 507 })
+  })
+  await expect(lake.create(key, csv, 'csv')).rejects.toThrow('refus')
+  expect([...values.values()]).toEqual([other])
+})
+
 it('lie une référence privée au carnet, envoie le contenu sans son nom, et ne conserve aucune ligne', async () => {
   const { values, send } = setup()
   const readFile = vi.spyOn(csv, 'arrayBuffer')
