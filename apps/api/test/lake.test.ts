@@ -105,11 +105,19 @@ test('le protocole interdit chemins, scripts en écriture et versions ambiguës'
     { ...replace, expected: 1.5 },
     { ...replace, operationId: 'token' },
     { ...replace, column: 'prix\0' },
+    { ...replace, from: undefined },
+    { ...replace, from: false },
+    { ...replace, from: 0 },
+    { ...replace, to: null },
     { ...replace, to: 'L' },
     { id, action: 'remove', path: 'x' },
   ])
     assert.throws(() => parseRequest(value, 0))
   assert.deepEqual(parseRequest(replace, 0), replace)
+  for (const from of [null, 'NULL', '', '0']) {
+    const change = { ...replace, from }
+    assert.deepEqual(parseRequest(change, 0), change)
+  }
   for (const invalid of [
     { ...ok, versions: [1, 2] },
     { ...ok, versions: [2, 2] },
@@ -119,6 +127,28 @@ test('le protocole interdit chemins, scripts en écriture et versions ambiguës'
     assert.throws(() => lakeResult(Buffer.from(JSON.stringify(invalid)), read))
   assert.throws(() => lakeResult(Buffer.from(JSON.stringify(ok)), { ...read, version: 1 }))
   assert.throws(() => lakeResult(Buffer.from(JSON.stringify(ok)), replace))
+})
+
+test('les instantanés suivent les versions, sans identifiant privé ni métadonnées arbitraires', () => {
+  const first = { version: 1, at: '2026-03-01T10:00:00.001Z' }
+  const second = { version: 2, at: '2026-03-01T10:01:00.005Z', changed: 1 }
+  const decode = (snapshots?: unknown) =>
+    lakeResult(Buffer.from(JSON.stringify({ ...ok, snapshots })), read)
+  assert.equal(decode().snapshots, undefined)
+  assert.deepEqual(decode([second, first]).snapshots, [second, first])
+  for (const invalid of [
+    null,
+    [],
+    [second],
+    [first, second],
+    [null, first],
+    [{ ...second, at: '2026-02-31T10:01:00.005Z' }, first],
+    [{ ...second, at: 'hier' }, first],
+    [{ ...second, changed: -1 }, first],
+    [{ ...second, changed: '1' }, first],
+    [{ ...second, operationId: id }, first],
+  ])
+    assert.throws(() => decode(invalid))
 })
 
 test('seule une requête de cellule peut nommer la table et recevoir un aperçu tronqué', () => {

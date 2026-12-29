@@ -4,7 +4,7 @@ export type LakeChange = {
   expected: number
   operationId: string
   column: string
-  from: string
+  from: string | null
   to: string
 }
 
@@ -17,9 +17,15 @@ export type LakeCommand =
 export type LakeRequest = { id: string } & (LakeCommand | { action: 'remove' })
 export const MAX_LAKE_FILE = 512 * 1024 ** 2
 export const MAX_LAKE_HEADER = 128 * 1024
+export type LakeSnapshot = {
+  version: number
+  at: string
+  changed?: number
+}
 export type LakeResult = {
   version: number
   versions: number[]
+  snapshots?: LakeSnapshot[]
   total: number
   columns: string[]
   rows: Record<string, unknown>[]
@@ -31,15 +37,36 @@ function positive(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 }
 
+// Une fiche publique par version, dans le même ordre. Le reçu privé d’une
+// correction (dont l’identifiant d’opération) ne doit jamais y apparaître.
+function isSnapshot(entry: unknown, version: number) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false
+  const { version: n, at, changed } = entry as Partial<LakeSnapshot>
+  return (
+    n === version &&
+    typeof at === 'string' &&
+    at.length === 24 &&
+    Number.isFinite(Date.parse(at)) &&
+    new Date(at).toISOString() === at &&
+    (changed === undefined || positive(changed)) &&
+    Object.keys(entry).every((key) => key === 'version' || key === 'at' || key === 'changed')
+  )
+}
+
 export function isLakeResult(data: unknown): data is LakeResult {
   if (!data || typeof data !== 'object') return false
-  const { version, versions, total, columns, rows, changed, truncated } = data as Partial<LakeResult>
+  const { version, versions, snapshots, total, columns, rows, changed, truncated } =
+    data as Partial<LakeResult>
   return (
     positive(version) &&
     Array.isArray(versions) &&
     versions.length <= 100 &&
     versions.includes(version) &&
     versions.every((n, i) => positive(n) && (!i || n < versions[i - 1])) &&
+    (snapshots === undefined ||
+      (Array.isArray(snapshots) &&
+        snapshots.length === versions.length &&
+        snapshots.every((item, i) => isSnapshot(item, versions[i])))) &&
     (total === 0 || positive(total)) &&
     (changed === undefined || changed === 0 || (positive(changed) && changed <= total)) &&
     Array.isArray(columns) &&

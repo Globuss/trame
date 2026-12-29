@@ -11,7 +11,7 @@ const errors: Partial<Record<Problem, [number, string]>> = {
   ],
   limit: [
     413,
-    'Limite atteinte. Utilisez un fichier de 512 Mio maximum et un résultat de 1 000 lignes et 2 Mio au plus. Une table accepte 100 versions.',
+    'Limite de calcul ou de taille atteinte. Pour un tri ou un regroupement, réduisez les données en entrée. Vérifiez aussi les limites de 512 Mio par fichier, 100 versions par table et 2 Mio par résultat.',
   ],
   conflict: [
     409,

@@ -47,10 +47,13 @@ def validate(job):
         require(isinstance(operation, str) and re.fullmatch(
             r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", operation
         ))
+        require("from" in job)
         for key in ("column", "from", "to"):
+            if key == "from" and job[key] is None:
+                continue
             require(isinstance(job.get(key), str) and "\x00" not in job[key])
         require(0 < len(job["column"]) <= 256)
-        require(max(len(job["from"]), len(job["to"])) <= 1024)
+        require(max(len(job["from"] or ""), len(job["to"])) <= 1024)
     else:
         raise Rejected("invalid")
     return action
@@ -111,14 +114,15 @@ def projection(db, sql=None, *, allow_preview=False, **metadata):
             statements = db.extract_statements(sql)
             require(len(statements) == 1 and statements[0].type == duckdb.StatementType.SELECT, "query")
             read_rows(db.execute(statements[0]), output, allow_preview)
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error:
             raise Rejected("query") from None
     return output
 
 
 def result(output, **metadata):
-    output.update(metadata)
-    payload = encode(output)
+    payload = encode({**output, **metadata})
     require(len(payload) <= LIMIT, "limit")
     return payload
 
@@ -144,28 +148,48 @@ def replace(db, job):
     column = job["column"]
     require(column in fields(db.execute("SELECT * FROM donnees LIMIT 0")))
     name = identifier(column)
-    # L'égalité suit le texte affiché. Une conversion vers la même valeur
-    # typée ne doit pas créer un instantané inutile.
+    # Seul le paramètre null désigne une valeur absente. La chaîne vide
+    # et le texte "NULL" restent deux valeurs distinctes.
     return db.execute(
-        f"UPDATE donnees SET {name} = ? WHERE CAST({name} AS VARCHAR) = ? "
+        f"UPDATE donnees SET {name} = ? WHERE CAST({name} AS VARCHAR) IS NOT DISTINCT FROM ? "
         f"AND {name} IS DISTINCT FROM cast_to_type(?, {name})",
         [job["to"], job["from"], job["to"]],
     ).fetchone()[0]
 
 
-def write(db, job, inputs, history):
-    versions = [n for n, _ in history]
+def history(db):
+    rows = db.execute("""
+        SELECT snapshot_id, snapshot_time,
+               CASE WHEN author = 'Trame' AND commit_message = 'UPDATE' THEN commit_extra_info END
+        FROM lac.snapshots()
+        WHERE snapshot_id > 0 ORDER BY snapshot_id DESC LIMIT 101
+    """).fetchall()
+    require(len(rows) <= MAX_VERSIONS, "limit")
+    snapshots = []
+    receipts = {}
+    for version, timestamp, metadata in rows:
+        at = timestamp.astimezone(datetime.timezone.utc).isoformat(timespec="milliseconds")
+        snapshot = {"version": version, "at": at.replace("+00:00", "Z")}
+        if metadata:
+            receipt = json.loads(metadata)
+            receipts[receipt["id"]] = (version, receipt["previous"], receipt["count"])
+            snapshot["changed"] = receipt["count"]
+        snapshots.append(snapshot)
+    return snapshots, receipts
+
+
+def write(db, job, inputs, snapshots, receipts):
+    versions = [s["version"] for s in snapshots]
     importing = job["action"] == "import"
     if importing:
         require(not versions, "conflict")
     else:
         require(versions, "conflict")
         # Le reçu et les données ont été validés par le même COMMIT.
-        for n, metadata in history:
-            receipt = json.loads(metadata) if metadata else {}
-            if receipt.get("id") == job["operationId"]:
-                require(n == versions[0] and receipt["previous"] == job["expected"], "conflict")
-                return result(projection(db), version=n, versions=versions, changed=receipt["count"])
+        if job["operationId"] in receipts:
+            version, previous, count = receipts[job["operationId"]]
+            require(version == versions[0] and previous == job["expected"], "conflict")
+            return result(projection(db), version=version, versions=versions, snapshots=snapshots, changed=count)
         require(versions[0] == job["expected"], "conflict")
     require(len(versions) < MAX_VERSIONS, "limit")
     db.execute("BEGIN")
@@ -176,19 +200,23 @@ def write(db, job, inputs, history):
         changed = replace(db, job)
         if not changed:
             db.execute("ROLLBACK")
-            return result(projection(db), version=versions[0], versions=versions, changed=0)
+            return result(projection(db), version=versions[0], versions=versions, snapshots=snapshots, changed=0)
         receipt = {"id": job["operationId"], "previous": job["expected"], "count": changed}
         db.execute("CALL lac.set_commit_message('Trame', 'UPDATE', extra_info => ?)", [json.dumps(receipt)])
 
-    # Un aperçu trop grand interrompt encore la transaction à ce stade.
-    # Réserver la taille maximale des identifiants numériques à publier.
+    # L'heure et l'identifiant ne sont connus qu'après validation. Réserver
+    # leur taille maximale avant COMMIT pour pouvoir encore annuler l'écriture.
     preview = projection(db)
-    require(len(encode(preview)) + len(encode(versions)) + 128 <= LIMIT, "limit")
-    db.execute("COMMIT")
-    committed = db.execute("FROM lac.last_committed_snapshot()").fetchone()[0]
+    largest = 2**53 - 1
+    pending = {"version": largest, "at": "0000-00-00T00:00:00.000Z"}
     if changed is not None:
         preview["changed"] = changed
-    return result(preview, version=committed, versions=[committed, *versions])
+        pending["changed"] = changed
+    result(preview, version=largest, versions=[largest, *versions], snapshots=[pending, *snapshots])
+    db.execute("COMMIT")
+    committed = db.execute("FROM lac.last_committed_snapshot()").fetchone()[0]
+    snapshots, _ = history(db)
+    return result(preview, version=committed, versions=[committed, *versions], snapshots=snapshots)
 
 
 def execute(job, root=ROOT, inputs=INPUTS, extensions=EXTENSIONS):
@@ -219,14 +247,11 @@ def execute(job, root=ROOT, inputs=INPUTS, extensions=EXTENSIONS):
                 raise Rejected("conflict") from None
             raise
         db.execute("USE lac")
-        history = db.execute("""
-            SELECT snapshot_id, commit_extra_info FROM lac.snapshots()
-            WHERE snapshot_id > 0 ORDER BY snapshot_id DESC LIMIT 101
-        """).fetchall()
+        snapshots, receipts = history(db)
         if not reading:
-            return write(db, job, inputs, history)
+            return write(db, job, inputs, snapshots, receipts)
 
-        versions = [n for n, _ in history]
+        versions = [s["version"] for s in snapshots]
         require(versions, "conflict")
         selected = job.get("version", versions[0])
         require(selected in versions, "conflict")
@@ -240,7 +265,8 @@ def execute(job, root=ROOT, inputs=INPUTS, extensions=EXTENSIONS):
         db.execute("BEGIN TRANSACTION READ ONLY")
         try:
             return result(projection(
-                db, job.get("sql"), allow_preview=bool(alias), version=selected, versions=versions,
+                db, job.get("sql"), allow_preview=bool(alias), version=selected,
+                versions=versions, snapshots=snapshots,
             ))
         finally:
             db.execute("ROLLBACK")

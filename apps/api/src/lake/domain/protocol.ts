@@ -54,7 +54,7 @@ export function parseRequest(value: unknown, size: number): LakeRequest {
       !version(expected) ||
       !text(column, 256) ||
       !column ||
-      !text(from, 1024) ||
+      (from !== null && !text(from, 1024)) ||
       !text(to, 1024) ||
       from === to
     )
@@ -73,11 +73,20 @@ export function lakeResult(bytes: Buffer, command: LakeCommand): LakeResult {
     if (error === 'query') reject('invalid')
     reject('failure')
   }
-  const { version, versions, total, columns, rows, changed, truncated } = result
+  const { version, versions, snapshots, total, columns, rows, changed, truncated } = result
   if (command.action === 'read' && command.version && version !== command.version) reject('failure')
   if (command.action !== 'read' && version !== versions[0]) reject('failure')
   if ((command.action === 'replace') !== (changed !== undefined)) reject('failure')
   if (rows.length > 50 && !(command.action === 'read' && command.sql)) reject('failure')
   if (truncated && !(command.action === 'read' && command.alias && command.sql)) reject('failure')
-  return { version, versions, total, columns, rows, changed, ...(truncated && { truncated }) }
+  return {
+    version,
+    versions,
+    ...(snapshots && { snapshots }),
+    total,
+    columns,
+    rows,
+    changed,
+    ...(truncated && { truncated }),
+  }
 }

@@ -3,6 +3,7 @@
 # dependencies = ["duckdb==1.5.4", "pytz==2025.2"]
 # ///
 """Tests locaux du moteur DuckLake. Exécuter avec uv run --script tools/lake/test_engine.py."""
+import datetime
 import json
 import sys
 import unittest
@@ -44,20 +45,57 @@ class TableTest(unittest.TestCase):
         return json.loads(runner.respond(raw, root=self.root, inputs=self.inputs, extensions=self.extensions))
 
     def test_change_reopen_retry_and_conflict(self):
-        self.assertEqual(self.send("import", format="csv")["versions"], [1])
+        initial = self.send("import", format="csv")
+        self.assertEqual(initial["versions"], [1])
+        self.assertEqual(set(initial["snapshots"][0]), {"version", "at"})
         self.csv.unlink()
         first = self.send("replace", **self.change)
         self.assertEqual((first["version"], first["changed"], first["total"]), (2, 2, 3))
+        latest, original = first["snapshots"]
+        self.assertEqual([original], initial["snapshots"])
+        self.assertEqual(latest, {"version": 2, "at": latest["at"], "changed": 2})
+        for item in first["snapshots"]:
+            self.assertEqual(datetime.datetime.fromisoformat(item["at"]).tzinfo, datetime.timezone.utc)
+            self.assertEqual(len(item["at"]), 24)
+        self.assertNotIn(self.change["operationId"], json.dumps(first))
         retry = self.send("replace", **self.change)
         self.assertEqual((retry["versions"], retry["changed"]), ([2, 1], 2))
+        self.assertEqual(retry["snapshots"], first["snapshots"])
         stale = {**self.change, "operationId": str(uuid4())}
         self.assertEqual(self.send("replace", **stale), {"error": "conflict"})
         self.assertEqual(self.send(version=3), {"error": "conflict"})
         query = "/* état */ SELECT count(*) AS nb FROM donnees WHERE nature='L'"
         self.assertEqual(self.send(sql=query, version=1)["rows"], [{"nb": 2}])
+        self.assertEqual(self.send(sql=query, version=1)["snapshots"], first["snapshots"])
         self.assertEqual(self.send(sql=query)["rows"], [{"nb": 0}])
         self.assertEqual(self.send("replace", **{**stale, "expected": 2})["changed"], 0)
         self.assertEqual(self.send()["versions"], [2, 1])
+
+    def test_explicit_null_replacement_preserves_empty_text_literal_and_zero(self):
+        with duckdb.connect() as db:
+            db.sql("""
+                SELECT * FROM (VALUES
+                    (1,NULL,NULL), (2,'',0), (3,'NULL',1), (4,'0',NULL)
+                ) AS t(id, nature, montant)
+            """).write_parquet(str(self.inputs / "source.parquet"))
+        self.send("import", format="parquet")
+        change = {**self.change, "from": None}
+        for invalid in [False, 0, "x" * 1025]:
+            self.assertEqual(self.send("replace", **{**change, "from": invalid}), {"error": "invalid"})
+        self.assertEqual(self.send("replace", **{k: v for k, v in change.items() if k != "from"}),
+                         {"error": "invalid"})
+        self.assertEqual(self.send("replace", **change)["changed"], 1)
+        rows = self.send(sql="SELECT nature FROM donnees ORDER BY id")["rows"]
+        self.assertEqual([r["nature"] for r in rows], ["LOL", "", "NULL", "0"])
+        again = {**change, "expected": 2, "operationId": str(uuid4())}
+        no_match = self.send("replace", **again)
+        self.assertEqual(no_match["changed"], 0)
+        self.assertEqual(no_match["snapshots"][0]["changed"], 1)
+        self.assertEqual(self.send("replace", **{**again, "column": "montant", "to": "8"})["changed"], 2)
+        rows = self.send(sql="SELECT montant FROM donnees ORDER BY id")["rows"]
+        self.assertEqual([r["montant"] for r in rows], [8, 0, 1, 8])
+        self.assertEqual(self.send(version=1, sql="SELECT count(*) AS nb FROM donnees WHERE nature IS NULL")["rows"],
+                         [{"nb": 1}])
 
     def test_read_only_and_private_errors(self):
         self.send("import", format="csv")
@@ -108,7 +146,7 @@ class TableTest(unittest.TestCase):
         preview = self.send(alias="ventes", sql="FROM range(1001) ORDER BY 1")
         self.assertTrue(preview["truncated"])
         self.assertEqual(preview["rows"], [{"range": i} for i in range(50)])
-        with patch.object(runner, "LIMIT", 500):
+        with patch.object(runner, "LIMIT", 550):
             narrow = self.send(alias="ventes", sql="SELECT repeat('é', 80) AS x FROM ventes")
             self.assertTrue(narrow["truncated"])
             self.assertEqual(narrow["rows"], [{"x": "é"*80}] * 2)
@@ -127,10 +165,15 @@ class TableTest(unittest.TestCase):
 
     def test_limits_and_rollback(self):
         self.send("import", format="csv")
+        with patch.object(runner, "read_rows", side_effect=duckdb.OutOfMemoryException("private")):
+            self.assertEqual(self.send(sql="SELECT * FROM donnees"), {"error": "limit"})
         self.assertEqual(self.send(sql="FROM range(1001)"), {"error": "limit"})
         self.assertEqual(self.send(sql="SELECT repeat('x', 2097152) AS x"), {"error": "limit"})
         with patch.object(runner, "LIMIT", 500):
             self.assertEqual(self.send("replace", **{**self.change, "to": "x"*512}), {"error": "limit"})
+        # L'aperçu seul tient dans 220 octets mais la fiche supplémentaire dépasserait le plafond.
+        with patch.object(runner, "LIMIT", 220):
+            self.assertEqual(self.send("replace", **self.change), {"error": "limit"})
         with patch.object(runner, "MAX_VERSIONS", 1):
             self.assertEqual(self.send("replace", **self.change), {"error": "limit"})
         self.assertEqual(self.send()["versions"], [1])
