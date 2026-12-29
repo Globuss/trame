@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, '../..')
 // Partager le même analyseur Python sans exposer la racine du dépôt à Podman.
 function withContext(kind, build) {
   const source = resolve(root, 'runners', kind)
-  if (kind === 'rust') return build(source)
+  if (kind === 'rust' || kind === 'lake') return build(source)
   const context = mkdtempSync(resolve(tmpdir(), 'trame-build-'))
   try {
     cpSync(source, context, { recursive: true })
@@ -53,7 +53,7 @@ function builder(noPull) {
       run(
         [
           'build',
-          ...(target ? ['--layers', '--target', target] : []),
+          ...(target ? ['--layers', '--target', target] : kind === 'lake' ? ['--layers'] : []),
           '--pull=' + (noPull ? 'never' : 'missing'),
           '--http-proxy=false',
           '-t',
@@ -67,6 +67,10 @@ function builder(noPull) {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Image non identifiée.')
     return 'sha256:' + id
   }
+}
+
+export function buildLakeImage() {
+  return builder(false)('lake')
 }
 
 export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {

@@ -1,0 +1,9 @@
+FROM docker.io/library/python:3.13-slim-bookworm
+WORKDIR /opt/trame
+RUN mkdir /lake /inputs && python -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: duckdb==1.5.4 pytz==2025.2
+COPY --chmod=0444 install.py ./
+RUN python -I -B install.py
+RUN chown 10001:10001 /lake && chmod 0700 /lake
+COPY --chmod=0444 runner.py ./
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/python3", "-I", "-B", "/opt/trame/runner.py"]

@@ -1,0 +1,119 @@
+# /// script
+# requires-python = ">=3.11,<3.14"
+# dependencies = ["duckdb==1.5.4", "pytz==2025.2"]
+# ///
+"""Tests locaux du moteur DuckLake. Exécuter avec uv run --script tools/lake/test_engine.py."""
+import json
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import uuid4
+
+import duckdb
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from runners.lake import runner
+
+
+class TableTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        work = TemporaryDirectory()
+        cls.addClassCleanup(work.cleanup)
+        cls.extensions = Path(work.name)
+        with duckdb.connect(config={"extension_directory": str(cls.extensions)}) as db:
+            db.install_extension("ducklake", repository_url="https://extensions.duckdb.org")
+
+    def setUp(self):
+        work = TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.inputs = Path(work.name)
+        self.root = self.inputs / "lake"
+        self.root.mkdir()
+        self.csv = self.inputs / "source.csv"
+        self.csv.write_text("id,nature\n1,L\n2,S\n3,L\n", encoding="utf-8")
+        self.change = {
+            "expected": 1, "operationId": str(uuid4()), "column": "nature", "from": "L", "to": "LOL",
+        }
+
+    def send(self, action="read", **request):
+        raw = json.dumps({"action": action, **request}).encode()
+        return json.loads(runner.respond(raw, root=self.root, inputs=self.inputs, extensions=self.extensions))
+
+    def test_change_reopen_retry_and_conflict(self):
+        self.assertEqual(self.send("import", format="csv")["versions"], [1])
+        self.csv.unlink()
+        first = self.send("replace", **self.change)
+        self.assertEqual((first["version"], first["changed"], first["total"]), (2, 2, 3))
+        retry = self.send("replace", **self.change)
+        self.assertEqual((retry["versions"], retry["changed"]), ([2, 1], 2))
+        stale = {**self.change, "operationId": str(uuid4())}
+        self.assertEqual(self.send("replace", **stale), {"error": "conflict"})
+        self.assertEqual(self.send(version=3), {"error": "conflict"})
+        query = "/* état */ SELECT count(*) AS nb FROM donnees WHERE nature='L'"
+        self.assertEqual(self.send(sql=query, version=1)["rows"], [{"nb": 2}])
+        self.assertEqual(self.send(sql=query)["rows"], [{"nb": 0}])
+        self.assertEqual(self.send("replace", **{**stale, "expected": 2})["changed"], 0)
+        self.assertEqual(self.send()["versions"], [2, 1])
+
+    def test_read_only_and_private_errors(self):
+        self.send("import", format="csv")
+        self.send("replace", **self.change)
+        for sql in [
+            "SELECT * FROM donnees; DELETE FROM donnees",
+            "UPDATE donnees SET nature = 'S'",
+            "COPY donnees TO 'sortie.csv'",
+            "SELECT * FROM query('DELETE FROM donnees')",
+            "SELECT * FROM ducklake_expire_snapshots('lac', versions => [1])",
+            f"SELECT * FROM read_text('{self.csv}')",
+            "SELECT error('confidentiel')",
+            "SELECT 1 AS id, 2 AS id",
+            "SHOW TABLES",
+        ]:
+            with self.subTest(sql=sql):
+                self.assertEqual(self.send(sql=sql), {"error": "query"})
+        self.assertEqual(self.send()["versions"], [2, 1])
+        self.assertEqual(self.send(version=1)["total"], 3)
+
+    def test_declared_columns_and_literal_values(self):
+        self.csv.write_text('id,"le ""nom"""\n1,L\n2,S\n', encoding="utf-8")
+        self.send("import", format="csv")
+        self.assertEqual(self.send("replace", **self.change), {"error": "invalid"})
+        literal = "l'été en ville"
+        request = {**self.change, "column": 'le "nom"', "to": literal}
+        self.assertEqual(self.send("replace", **request)["changed"], 1)
+        self.assertEqual(self.send(sql='SELECT * FROM donnees WHERE id = 1')["rows"][0]['le "nom"'], literal)
+        self.assertEqual(self.csv.read_text().splitlines()[1], "1,L")
+
+    def test_limits_and_rollback(self):
+        self.send("import", format="csv")
+        self.assertEqual(self.send(sql="FROM range(1001)"), {"error": "limit"})
+        self.assertEqual(self.send(sql="SELECT repeat('x', 2097152) AS x"), {"error": "limit"})
+        with patch.object(runner, "LIMIT", 500):
+            self.assertEqual(self.send("replace", **{**self.change, "to": "x"*512}), {"error": "limit"})
+        with patch.object(runner, "MAX_VERSIONS", 1):
+            self.assertEqual(self.send("replace", **self.change), {"error": "limit"})
+        self.assertEqual(self.send()["versions"], [1])
+
+    def test_tsv_and_types(self):
+        (self.inputs / "source.tsv").write_text("n\td\n1\t2026-03-15\n2\t2026-04-04\n")
+        table = self.send("import", format="tsv")
+        self.assertEqual(table["columns"], ["n", "d"])
+        change = {**self.change, "column": "n", "from": "1", "to": "01"}
+        self.assertEqual(self.send("replace", **change)["changed"], 0)
+        self.assertEqual(self.send("replace", **{**change, "to": "bad"}), {"error": "invalid"})
+        self.assertEqual(self.send(sql="SELECT d FROM donnees WHERE n=2")["rows"], [{"d": "2026-04-04"}])
+
+    def test_parquet(self):
+        with duckdb.connect() as db:
+            db.sql("SELECT * FROM range(100000)").write_parquet(str(self.inputs / "source.parquet"))
+        preview = self.send("import", format="parquet")
+        self.assertEqual((preview["total"], len(preview["rows"])), (100000, 50))
+        self.assertEqual(self.send(sql="SELECT sum(range) AS s FROM donnees")["rows"], [{"s": 4999950000}])
+
+
+if __name__ == "__main__":
+    unittest.main()

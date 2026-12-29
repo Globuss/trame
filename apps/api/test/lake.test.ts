@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { test, type TestContext } from 'node:test'
+import { MAX_LAKE_FILE, MAX_LAKE_HEADER } from '@trame/execution-contract'
+import { createApp } from '../src/app'
+import { VersionedTables, type TableStorage } from '../src/lake/application/tables'
+import { parseRequest, lakeResult } from '../src/lake/domain/protocol'
+import { tableStorage } from '../src/lake/infrastructure/ducklake'
+import { PrivateStaging } from '../src/runners/infrastructure/staging'
+
+const id = randomUUID()
+const image = 'sha256:' + 'c'.repeat(64)
+const ok = { version: 2, versions: [2, 1], total: 5120000, columns: ['nature'], rows: [{ nature: 'S' }] }
+const read = { id, action: 'read' } as const
+const replace = {
+  id,
+  action: 'replace',
+  column: 'nature',
+  from: 'L',
+  to: 'LOL',
+  expected: 2,
+  operationId: randomUUID(),
+} as const
+
+function frame(data: unknown, content = '') {
+  const header = Buffer.from(JSON.stringify(data))
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(header.length)
+  return Buffer.concat([length, header, Buffer.from(content)])
+}
+
+async function serve(t: TestContext, tables?: TableStorage) {
+  const app = await createApp({}, fetch, undefined, { tables })
+  await app.listen(0, '127.0.0.1')
+  t.after(() => app.close())
+  const origin = await app.getUrl()
+  const url = origin + '/api/lake'
+  function post(payload: unknown, overrides: Record<string, string> = {}, raw?: Buffer) {
+    return fetch(url, {
+      method: 'POST',
+      headers: { origin, 'Content-type': 'application/octet-stream', 'X-Trame-Run': '1', ...overrides },
+      body: raw ?? frame(payload),
+    })
+  }
+  return { url, post }
+}
+
+test('la copie persistante exige une image immuable et un serveur local explicite', async (t) => {
+  assert.equal(tableStorage({}), undefined)
+  assert.throws(() => tableStorage({ TRAME_LAKE_IMAGE: 'latest' }))
+  assert.throws(() => tableStorage({ TRAME_LAKE_IMAGE: image, HOST: '0.0.0.0' }))
+  const { url, post } = await serve(t)
+  assert.deepEqual(await (await fetch(url)).json(), { enabled: false })
+  assert.equal((await post(read)).status, 503)
+})
+
+test('lecture et suppression sont explicites, la clé et les erreurs privées restent hors des réponses', async (t) => {
+  const events: string[] = []
+  const { url, post } = await serve(t, {
+    async run(key, command, file) {
+      assert.equal(key, id)
+      assert.equal(file, undefined)
+      assert.ok(!('id' in command))
+      events.push(command.action)
+      if (command.action === 'replace') throw new Error('données confidentielles ' + id)
+      return ok
+    },
+    async remove(key) {
+      assert.equal(key, id)
+      events.push('remove')
+    },
+  })
+  const info = await fetch(url)
+  assert.equal(info.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await info.json(), { enabled: true })
+  assert.equal((await post(read, { origin: 'https://example.org' })).status, 403)
+  assert.equal((await post(read, { 'X-Trame-Run': '0' })).status, 403)
+  assert.equal((await post(read, { 'Content-type': 'application/json' })).status, 415)
+  assert.equal((await post({ ...read, path: '/lake' })).status, 400)
+  assert.equal((await post(read, {}, frame(read, 'x'))).status, 400)
+  const length = Buffer.alloc(5)
+  length.writeUInt32BE(MAX_LAKE_HEADER + 1)
+  assert.equal((await post(read, {}, length)).status, 413)
+  assert.deepEqual(await (await post(read)).json(), ok)
+  const error = await post(replace)
+  assert.equal(error.status, 502)
+  const message = await error.text()
+  assert.ok(!message.includes(id) && !message.includes('confidentielles'))
+  assert.deepEqual(await (await post({ id, action: 'remove' })).json(), { removed: true })
+  assert.deepEqual(events, ['read', 'replace', 'remove'])
+})
+
+test('le protocole interdit chemins, scripts en écriture et versions ambiguës', () => {
+  const upload = { id, action: 'import', format: 'csv' }
+  assert.deepEqual(parseRequest(upload, MAX_LAKE_FILE), upload)
+  assert.throws(() => parseRequest(upload, MAX_LAKE_FILE + 1))
+  assert.throws(() => parseRequest({ ...upload, format: 'zip' }, 20))
+  assert.throws(() => parseRequest({ ...upload, path: 'ventes.csv' }, 20))
+  for (const value of [
+    { ...read, id: '../ventes' },
+    { ...read, version: 0 },
+    { ...read, sql: ' '.repeat(5) },
+    { ...read, sql: 'X'.repeat(16385) },
+    { ...replace, sql: 'UPDATE donnees' },
+    { ...replace, expected: 1.5 },
+    { ...replace, operationId: 'token' },
+    { ...replace, column: 'prix\0' },
+    { ...replace, to: 'L' },
+    { id, action: 'remove', path: 'x' },
+  ])
+    assert.throws(() => parseRequest(value, 0))
+  assert.deepEqual(parseRequest(replace, 0), replace)
+  for (const invalid of [
+    { ...ok, versions: [1, 2] },
+    { ...ok, versions: [2, 2] },
+    { ...ok, total: -1 },
+    { ...ok, rows: Array(51).fill({}) },
+  ])
+    assert.throws(() => lakeResult(Buffer.from(JSON.stringify(invalid)), read))
+  assert.throws(() => lakeResult(Buffer.from(JSON.stringify(ok)), { ...read, version: 1 }))
+  assert.throws(() => lakeResult(Buffer.from(JSON.stringify(ok)), replace))
+})
+
+test('une nouvelle opération attend la libération de la table après interruption', async () => {
+  let release!: () => void
+  const pause = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const tables = new VersionedTables(new PrivateStaging(), {
+    async run() {
+      await pause
+      return ok
+    },
+    async remove() {},
+  })
+  const payload = frame(read)
+  async function* chunks() {
+    yield payload.subarray(0, 2)
+    yield payload.subarray(2)
+  }
+  const run = () => tables.run(chunks(), payload.length, AbortSignal.timeout(1000))
+  const first = run()
+  await assert.rejects(run(), { problem: 'busy' })
+  release()
+  await first
+  assert.deepEqual(await run(), ok)
+})

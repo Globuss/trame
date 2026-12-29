@@ -1,0 +1,80 @@
+import {
+  isLakeResult,
+  isSessionId,
+  type LakeCommand,
+  type LakeRequest,
+  type LakeResult,
+  MAX_LAKE_FILE,
+  MAX_RESULT,
+} from '@trame/execution-contract'
+import { exact, record, reject } from '../../runners/domain/errors'
+
+function version(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+function text(value: unknown, length: number): value is string {
+  return typeof value === 'string' && !value.includes('\0') && value.length <= length
+}
+
+export function parseRequest(value: unknown, size: number): LakeRequest {
+  const { id, action } = record(value)
+  if (!isSessionId(id) || size < 0 || (action !== 'import' && size !== 0)) reject('invalid')
+  if (action === 'remove') {
+    exact(value, ['action', 'id'])
+    return { id, action }
+  }
+  if (action === 'import') {
+    const { format } = exact(value, ['action', 'id', 'format'])
+    if (format !== 'csv' && format !== 'tsv' && format !== 'parquet') reject('invalid')
+    if (size < (format === 'parquet' ? 8 : 1)) reject('invalid')
+    if (size > MAX_LAKE_FILE) reject('limit')
+    return { id, action, format }
+  }
+  if (action === 'read') {
+    const { sql, version: requested } = exact(value, ['action', 'id', 'version', 'sql'])
+    if (requested !== undefined && !version(requested)) reject('invalid')
+    if (sql !== undefined && (!text(sql, 16384) || !sql.trim())) reject('invalid')
+    return { id, action, version: requested, sql }
+  }
+  if (action === 'replace') {
+    const { operationId, expected, column, from, to } = exact(value, [
+      'action',
+      'id',
+      'operationId',
+      'expected',
+      'column',
+      'from',
+      'to',
+    ])
+    if (
+      !isSessionId(operationId) ||
+      !version(expected) ||
+      !text(column, 256) ||
+      !column ||
+      !text(from, 1024) ||
+      !text(to, 1024) ||
+      from === to
+    )
+      reject('invalid')
+    return { id, action, operationId, expected, column, from, to }
+  }
+  return reject('invalid')
+}
+
+export function lakeResult(bytes: Buffer, command: LakeCommand): LakeResult {
+  if (bytes.length > MAX_RESULT) reject('limit')
+  const result: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  if (!isLakeResult(result)) {
+    const error = record(result).error
+    if (error === 'conflict' || error === 'limit' || error === 'invalid') reject(error)
+    if (error === 'query') reject('invalid')
+    reject('failure')
+  }
+  const { version, versions, total, columns, rows, changed } = result
+  if (command.action === 'read' && command.version && version !== command.version) reject('failure')
+  if (command.action !== 'read' && version !== versions[0]) reject('failure')
+  if ((command.action === 'replace') !== (changed !== undefined)) reject('failure')
+  if (rows.length > 50 && !(command.action === 'read' && command.sql)) reject('failure')
+  return { version, versions, total, columns, rows, changed }
+}

@@ -68,7 +68,7 @@ async function volumeArgs(host: PodmanHost, files: RunnerJob['files']): Promise<
   return args
 }
 
-async function runtime(host: PodmanHost, signal: AbortSignal) {
+export async function runtime(host: PodmanHost, signal: AbortSignal) {
   if (!host.uid || (host.platform !== 'linux' && host.platform !== 'darwin')) throw failure()
   const connection = ['--remote=false']
   if (host.platform === 'darwin') {
@@ -169,10 +169,25 @@ export class Podman implements RunnerPort {
     }
   }
 
-  private async create(job: RunnerJob, deadline: AbortSignal, interactive: boolean) {
+  private async create(
+    job: RunnerJob,
+    deadline: AbortSignal,
+    interactive: boolean,
+    storage?: LakeMount,
+  ) {
     // Vérifier de nouveau la cible à chaque création, indépendamment de ready().
     const connection = await runtime(this.host, deadline)
     const volumes = await volumeArgs(this.host, job.files)
+    if (storage) {
+      if (interactive || !/^trame-lake-[a-f0-9]{64}$/.test(storage.volume)) throw failure()
+      volumes.push(
+        '--volume=' +
+          storage.volume +
+          ':/lake:' +
+          (storage.readOnly ? 'ro' : 'rw') +
+          ',nodev,nosuid,noexec',
+      )
+    }
     if (deadline.aborted) throw failure()
     const name = 'trame-run-' + randomUUID()
     const args = createArgs(job, name, volumes, interactive)
@@ -221,11 +236,21 @@ export class Podman implements RunnerPort {
     }
   }
 
-  async execute(request: RunnerJob, signal: AbortSignal): Promise<Buffer> {
+  execute(request: RunnerJob, signal: AbortSignal): Promise<Buffer> {
+    return this.run(request, signal)
+  }
+
+  // Ce chemin n'est pas exposé par le port des cellules. Seul l'adaptateur
+  // DuckLake peut demander le montage d'un volume géré par le serveur.
+  executeLake(request: RunnerJob, signal: AbortSignal, storage: LakeMount) {
+    return this.run(request, signal, storage)
+  }
+
+  private async run(request: RunnerJob, signal: AbortSignal, storage?: LakeMount): Promise<Buffer> {
     try {
       const job = checkedJob(request)
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(job.timeoutMs)])
-      const { args, remove } = await this.create(job, deadline, false)
+      const { args, remove } = await this.create(job, deadline, false, storage)
       let result: Buffer
       try {
         result = await podmanCommand(this.host, args, deadline, stdoutLimit, job.stdin)
@@ -239,3 +264,4 @@ export class Podman implements RunnerPort {
     }
   }
 }
+type LakeMount = { volume: string; readOnly: boolean }

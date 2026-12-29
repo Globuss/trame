@@ -15,6 +15,7 @@
     "src/functions.ts",
     "src/identifiers.ts",
     "src/instructions.ts",
+    "src/lake.ts",
     "src/python.ts",
     "src/rust.ts"
   ]

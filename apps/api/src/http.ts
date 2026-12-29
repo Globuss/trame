@@ -46,7 +46,7 @@ function localRequests(production: boolean): RequestHandler {
         res.sendStatus(400)
         return
       }
-      if (req.method === 'POST' && req.path === '/api/runners/run') {
+      if (req.method === 'POST' && (req.path === '/api/runners/run' || req.path === '/api/lake')) {
         if (
           !isLoopbackPeer(req.socket.remoteAddress) ||
           origin !== 'http://' + req.get('host') ||
@@ -81,7 +81,7 @@ function localRequests(production: boolean): RequestHandler {
         return
       }
       if (
-        ['/api/health', '/api/capabilities', '/api/runners'].includes(req.path) &&
+        ['/api/health', '/api/capabilities', '/api/runners', '/api/lake'].includes(req.path) &&
         ['GET', 'HEAD'].includes(req.method)
       ) {
         next()

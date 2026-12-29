@@ -2,6 +2,7 @@ export * from './files'
 export * from './functions'
 export * from './identifiers'
 export * from './instructions'
+export * from './lake'
 export * from './python'
 export * from './rust'
 
