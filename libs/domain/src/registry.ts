@@ -2,7 +2,7 @@ import { callProvenance, declaredTypes, type RevisionCall } from './calls'
 import type { CallSummary, PublishedFunction } from '../../execution-contract/src/functions'
 import { parseQuality } from './quality'
 import type { SqlMutation } from './sqlTables'
-import { isLakeId, linkedFormat, type Cell, type CellType } from './types'
+import { isLakeId, isTablePreview, linkedFormat, linkedLabel, type Cell, type CellType } from './types'
 
 export type RevisionInput = { cellId: string; revision: number }
 export type RevisionFunction = PublishedFunction
@@ -42,6 +42,7 @@ type Details = {
   view?: true
   parquet?: true
   delimited?: 'csv' | 'tsv'
+  /** Tableau complet. La disponibilité des octets est indiquée séparément. */
   tabular?: true
   at: string
   ms: number
@@ -105,7 +106,13 @@ function isTable(value: unknown): value is unknown[] {
 }
 
 export function writableTable(cell: Cell) {
-  return !cell.view && !linkedFormat(cell) && (cell.type === 'data' || cell.type === 'sql')
+  return !isTablePreview(cell) && (cell.type === 'data' || cell.type === 'sql')
+}
+
+function previewLabel(cell: Cell) {
+  if (cell.lakeId) return 'Aperçu de la table DuckLake, '
+  const file = linkedLabel(cell)
+  return file ? 'Aperçu du fichier ' + file + ', ' : 'Aperçu de la vue, '
 }
 
 function emptyTableSchema(columns: EmptySchema): EmptySchema {
@@ -240,10 +247,8 @@ export class RevisionRegistry {
     if (!previousRevision || previousRevision !== this.#cells.get(target.id)?.last)
       throw new Error('La version de la table a changé. Relancez la modification.')
     // Changer le mode d'une cellule ne transforme pas son ancien aperçu en table.
-    if (this.latest(target.id)?.view)
-      throw new Error(
-        'Relancez la requête avant toute modification. Seul l’aperçu de la vue est disponible.',
-      )
+    if (isTablePreview(this.latest(target.id)))
+      throw new Error('Relancez la source avant toute modification. Seul un aperçu est disponible.')
 
     const rows = value.length
     const revision = previousRevision + 1
@@ -301,6 +306,7 @@ export class RevisionRegistry {
     const value = encodeValue(output.value)
     const timestamp = change?.timestamp ?? Date.now()
     const mutation = change?.mutation
+    const preview = isTablePreview(cell)
     if (
       options.runner &&
       (!/^[a-z][a-z0-9-]{0,47}$/.test(options.runner.id) ||
@@ -327,7 +333,7 @@ export class RevisionRegistry {
       ...(cell.parquet ? { parquet: true } : {}),
       ...(cell.delimited && { delimited: cell.delimited }),
       tabular:
-        (!cell.view && (mutation ? mutation.tableId === cellId : isTable(output.value))) || undefined,
+        (!preview && (mutation ? mutation.tableId === cellId : isTable(output.value))) || undefined,
       at: new Date(timestamp).toISOString(),
       ms: output.ms,
       inputs: provenance(inputs),
@@ -338,7 +344,7 @@ export class RevisionRegistry {
       summary:
         mutation?.writerId === cellId
           ? mutation.operation + ' sur ' + mutation.tableName + ' v' + mutation.revision
-          : (cell.view ? 'Aperçu de la vue, ' : '') + describe(output.value),
+          : (preview ? previewLabel(cell) : '') + describe(output.value),
     }
     const details = encoder.encode(JSON.stringify(info))
     if (details.byteLength > MAX_METADATA) throw new Error('Métadonnées de révision trop volumineuses.')

@@ -16,7 +16,7 @@
     "check": "tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json",
     "check:secrets": "node tools/check-secrets.mjs",
     "test:tools": "node --test tools/*.test.mjs",
-    "test:runners": "node --test runners/node/runner.test.mjs && python3 -B libs/kernels/src/test_live.py && python3 -B runners/python/test_tables.py",
+    "test:runners": "node --test runners/node/runner.test.mjs && python3 -B libs/kernels/src/test_live.py && python3 -B runners/python/test_tables.py && python3 -B tools/test_registry.py",
     "runners:build": "node tools/runners/build.mjs",
     "runners:smoke": "node tools/runners/smoke.mjs",
     "start:podman": "node tools/start.mjs --production --podman",

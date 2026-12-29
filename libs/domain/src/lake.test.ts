@@ -99,7 +99,13 @@ describe('Instantané de table lu pendant le calcul', () => {
     const registry = new RevisionRegistry(0)
     const lake = { tableId, version: 7, accessKey }
     const source = registry.record(sales, output, [], { lake })
-    registry.record(count, output, [{ cellId: sales.id, revision: source.revision }], { lake })
+    const result = registry.record(count, output, [{ cellId: sales.id, revision: source.revision }], {
+      lake,
+    })
+    expect(source.tabular).toBeUndefined()
+    expect(source.summary).toBe('Aperçu de la table DuckLake, 1 ligne')
+    expect(result.tabular).toBe(true)
+    expect(result.summary).toBe('1 ligne')
     lake.version++
     for (const revision of registry.history()) {
       expect(revision.revision).toBe(1)

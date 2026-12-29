@@ -90,6 +90,15 @@ export function linkedFormat(cell?: SourceFields) {
   return cell?.parquet ? 'parquet' : cell?.delimited
 }
 
+// Une lecture SQL complète d'un instantané DuckLake reste un tableau réutilisable.
+// Seule la source porte lakeId, et une lecture tronquée devient une vue à l'exécution.
+export function isTablePreview(
+  source?: Pick<Cell, 'view' | 'parquet' | 'delimited' | 'lakeId'>,
+  output?: { view?: true },
+) {
+  return !!(source?.view || output?.view || source?.lakeId || linkedFormat(source))
+}
+
 export function linkedLabel(cell?: SourceFields) {
   const format = linkedFormat(cell)
   return format === 'parquet'

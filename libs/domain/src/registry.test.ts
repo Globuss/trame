@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RevisionRegistry, type Cell } from './index'
+import { isTablePreview, RevisionRegistry, writableTable, type Cell } from './index'
 
 const data: Cell = { id: 'a', name: 'ventes', type: 'data', source: 'données privées', dependsOn: [] }
 const report: Cell = { id: 'b', name: 'rapport', type: 'python', source: 'code privé', dependsOn: ['a'] }
@@ -8,6 +8,34 @@ const output = (value: unknown) => ({ value, ms: 2.5 })
 afterEach(() => vi.useRealTimers())
 
 describe('Conserver la provenance des calculs', () => {
+  it.each([
+    [{ parquet: true }, 'Parquet'],
+    [{ delimited: 'csv' }, 'CSV'],
+    [{ delimited: 'tsv' }, 'TSV'],
+  ] as const)('conserve les lignes du fichier %j pour l’affichage uniquement', (fields, format) => {
+    const registry = new RevisionRegistry()
+    const cell = { ...data, ...fields }
+    const rows = [{ prix: 7 }]
+    const revision = registry.record(cell, output(rows), [])
+    expect(revision).toMatchObject({
+      available: true,
+      value: rows,
+      summary: 'Aperçu du fichier ' + format + ', 1 ligne',
+    })
+    expect(revision.tabular).toBeUndefined()
+    expect(isTablePreview(revision)).toBe(true)
+    expect(writableTable(cell)).toBe(false)
+    expect(registry.record(data, output(rows), []).tabular).toBe(true)
+    expect(registry.get(cell.id, 1)?.tabular).toBeUndefined()
+  })
+
+  it('ne traite comme aperçu que l’exécution tronquée d’une requête ordinaire', () => {
+    const sql: Cell = { ...data, type: 'sql', engine: 'duckdb' }
+    expect(isTablePreview(sql, { view: true })).toBe(true)
+    expect(isTablePreview(sql, {})).toBe(false)
+    expect(isTablePreview({ ...sql, view: true })).toBe(true)
+  })
+
   it('numérote par cellule et conserve les entrées exactes d’un calcul malgré les changements de nom ou de langage', () => {
     const registry = new RevisionRegistry()
     expect(registry.history(data.id)).toEqual([])
@@ -223,6 +251,13 @@ describe('Publier une opération SQL et sa version de table', () => {
     dependsOn: [data.id, report.id],
   }
   const first = [{ cellId: data.id, revision: 1 }]
+
+  it('exige un nouveau calcul si la dernière révision était un aperçu de fichier', () => {
+    const registry = new RevisionRegistry()
+    registry.record({ ...data, delimited: 'csv' }, output([]), [])
+    expect(() => registry.recordMutation(data, writer, output([]), first, 'DELETE')).toThrow(/aperçu/)
+    expect(registry.history()).toHaveLength(1)
+  })
 
   it('conserve les lectures historiques, la table précédente et le reçu du calcul au même instant', () => {
     vi.useFakeTimers()

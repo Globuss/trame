@@ -17,7 +17,16 @@ SELECT
     lake.tableId AS lake_table_id,
     lake.version AS lake_version,
     lake.previousVersion AS lake_previous_version,
-    inputs
+    inputs,
+    -- Un calcul peut lire un instantané DuckLake et produire un résultat complet.
+    -- Seule la cellule de données représente la table versionnée elle-même.
+    CASE
+        WHEN "type" = 'data' AND lake.tableId IS NOT NULL THEN 'ducklake'
+        WHEN parquet THEN 'parquet'
+        WHEN delimited IN ('csv', 'tsv') THEN delimited
+        WHEN "view" THEN 'view'
+    END AS preview_kind,
+    preview_kind IS NOT NULL AS is_preview
 FROM read_json(
     'trame-registre.json',
     format = 'array',
@@ -27,7 +36,9 @@ FROM read_json(
         'name': 'VARCHAR',
         'type': 'VARCHAR',
         'engine': 'VARCHAR',
+        'view': 'BOOLEAN',
         'parquet': 'BOOLEAN',
+        'delimited': 'VARCHAR',
         'at': 'TIMESTAMPTZ',
         'ms': 'DOUBLE',
         'interactive': 'BOOLEAN',
@@ -41,7 +52,8 @@ FROM read_json(
 
 -- Les versions DuckLake sont indépendantes des numéros du registre de session.
 CREATE OR REPLACE TEMP VIEW trame_snapshots AS
-SELECT cell_id, cell_name, revision, executed_at, lake_table_id, lake_version, lake_previous_version
+SELECT cell_id, cell_name, revision, executed_at, lake_table_id, lake_version, lake_previous_version,
+       is_preview, preview_kind
 FROM trame_revisions
 WHERE lake_table_id IS NOT NULL AND lake_version IS NOT NULL;
 
@@ -85,7 +97,9 @@ SELECT
     src.cell_name AS input_name,
     src.executed_at AS input_executed_at,
     src.cell_id IS NOT NULL AS input_record_present,
-    src.available_at_export AS input_available_at_export
+    src.available_at_export AS input_available_at_export,
+    src.is_preview AS input_is_preview,
+    src.preview_kind AS input_preview_kind
 FROM links AS l
 LEFT JOIN trame_revisions AS src
     ON src.cell_id = l.input_ref.cellId AND src.revision = l.input_ref.revision;
