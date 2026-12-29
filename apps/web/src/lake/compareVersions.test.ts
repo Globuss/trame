@@ -38,9 +38,10 @@ describe('Comparaison de deux versions adjacentes', () => {
     expect(read).toHaveBeenCalledWith(
       'liaison',
       4,
-      expect.stringContaining("lac.table_changes('donnees', 4, 4)"),
+      expect.stringContaining("ducklake_table_deletions('lac', 'main', 'donnees', 4, 4)"),
       'table',
     )
+    expect(read.mock.calls[0][2]).toContain("ducklake_table_insertions('lac', 'main', 'donnees', 4, 4)")
   })
 
   it('distingue le texte vide et les codes contenant des zéros initiaux', async () => {
@@ -119,7 +120,10 @@ describe('Comparaison de deux versions adjacentes', () => {
     // Le moteur Wasm exécute la requête du carnet sur des flux synthétiques.
     const query = cases.map((values, i) => {
       const source = '(VALUES ' + values + ') flux(snapshot_id, rowid, change_type, nb, montant)'
-      const report = sql.replace("lac.table_changes('donnees', 4, 4)", source)
+      const report = sql.replace(
+        /^WITH flux AS \([\s\S]*?\), bilan AS /,
+        'WITH flux AS (SELECT * FROM ' + source + '), bilan AS ',
+      )
       return 'SELECT ' + i + ' AS cas, * FROM (' + report + ')'
     })
     vi.stubGlobal('Worker', DuckWorker)

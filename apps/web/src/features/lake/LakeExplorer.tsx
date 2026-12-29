@@ -167,7 +167,6 @@ function ChangeSummary({ detail, version }: { detail: Comparison; version: numbe
         {tableNumber(detail.count)} {detail.count > 1 ? 'lignes modifiées' : 'ligne modifiée'} dans{' '}
         <code className="wrap-anywhere">{detail.column}</code>
       </p>
-      {detail.count > 1 && <p className={ui.muted}>Exemple sur une ligne modifiée</p>}
       <dl className="grid gap-3 @min-[400px]:grid-cols-2 [&_dt]:text-xs [&_dt]:text-subtle [&_dd]:wrap-anywhere [&_dd]:whitespace-pre-wrap">
         <div>
           <dt>Avant (v{detail.previous})</dt>

@@ -15,7 +15,15 @@ export type Comparison = {
 function changeQuery(version: number) {
   if (!Number.isSafeInteger(version) || version <= 0) throw new Error('Version invalide.')
   const field = 'COLUMNS(* EXCLUDE (rowid, change_type, snapshot_id))'
-  return String.raw`WITH bilan AS (
+  // table_changes apparie toutes les images par jointure. Avec le reçu
+  // mono-colonne, il suffit d’agréger les deux flux et vérifier leur cohérence.
+  return String.raw`WITH flux AS (
+    SELECT *, rowid, snapshot_id, 'update_preimage' AS change_type
+    FROM ducklake_table_deletions('lac', 'main', 'donnees', ${version}, ${version})
+    UNION ALL
+    SELECT *, rowid, snapshot_id, 'update_postimage' AS change_type
+    FROM ducklake_table_insertions('lac', 'main', 'donnees', ${version}, ${version})
+  ), bilan AS (
     SELECT change_type AS op, count(*) AS nb, bit_xor(hash(rowid)) AS lignes,
            bool_and(snapshot_id IS NOT DISTINCT FROM ${version} AND rowid IS NOT NULL) AS valide,
            struct_pack(
@@ -24,7 +32,7 @@ function changeQuery(version: number) {
              presents := count(${field}),
              empreinte := bit_xor(hash(hash(rowid, ${field})))
            ) AS "c_\0"
-    FROM lac.table_changes('donnees', ${version}, ${version})
+    FROM flux
     GROUP BY change_type
   ), champs AS (
     UNPIVOT bilan ON COLUMNS('^c_') INTO NAME cle VALUE infos
@@ -49,6 +57,7 @@ export async function compareVersions(
   binding: string,
   identity: string,
   table: LakeResult,
+  reader: Pick<typeof lake, 'read'> = lake,
 ): Promise<Comparison> {
   const index = table.versions.indexOf(table.version)
   const previous = table.versions[index + 1]
@@ -61,7 +70,7 @@ export async function compareVersions(
     throw new Error('La comparaison nécessite une version créée par « Remplacer une valeur ».')
   if (table.columns.some((column) => /^(rowid|change_type|snapshot_id)$/i.test(column)))
     throw new Error('Une colonne porte un nom réservé à la comparaison des versions.')
-  const result = await lake.read(binding, table.version, sql, identity)
+  const result = await reader.read(binding, table.version, sql, identity)
   const selected = result.versions.indexOf(table.version)
   const row = result.rows[0]
   if (
