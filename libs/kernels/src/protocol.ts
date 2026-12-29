@@ -5,6 +5,8 @@ import {
   type ResolvedFunction,
   type LivePythonBinding,
   type PythonBindingGroup,
+  type TableSchema,
+  type TableTransfer,
   isPythonAlias,
   isPythonFunctionName,
   isSessionId,
@@ -26,6 +28,8 @@ export interface KernelResult {
   stdout: string
   /** La valeur sert uniquement à l’affichage. Le consommateur SQL doit relire la requête. */
   truncated?: true
+  schema?: TableSchema
+  transfer?: TableTransfer
   functions?: FunctionDescriptor[]
   publication?: string
   calls?: CallSummary[]

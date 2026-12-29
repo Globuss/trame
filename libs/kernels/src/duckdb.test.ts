@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_SCHEMA_COLUMNS } from '@trame/execution-contract'
 import { runDuckDB } from './duckdb'
 
 import { DuckWorker } from './duckdbWorker.fixture'
@@ -34,7 +35,8 @@ describe('DuckDB-Wasm dans un worker local', () => {
         ],
       },
     )
-    expect(result).toEqual({ value: [{ id: '0001', total: 30, n: 2 }], stdout: '' })
+    expect(result).toMatchObject({ value: [{ id: '0001', total: 30, n: 2 }], stdout: '' })
+    expect(result.schema?.columns.map(({ name }) => name)).toEqual(['id', 'total', 'n'])
   }, 20_000)
 
   it('traite les guillemets, les clés manquantes, les valeurs imbriquées et les listes vides', async () => {
@@ -68,6 +70,49 @@ describe('DuckDB-Wasm dans un worker local', () => {
         liste: [1, 2],
       },
     ])
+  }, 20_000)
+
+  it('lit le schéma Arrow même pour une sélection vide et garde l’ordre des colonnes', async () => {
+    const result = await runDuckDB(
+      `SELECT 1::BIGINT AS "10", 2::UINTEGER AS "2", 0::DECIMAL(20,4) AS prix,
+        DATE '2024-01-03' AS jour, NULL::DOUBLE AS poids, true AS actif WHERE FALSE`,
+      {},
+    )
+    expect(result.value).toEqual([])
+    expect(result.schema).toEqual({
+      format: 'arrow',
+      columns: [
+        { name: '10', type: 'INT64' },
+        { name: '2', type: 'UINT32' },
+        { name: 'prix', type: 'DECIMAL(20,4)' },
+        { name: 'jour', type: 'DATE' },
+        { name: 'poids', type: 'FLOAT64' },
+        { name: 'actif', type: 'BOOL' },
+      ],
+    })
+  }, 20_000)
+
+  it('décrit les types imbriqués sans recopier leurs sous-champs ni leurs valeurs', async () => {
+    const result = await runDuckDB(
+      "SELECT {'identifiant_prive': 'confidentiel'} AS fiche, [1,2] AS liste",
+      {},
+    )
+    expect(result.schema).toEqual({
+      format: 'arrow',
+      columns: [
+        { name: 'fiche', type: 'STRUCT' },
+        { name: 'liste', type: 'LIST' },
+      ],
+    })
+  }, 20_000)
+
+  it('distingue la limite des colonnes du schéma de celle des lignes affichées', async () => {
+    const columns = Array.from({ length: MAX_SCHEMA_COLUMNS + 1 }, (_, i) => '1 AS c' + i)
+    const result = await runDuckDB('SELECT ' + columns.join(', '), {}, {}, true)
+    expect(result.schema?.columns).toHaveLength(MAX_SCHEMA_COLUMNS)
+    expect(result.schema?.truncated).toBe(true)
+    expect(result.truncated).toBeUndefined()
+    expect(result.value).toEqual([expect.objectContaining({ ['c' + MAX_SCHEMA_COLUMNS]: 1 })])
   }, 20_000)
 
   it('verrouille les réglages et refuse la lecture arbitraire des fichiers', async () => {
@@ -120,6 +165,7 @@ describe('DuckDB-Wasm dans un worker local', () => {
       value: Array.from({ length: 50 }, (_, range) => ({ range })),
       stdout: '',
       truncated: true,
+      schema: { format: 'arrow', columns: [{ name: 'range', type: 'INT64' }] },
     })
     const strict = await runDuckDB('SELECT * FROM range(10001)', {})
     expect(strict.value).toHaveLength(10_001)
@@ -176,6 +222,13 @@ describe('DuckDB-Wasm dans un worker local', () => {
       { lignes: file },
     )
     expect(result.value).toEqual([{ n, total: n * 12.5 }])
+    expect(result.schema).toEqual({
+      format: 'arrow',
+      columns: [
+        { name: 'n', type: 'INT64' },
+        { name: 'total', type: 'FLOAT64' },
+      ],
+    })
     expect(read).not.toHaveBeenCalled()
   }, 20_000)
 

@@ -22,6 +22,7 @@ import {
   PREVIEW_ROWS,
 } from '@trame/execution-contract'
 import { MAX_RESULT, type KernelInputs, type KernelResult } from './protocol'
+import { arrowSchema } from './arrowSchema'
 
 const assets = '/kernels/duckdb'
 const encoder = new TextEncoder()
@@ -157,6 +158,7 @@ async function query(
   const fields = reader.schema.fields
   if (new Set(fields.map((f) => f.name)).size !== fields.length)
     throw new Error('Plusieurs colonnes portent le même nom. Utilisez AS pour les distinguer.')
+  const schema = arrowSchema(fields)
   const value: Row[] = []
   let size = 2
   try {
@@ -176,9 +178,9 @@ async function query(
   } catch (error) {
     if (!allowPreview || !(error instanceof ResultLimit)) throw error
     if (!value.length) throw new Error('Première ligne trop volumineuse (2 Mio maximum).')
-    return { value: value.slice(0, PREVIEW_ROWS), stdout: '', truncated: true }
+    return { value: value.slice(0, PREVIEW_ROWS), stdout: '', truncated: true, schema }
   }
-  return { value, stdout: '' }
+  return { value, stdout: '', schema }
 }
 
 async function configure(

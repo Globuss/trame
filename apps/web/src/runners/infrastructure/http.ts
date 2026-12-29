@@ -5,6 +5,9 @@ import {
   isRustManifest,
   MAX_RUST_TICKET,
   isDuckDbResult,
+  isTableSchema,
+  isTableTransfer,
+  matchesTableSchema,
 } from '@trame/execution-contract'
 import { KernelCellError } from '../application/interactiveKernels'
 import {
@@ -108,6 +111,31 @@ function readCalls(value: unknown, request: Calculation) {
   return value
 }
 
+function readSchema(schema: unknown, rows: unknown, request: Calculation) {
+  if (schema === undefined) return
+  if (
+    request.language !== 'duckdb' ||
+    request.parquet?.action === 'close' ||
+    !isTableSchema(schema) ||
+    schema.format !== 'duckdb' ||
+    !matchesTableSchema(schema, rows)
+  )
+    throw new Error('Schéma DuckDB inattendu ou invalide.')
+  return schema
+}
+
+function readTransfer(transfer: unknown, request: Calculation) {
+  if (transfer === undefined) return
+  if (
+    request.language !== 'python' ||
+    !request.relation ||
+    !isTableTransfer(transfer) ||
+    transfer.name !== request.relation.name
+  )
+    throw new Error('Reçu de transfert inattendu ou invalide.')
+  return transfer
+}
+
 export class HttpRunners implements RunnerGateway {
   constructor(private readonly request: typeof fetch = (...args) => fetch(...args)) {}
   private async send(path: string, signal: AbortSignal, options?: RequestInit) {
@@ -182,8 +210,12 @@ export class HttpRunners implements RunnerGateway {
     const rust = calculation.language === 'rust'
     const functions = readFunctions(data.functions, calculation, profile)
     const calls = readCalls(data.calls, calculation)
+    const schema = readSchema(data.schema, data.value, calculation)
+    const transfer = readTransfer(data.transfer, calculation)
     const result = validateResult({
       ...(calls && { calls }),
+      ...(schema && { schema }),
+      ...(transfer && { transfer }),
       value: data.value,
       stdout: data.stdout,
       ...(data.truncated === true && { truncated: true }),
