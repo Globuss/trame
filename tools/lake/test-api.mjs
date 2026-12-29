@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createApp } from '../../dist/apps/api/app.js'
+
+// Port, identifiant et volume propres à cet essai. Aucune clé de table utilisateur.
+export async function withLakeTest(size, csv, run) {
+  const id = randomUUID()
+  const env = {
+    HOST: '127.0.0.1',
+    TRAME_LAKE_IMAGE: readFileSync(new URL('../../.lake-image.local', import.meta.url), 'utf8').trim(),
+  }
+  async function start() {
+    const server = await createApp(env)
+    await server.listen(0, env.HOST)
+    return server
+  }
+
+  let app = await start()
+  let created = false
+  async function restart() {
+    await app.close()
+    app = await start()
+  }
+
+  async function request(command) {
+    const origin = await app.getUrl()
+    const header = Buffer.from(JSON.stringify({ ...command, id }))
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(header.length)
+    const upload = command.action === 'import'
+    async function* body() {
+      yield length
+      yield header
+      if (upload) yield* csv()
+    }
+    const response = await fetch(origin + '/api/lake', {
+      method: 'POST',
+      body: body(),
+      duplex: 'half',
+      headers: {
+        origin,
+        'X-Trame-Run': '1',
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(4 + header.length + (upload ? size : 0)),
+      },
+    })
+    if (upload && response.ok) created = true
+    return { status: response.status, data: await response.json() }
+  }
+  async function post(command, status = 200) {
+    const result = await request(command)
+    assert.equal(
+      result.status,
+      status,
+      command.action + ' ' + result.status + ' ' + (result.data.message ?? ''),
+    )
+    return result.data
+  }
+  try {
+    await run({ post, request, restart })
+  } finally {
+    try {
+      if (created) {
+        await post({ action: 'remove' })
+        await post({ action: 'read' }, 410)
+        console.log('Volume de test supprimé.')
+      }
+    } finally {
+      await app.close()
+    }
+  }
+}

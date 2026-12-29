@@ -48,6 +48,17 @@ uv run --script tools/lake/test_engine.py
 
 Les deux premières commandes démarrent une API sur un port local temporaire et utilisent le [worker réel](../../runners/lake/runner.py). Sur macOS ARM, les cas de 5 et 200 Mio ont validé l’import, une correction, le redémarrage de l’API, la répétition de la commande, le refus d’une écriture périmée, les lectures historiques et la suppression du volume de test. Le CSV de 200 Mio contient 5 242 879 lignes synthétiques. Le dernier test exerce le moteur Python séparément, sans Podman.
 
+### Unicité sur 200 Mio
+
+Lancer `node tools/lake/uniqueness.mjs` après la préparation de Trame avec `--lake`. Le script génère 5 242 879 lignes avec 5 242 878 clés non nulles distinctes, en ordre permuté. Deux lignes ont la même clé, soit une occurrence en trop. L’essai passe par l’API et le conteneur réels, puis supprime son volume. Chaque durée ci-dessous correspond à une seule requête sur macOS ARM, démarrage du conteneur compris, avec DuckDB 1.5.4, 192 MB de mémoire et 48 MB temporaires. L’import a pris 2,68 s.
+
+| Clé | GROUP BY | COUNT DISTINCT | Tri avec LAG | 8 partitions |
+| --- | ---: | ---: | ---: | ---: |
+| Entier | 719 ms | 755 ms | 795 ms | 1 111 ms |
+| Texte de 10 caractères | Limite atteinte | 1 245 ms | Limite atteinte | 1 675 ms |
+
+Les six requêtes terminées ont retrouvé exactement une occurrence en trop. Les deux autres ont épuisé l’espace temporaire (HTTP 413). Pour ignorer les valeurs manquantes, compter `count(colonne) - count(DISTINCT colonne)`. Le test compare aussi un calcul exact en huit partitions par hachage qui regroupe les clés complètes dans chaque partition. Ces mesures dépendent de la largeur et de la distribution des clés. Elles ne garantissent pas le passage de tous les fichiers de 200 Mio ou de 512 Mio.
+
 # Comparatif indépendant de DuckLake et Delta Lake
 
 Cet essai compare deux façons de conserver une table hors du navigateur. Il utilise un CSV synthétique, sans lire de carnet. Aucune dépendance ni extension supplémentaire n'est chargée dans Trame.
