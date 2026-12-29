@@ -1,0 +1,15 @@
+La clôture de mars
+
+Vous reprenez la facturation d’une collègue. Elle vous a transmis
+facturation.app.trame.json. Trame est déjà ouvert. Toutes les données
+de cet exercice sont fictives.
+
+Avant de transmettre un lot, chaque facture doit avoir une référence
+unique et un code client utilisable. Vous devez aussi communiquer
+le montant brut reçu, avant toute correction.
+
+Quelle décision prenez-vous pour mars ? Préparez une réponse pour
+la comptabilité. Montrez sur quoi vous vous appuyez et quelles lignes
+vous vérifieriez avec votre collègue. Gardez les données telles quelles.
+
+Prévenez la personne qui organise la séance quand vous avez terminé.

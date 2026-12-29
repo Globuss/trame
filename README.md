@@ -439,6 +439,8 @@ Une seule base fonctionnelle, accessible en auto-hébergement sans abonnement ni
 
 Le [test de reprise du suivi des livraisons](./exemples/essai-livraisons.md) propose cinq séances avec des personnes qui utilisent déjà des exports de commandes. Elles reçoivent une application et deux fichiers du lendemain. Le critère principal est leur capacité à refaire le suivi sans l’auteur, à repérer une commande sans suivi et à expliquer l’effet du seuil. Le protocole inclut une mission, des données fictives et un corrigé séparé. Les résultats des séances restent à recueillir.
 
+Le [test de clôture mensuelle](./exemples/facturation/README.md) propose une séance de 30 à 45 minutes autour des contrôles qualité, de la confiance à l’ouverture et du passage au mois suivant. Le guide sépare la mission, les fichiers de chaque étape et le corrigé. Seule la dernière mise en situation, facultative, nécessite DuckLake.
+
 ## Licence
 
 Le code original de Trame est distribué sous [licence Apache 2.0](./LICENSE). Les composants tiers conservent leurs licences respectives. Voir [les mentions des composants tiers](./THIRD_PARTY_NOTICES.md).

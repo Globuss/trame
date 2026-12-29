@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "exemple-cloture-facturation",
+  "title": "Factures à transmettre",
+  "updatedAt": "2026-12-29T11:04:50.231Z",
+  "openIn": "application",
+  "cells": [
+    {
+      "id": "factures",
+      "type": "data",
+      "name": "factures",
+      "source": "[{\"ligne\":1,\"reference\":\"F101\",\"client\":\"C12\",\"montant_eur\":150},{\"ligne\":2,\"reference\":\"F102\",\"client\":null,\"montant_eur\":200},{\"ligne\":3,\"reference\":\"F103\",\"client\":\"\",\"montant_eur\":175},{\"ligne\":4,\"reference\":\"F104\",\"client\":\" \",\"montant_eur\":125},{\"ligne\":5,\"reference\":\"F105\",\"client\":\"C11\",\"montant_eur\":200},{\"ligne\":6,\"reference\":\"F105\",\"client\":\"C30\",\"montant_eur\":150}]",
+      "dependsOn": []
+    },
+    {
+      "id": "detail_du_lot",
+      "type": "sql",
+      "name": "detail_du_lot",
+      "source": "SELECT ligne, reference, client, montant_eur FROM factures ORDER BY ligne;",
+      "dependsOn": ["factures"],
+      "engine": "duckdb",
+      "view": true
+    },
+    {
+      "id": "montant_brut",
+      "type": "sql",
+      "name": "montant_brut",
+      "source": "SELECT SUM(montant_eur) AS total_eur FROM detail_du_lot;",
+      "dependsOn": ["detail_du_lot"],
+      "engine": "duckdb"
+    },
+    {
+      "id": "references",
+      "type": "quality",
+      "name": "references",
+      "source": "{\"kind\":\"unique\",\"column\":\"reference\",\"severity\":\"error\"}",
+      "dependsOn": ["detail_du_lot"]
+    },
+    {
+      "id": "codes_clients",
+      "type": "quality",
+      "name": "codes_clients",
+      "source": "{\"kind\":\"required\",\"column\":\"client\",\"severity\":\"warning\"}",
+      "dependsOn": ["detail_du_lot"]
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   anomaliesSql,
+  openNotebook,
   parseNotebook,
   qualitySql,
   serializeNotebook,
@@ -14,8 +15,10 @@ import { DuckWorker } from '../../../../libs/kernels/src/duckdbWorker.fixture'
 import type { ExecutionPort } from '@/runners/application/execution'
 import type { TableReader } from '@/lake/queries'
 import { exportRegistry } from './registry-export'
+import { exportJupyter, importJupyter } from './jupyter'
 import { qualityVerdict } from './quality'
 import { Session } from './session'
+import { readTables } from './tabular'
 import { blank, makeCell } from './templates'
 
 const rule: QualityRule = { kind: 'unique', column: 'code', severity: 'error' }
@@ -31,6 +34,55 @@ const engine: ExecutionPort = {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Contrôles dans le plan de calcul', () => {
+  it.each(['mars', 'avril'])(
+    'vérifie la clôture de %s sur la vue et les contrôles du kit métier',
+    async (month) => {
+      vi.stubGlobal('Worker', DuckWorker)
+      const path = 'exemples/facturation/participant/'
+      const file = await readFile(path + 'facturation.app.trame.json', 'utf8')
+      const { notebook, application } = openNotebook(file)
+      expect(application).toBe(true)
+      const { doc } = importJupyter(exportJupyter(notebook), 'factures.ipynb')
+      expect(doc).toEqual(notebook)
+      const march = month === 'mars'
+      const session = new Session(march ? notebook : doc, false, engine)
+      expect(session.snapshot().results).toEqual({})
+      if (!march) {
+        const csv = await readFile(path + 'avril.csv', 'utf8')
+        const [table] = await readTables(new File([csv], 'avril.csv'))
+        session.dispatch({
+          type: 'update',
+          id: 'factures',
+          patch: { source: JSON.stringify(table.rows) },
+        })
+      }
+      await session.refresh()
+      const { results } = session.snapshot()
+      expect(results.detail_du_lot.view).toBe(true)
+      if (march)
+        expect(results.detail_du_lot.value).toMatchObject([
+          { client: 'C12' },
+          { client: null },
+          { client: '' },
+          { client: ' ' },
+          { client: 'C11' },
+          { client: 'C30' },
+        ])
+      expect(results.montant_brut.value).toEqual([{ total_eur: march ? 1000 : 1250 }])
+      expect(qualityVerdict(results.codes_clients.value)).toMatchObject({
+        total: 6,
+        anomalies: march ? 1 : 0,
+        status: march ? 'warning' : 'ok',
+      })
+      expect(qualityVerdict(results.references.value)).toMatchObject({
+        total: 6,
+        anomalies: march ? 1 : 0,
+        status: march ? 'error' : 'ok',
+      })
+    },
+    20000,
+  )
+
   it('rejoue le carnet de démonstration et actualise les trois verdicts après correction', async () => {
     vi.stubGlobal('Worker', DuckWorker)
     const doc = parseNotebook(await readFile('exemples/controle-commandes.trame.json', 'utf8'))
