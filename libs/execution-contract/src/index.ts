@@ -5,6 +5,7 @@ export * from './instructions'
 export * from './lake'
 export * from './python'
 export * from './rust'
+export * from './tables'
 
 // DuckDB est un moteur de cellule SQL. Le document conserve le type « sql ».
 export const cellLanguages = ['python', 'sql', 'javascript', 'typescript', 'rust', 'r'] as const
@@ -63,9 +64,6 @@ export const MAX_RESULT = 2 * MiB
 export const MAX_LOG = 64 * 1024
 export const MAX_METADATA = 12 * MiB
 export const MAX_FILES = 8
-// Le fichier Parquet temporaire ne fait jamais partie de la réponse HTTP.
-export const MAX_RELATION_BYTES = 512 * MiB
-export type RelationPlan = { name: string; source: string; inputs: Record<string, unknown> }
 
 // Bornes de restitution DuckDB. Les requêtes qui relisent une vue gardent toutes ses lignes.
 export const MAX_TABLE_ROWS = 10_000
