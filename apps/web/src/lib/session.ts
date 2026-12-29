@@ -165,8 +165,11 @@ export class Session {
     const inputs = this.revisionInputs(cell, pinned)
     // Seule cette révision devient une vue. Une prochaine exécution peut tenir en mémoire.
     const published = result.truncated ? { ...cell, view: true as const } : cell
-    const { revision } = this.registry.record(published, { ...result, ms }, inputs, {
+    const { revision, emptySchema } = this.registry.record(published, { ...result, ms }, inputs, {
       lake: result.lake,
+      activeView: result.transfer
+        ? this.state.doc.cells.find((c) => c.name === result.transfer?.name)
+        : undefined,
       interactive: !result.lake && this.state.interactive && usesSession(cell, this.isolated?.profile),
       runner:
         !result.lake &&
@@ -179,7 +182,13 @@ export class Session {
     })
     if (result.lake)
       this.sqlHistory.remember(result.lake.tableId, result.lake.versions, result.lake.snapshots)
-    return { ...result, ms, revision, ...(published.view && { view: true }) }
+    return {
+      ...result,
+      ms,
+      revision,
+      ...(emptySchema && { emptySchema }),
+      ...(published.view && { view: true }),
+    }
   }
   private publishWrite(
     live: Notebook,
@@ -193,7 +202,7 @@ export class Session {
     const { target, writer } = this.registry.recordMutation(
       write.target,
       cell,
-      { value: result.value, ms, emptySchema: write.schema },
+      { value: result.value, ms, emptySchema: write.schema, schema: result.schema },
       this.revisionInputs(cell, pinned),
       write.operation,
       { runner: this.runner },
@@ -207,6 +216,7 @@ export class Session {
         revision: target.revision,
         mutation: target.mutation,
         emptySchema: target.emptySchema,
+        schema: result.schema,
       },
       [writer.cellId]: {
         value: writer.value,

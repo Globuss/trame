@@ -1,5 +1,12 @@
 import { callProvenance, declaredTypes, type RevisionCall } from './calls'
 import type { CallSummary, PublishedFunction } from '../../execution-contract/src/functions'
+import {
+  isTableTransfer,
+  type TableSchema,
+  type TableTransfer,
+} from '../../execution-contract/src/tables'
+import { describeResource, isTable, type Resource } from './catalog'
+import { emptyTableSchema, reusableEmptySchema, type EmptySchema } from './emptyTable'
 import { parseQuality } from './quality'
 import type { SqlMutation } from './sqlTables'
 import { isLakeId, isTablePreview, linkedFormat, linkedLabel, type Cell, type CellType } from './types'
@@ -8,16 +15,21 @@ export type RevisionInput = { cellId: string; revision: number }
 export type RevisionFunction = PublishedFunction
 
 type Runner = { id: string; version: string }
-const columnTypes = ['BIGINT', 'DOUBLE', 'VARCHAR', 'BOOLEAN'] as const
-type EmptySchema = readonly { name: string; type: (typeof columnTypes)[number] }[]
 type Output = {
   value: unknown
   ms: number
   functions?: readonly RevisionFunction[]
   calls?: readonly CallSummary[]
+  schema?: TableSchema
+  transfer?: TableTransfer
 }
 type LakeSnapshot = { tableId: string; version: number; previousVersion?: number }
-type Options = { interactive?: boolean; runner?: Runner; lake?: LakeSnapshot }
+type Options = {
+  interactive?: boolean
+  runner?: Runner
+  lake?: LakeSnapshot & { total?: number }
+  activeView?: Pick<Cell, 'id' | 'type' | 'view' | 'name'>
+}
 type Mutation = {
   operation: SqlMutation['operation']
   tableId: string
@@ -29,11 +41,15 @@ type Mutation = {
   writerRevision: number
   rows: number
 }
+type Catalog = {
+  resource: Resource
+  emptySchema?: EmptySchema
+  transfer?: TableTransfer & RevisionInput
+}
 type Details = {
   runner?: Runner
   lake?: LakeSnapshot
   mutation?: Mutation
-  emptySchema?: EmptySchema
   cellId: string
   revision: number
   name: string
@@ -55,11 +71,12 @@ type Details = {
   summary: string
 }
 
-export type Revision = Details & {
-  readonly available: boolean
-  readonly reason?: 'oversized' | 'evicted'
-  readonly value?: unknown
-}
+export type Revision = Details &
+  Catalog & {
+    readonly available: boolean
+    readonly reason?: 'oversized' | 'evicted'
+    readonly value?: unknown
+  }
 
 const MiB = 1024 * 1024
 const MAX_METADATA = 2 * MiB
@@ -98,13 +115,6 @@ function describe(value: unknown) {
   return count + (count > 1 ? ' champs' : ' champ')
 }
 
-function isTable(value: unknown): value is unknown[] {
-  return (
-    Array.isArray(value) &&
-    value.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
-  )
-}
-
 export function writableTable(cell: Cell) {
   return !isTablePreview(cell) && (cell.type === 'data' || cell.type === 'sql')
 }
@@ -113,14 +123,6 @@ function previewLabel(cell: Cell) {
   if (cell.lakeId) return 'Aperçu de la table DuckLake, '
   const file = linkedLabel(cell)
   return file ? 'Aperçu du fichier ' + file + ', ' : 'Aperçu de la vue, '
-}
-
-function emptyTableSchema(columns: EmptySchema): EmptySchema {
-  return columns.map(({ name, type }) => {
-    if (typeof name !== 'string' || !name || name.includes('\0') || !columnTypes.includes(type))
-      throw new Error('Colonne invalide dans le schéma de la table vide.')
-    return { name, type }
-  })
 }
 
 function identity(id: string) {
@@ -180,6 +182,8 @@ type Entry = {
   revision: number
   timestamp: number
   details: Uint8Array
+  catalog: Uint8Array
+  metadataBytes: number
   value?: Uint8Array
 }
 
@@ -188,19 +192,29 @@ type Entry = {
 function view(entry: Entry, limit: number): Revision {
   const details: Details = JSON.parse(decoder.decode(entry.details))
   const reason = details.bytes > limit ? 'oversized' : 'evicted'
-  if (!entry.value) return { ...details, available: false, reason }
-  return {
-    ...details,
-    get available() {
-      return entry.value !== undefined
-    },
-    get reason() {
-      return entry.value ? undefined : reason
-    },
-    get value(): unknown {
-      return entry.value && JSON.parse(decoder.decode(entry.value))
-    },
-  }
+  // Les noms de colonnes peuvent contenir des littéraux SQL. Ne décoder
+  // ces champs qu'à la demande, hors sérialisation implicite des révisions.
+  let decoded: Catalog | undefined
+  const catalog = (): Catalog => (decoded ??= JSON.parse(decoder.decode(entry.catalog)))
+  const result = !entry.value
+    ? { ...details, available: false, reason }
+    : {
+        ...details,
+        get available() {
+          return entry.value !== undefined
+        },
+        get reason() {
+          return entry.value ? undefined : reason
+        },
+        get value(): unknown {
+          return entry.value && JSON.parse(decoder.decode(entry.value))
+        },
+      }
+  return Object.defineProperties(result, {
+    resource: { get: () => catalog().resource },
+    emptySchema: { get: () => catalog().emptySchema ?? reusableEmptySchema(catalog().resource) },
+    transfer: { get: () => catalog().transfer },
+  }) as Revision
 }
 
 /** Un registre par carnet en mémoire. Aucun lien vers le code ou la sortie standard. */
@@ -229,7 +243,7 @@ export class RevisionRegistry {
   recordMutation(
     target: Cell,
     writer: Cell,
-    output: Pick<Output, 'value' | 'ms'> & { emptySchema?: EmptySchema },
+    output: Pick<Output, 'value' | 'ms' | 'schema'> & { emptySchema?: EmptySchema },
     inputs: readonly RevisionInput[],
     operation: SqlMutation['operation'],
     options: Pick<Options, 'runner'> = {},
@@ -271,15 +285,38 @@ export class RevisionRegistry {
       emptySchema: !rows && emptySchema ? emptyTableSchema(emptySchema) : undefined,
     }
     // Les deux entrées sont validées avant toute éviction ou attribution d’un numéro.
-    const table = this.#prepare(target, { value, ms }, inputs, options, change)
+    const table = this.#prepare(target, { value, ms, schema: output.schema }, inputs, options, change)
     const result = this.#prepare(writer, { value: receipt, ms }, inputs, options, change)
-    if (table.details.byteLength + result.details.byteLength > MAX_METADATA)
+    if (table.metadataBytes + result.metadataBytes > MAX_METADATA)
       throw new Error('Métadonnées de modification trop volumineuses.')
     if (table.value.byteLength + result.value.byteLength > this.#limit)
       throw new Error(
         'La nouvelle version dépasse le budget du registre. Réduisez la taille du tableau.',
       )
     return { target: this.#append(table), writer: this.#append(result) }
+  }
+
+  #transfer(
+    cell: Cell,
+    inputs: readonly RevisionInput[],
+    receipt: TableTransfer,
+    active?: Options['activeView'],
+  ) {
+    if (cell.type !== 'python' || !isTableTransfer(receipt))
+      throw new Error('Reçu de transfert invalide.')
+    const sources = inputs.filter(({ cellId, revision }) => {
+      if (!cell.dependsOn.includes(cellId)) return false
+      // La fiche d'une vue encore active peut avoir expiré avant sa relecture.
+      // Seul le dernier résultat de cette même cellule peut alors la désigner.
+      const current =
+        active?.id === cellId && this.#cells.get(cellId)?.last === revision ? active : undefined
+      const source = this.get(cellId, revision) ?? current
+      return source?.view && source.type === 'sql' && source.name === receipt.name
+    })
+    if (sources.length !== 1)
+      throw new Error('La vue transmise ne correspond pas aux entrées de ce calcul.')
+    const { name, rows, bytes, schema } = receipt
+    return { ...sources[0], name, rows, bytes, schema }
   }
 
   #prepare(
@@ -313,10 +350,23 @@ export class RevisionRegistry {
         !/^[a-f0-9]{64}$/.test(options.runner.version))
     )
       throw new Error('Profil de calcul invalide.')
+    const sources = provenance(inputs)
+    const emptySchema = mutation?.tableId === cellId ? change?.emptySchema : undefined
+    const resource: Resource =
+      mutation?.writerId === cellId
+        ? { kind: 'write' }
+        : describeResource(cell, output.value, output.schema, options.lake?.total, emptySchema)
+    const description: Catalog = {
+      resource,
+      emptySchema,
+      transfer:
+        output.transfer === undefined
+          ? undefined
+          : this.#transfer(cell, sources, output.transfer, options.activeView),
+    }
     const info: Details = {
       mutation,
       lake: options.lake === undefined ? undefined : lakeSnapshot(cell, options.lake),
-      emptySchema: mutation?.tableId === cellId ? change?.emptySchema : undefined,
       ...(options.runner ? { runner: { id: options.runner.id, version: options.runner.version } } : {}),
       cellId,
       revision,
@@ -332,11 +382,10 @@ export class RevisionRegistry {
       view: cell.view,
       ...(cell.parquet ? { parquet: true } : {}),
       ...(cell.delimited && { delimited: cell.delimited }),
-      tabular:
-        (!preview && (mutation ? mutation.tableId === cellId : isTable(output.value))) || undefined,
+      tabular: (resource.kind === 'table' && resource.storage === 'inline') || undefined,
       at: new Date(timestamp).toISOString(),
       ms: output.ms,
-      inputs: provenance(inputs),
+      inputs: sources,
       calls: callProvenance(cell, inputs, output.calls),
       ...descriptors(output.functions ?? []),
       interactive: options.interactive === true,
@@ -344,24 +393,29 @@ export class RevisionRegistry {
       summary:
         mutation?.writerId === cellId
           ? mutation.operation + ' sur ' + mutation.tableName + ' v' + mutation.revision
-          : (preview ? previewLabel(cell) : '') + describe(output.value),
+          : resource.kind === 'array'
+            ? resource.length + (resource.length > 1 ? ' éléments' : ' élément')
+            : (preview ? previewLabel(cell) : '') + describe(output.value),
     }
     const details = encoder.encode(JSON.stringify(info))
-    if (details.byteLength > MAX_METADATA) throw new Error('Métadonnées de révision trop volumineuses.')
-    return { cellId, revision, timestamp, details, value }
+    const catalog = encoder.encode(JSON.stringify(description))
+    const metadataBytes = details.byteLength + catalog.byteLength
+    if (metadataBytes > MAX_METADATA) throw new Error('Métadonnées de révision trop volumineuses.')
+    return { cellId, revision, timestamp, details, catalog, metadataBytes, value }
   }
 
-  #append({ cellId, revision, timestamp, details, value }: Required<Entry>): Revision {
+  #append(prepared: Required<Entry>): Revision {
+    const { cellId, revision, value, metadataBytes } = prepared
     const previous = this.#cells.get(cellId)
     const stream = previous ?? { last: 0, entries: [] }
     // Ne jamais réutiliser un numéro si une cellule a perdu tout son historique.
-    while (this.#entries.length >= MAX_ENTRIES || this.#metadata + details.byteLength > MAX_METADATA) {
+    while (this.#entries.length >= MAX_ENTRIES || this.#metadata + metadataBytes > MAX_METADATA) {
       const oldest = this.#entries.shift()!
       this.#cells.get(oldest.cellId)!.entries.shift()
-      this.#metadata -= oldest.details.byteLength
+      this.#metadata -= oldest.metadataBytes
       this.#evict(oldest)
     }
-    const entry: Entry = { cellId, revision, timestamp, details }
+    const entry: Entry = { ...prepared, value: undefined }
     if (value.byteLength <= this.#limit) {
       while (this.#bytes + value.byteLength > this.#limit)
         this.#evict(this.#values.values().next().value!)
@@ -369,7 +423,7 @@ export class RevisionRegistry {
       this.#values.add(entry)
       this.#bytes += value.byteLength
     }
-    this.#metadata += details.byteLength
+    this.#metadata += metadataBytes
     this.#entries.push(entry)
     stream.entries.push(entry)
     stream.last = revision

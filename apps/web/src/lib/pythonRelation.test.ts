@@ -131,6 +131,29 @@ describe('Une vue complète dans une cellule Python reproductible', () => {
     expect(session.registry.latest(data.id)?.revision).toBe(2)
   })
 
+  it('conserve le reçu quand la fiche de la vue active a expiré avant la lecture', async () => {
+    const source = view('ventes', 'SELECT 1 AS extrait')
+    const python = makeCell('python', 'total', 'ventes.count("*")', [source.id])
+    const { session, runWithRelation } = open(source, python)
+    await session.run(source.id)
+    const other = makeCell('python', 'autre', '1')
+    for (let i = 0; i < 2000; i++) session.registry.record(other, { value: i, ms: 1 }, [])
+    expect(session.registry.get(source.id, 1)).toBeUndefined()
+    const transfer = {
+      name: 'ventes',
+      rows: 1,
+      bytes: 1024,
+      schema: { format: 'duckdb' as const, columns: [{ name: 'extrait', type: 'INTEGER' }] },
+    }
+    runWithRelation.mockResolvedValueOnce({ value: 1, stdout: '', transfer })
+    await session.run(python.id)
+    expect(session.registry.latest(python.id)?.transfer).toEqual({
+      ...transfer,
+      cellId: source.id,
+      revision: 1,
+    })
+  })
+
   it('continue de transmettre un tableau JSON classique sans changer son type', async () => {
     const table = { ...view('ventes', 'SELECT 1 AS extrait'), view: undefined }
     const python = makeCell('python', 'lecture', 'len(ventes)', [table.id])

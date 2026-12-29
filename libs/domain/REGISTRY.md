@@ -6,6 +6,16 @@ Chaque instance de `RevisionRegistry` suit les calculs réussis d’un carnet. E
 - `history(cellId)` présente les révisions d’une cellule de la plus récente à la plus ancienne. `history()` inclut toutes les cellules du registre, y compris les cellules supprimées. `latest` et `get` sélectionnent la dernière exécution et un numéro précis. `at` sélectionne la date la plus récente antérieure ou égale à l’instant ISO demandé. En cas d’égalité, la dernière exécution l’emporte.
 - Une révision absente renvoie `undefined`. Si sa fiche existe encore, vérifier `available` avant d’utiliser `value`. Une valeur `null`, `false` ou `0` peut être disponible. Le registre ne substitue jamais une ancienne valeur à une révision indisponible.
 
+## Catalogue de la session
+
+`resource` distingue une table, une liste, un objet, un scalaire et un reçu d’écriture. Pour une table, `rows` indique un total connu et `previewRows` la taille d’un aperçu. La projection d’une table DuckLake n’hérite jamais du nombre de lignes de sa source.
+
+Les [schémas de table](../execution-contract/src/tables.ts) du moteur sont prioritaires, y compris si la sortie est vide. En leur absence, le registre observe au maximum 50 lignes JSON sans décrire les champs imbriqués. Le descripteur conserve un préfixe de 128 colonnes et 32 Kio au maximum. Un schéma tronqué ou observé ne suffit pas à reconstruire une table vide.
+
+`transfer` relie le Parquet livré à Python à l’identifiant et au numéro de la vue relue. Son schéma et son nombre de lignes décrivent le fichier livré, indépendamment de l’aperçu initial. Le reçu ne donne accès ni au fichier ni à une copie figée des données.
+
+Les noms de colonnes peuvent contenir des littéraux. Le registre conserve ces métadonnées dans son budget de fiches, même après éviction des valeurs. Ces propriétés non énumérables sont décodées à la demande. L’[export de provenance](../../tools/REGISTRY.md) sélectionne explicitement les compteurs partageables.
+
 ## Lectures d’une table versionnée
 
 Une cellule de données liée peut conserver une empreinte publique `lakeId` dans le carnet. Elle identifie la table, sans donner accès à son contenu. La clé locale reste hors du document et du registre.

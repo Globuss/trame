@@ -179,7 +179,7 @@ export function prepareSql(
   const values: Record<string, unknown> = {}
   function bindEmpty(name: string, schema: NonNullable<Revision['emptySchema']>) {
     if (original.engine !== 'duckdb')
-      throw new Error('Sélectionnez DuckDB pour retrouver les colonnes d’une table vidée par DELETE.')
+      throw new Error('Sélectionnez DuckDB pour retrouver les colonnes d’une table vide.')
     prelude += emptyTableSql(name, schema)
     // Éviter que le moteur ne tente aussi de créer une table à partir de [].
     values[name] = null

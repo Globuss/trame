@@ -125,6 +125,32 @@ describe('Écritures versionnées avec DuckDB', () => {
     expect(serializeNotebook(session.snapshot().doc)).not.toContain('previousRevision')
   }, 30000)
 
+  it('réutilise une sélection vide avec ses types, même si les colonnes ont depuis changé', async () => {
+    const table = sql(
+      'ventes',
+      `SELECT 5::INTEGER AS "No voie", 1.99::DECIMAL(14,2) AS prix,
+      DATE '2026-01-01' AS jour, true AS actif, 'gare' AS "lib""elle" WHERE FALSE`,
+    )
+    const reader = sql('bilan', 'SELECT count(prix) AS n FROM ventes', table)
+    const { session, edit, output } = notebook(table, reader)
+    await session.run(reader.id)
+    expect(output(reader).value).toEqual([{ n: 0 }])
+    expect(output(table).emptySchema).toEqual([
+      { name: 'No voie', type: 'INTEGER' },
+      { name: 'prix', type: 'DECIMAL(14,2)' },
+      { name: 'jour', type: 'DATE' },
+      { name: 'actif', type: 'BOOLEAN' },
+      { name: 'lib"elle', type: 'VARCHAR' },
+    ])
+    edit(table, 'SELECT 42 AS total')
+    await session.run(table.id)
+    edit(reader, 'SELECT * FROM ventes@v1')
+    await session.run(reader.id)
+    expect(output(reader).value).toEqual([])
+    expect(output(reader).emptySchema).toEqual(session.registry.get(table.id, 1)?.emptySchema)
+    expect(output(table).emptySchema).toBeUndefined()
+  }, 15000)
+
   it('conserve les colonnes après DELETE et réinsère depuis une ancienne version de la même table', async () => {
     const table = makeCell('data', 'ventes', '[{"prix":10,"libellé":"test"}]')
     const remove = sql('vider', 'DELETE FROM ventes -- toutes les lignes', table)

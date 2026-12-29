@@ -29,4 +29,5 @@ export {
   type SqlMutation,
   type SqlTable,
 } from './sqlTables'
+export type { Resource, TableResource } from './catalog'
 export type { RevisionCall } from './calls'

@@ -33,14 +33,18 @@ export type Calculation = keyof typeof calculations
 type Kind = 'Nombre' | 'Texte' | 'Booléen' | 'JSON' | 'Mixte' | 'Vide'
 export type Column = { name: string; kind: Kind }
 
-const schemaKinds = { BIGINT: 'Nombre', DOUBLE: 'Nombre', BOOLEAN: 'Booléen', VARCHAR: 'Texte' } as const
+function schemaKind(type: NonNullable<Revision['emptySchema']>[number]['type']): Kind {
+  if (type === 'BOOLEAN') return 'Booléen'
+  if (type === 'VARCHAR' || type === 'DATE') return 'Texte'
+  return 'Nombre'
+}
 
 export function columnsOf(
   rows: Record<string, unknown>[],
   emptySchema?: Revision['emptySchema'],
 ): Column[] {
   if (!rows.length && emptySchema)
-    return emptySchema.map(({ name, type }) => ({ name, kind: schemaKinds[type] }))
+    return emptySchema.map(({ name, type }) => ({ name, kind: schemaKind(type) }))
   const columns = new Map<string, Kind>()
   for (const row of rows) {
     for (const [name, value] of Object.entries(row)) {
