@@ -50,6 +50,7 @@ with duckdb.connect(":memory:") as db:
 
 ## Lire le résultat
 
+- `trame_snapshots` indique l’identité publique de la table et la version de lecture DuckLake de chaque exécution concernée. Une requête figée peut ainsi lire la version 4 même si le registre ne possède encore aucune révision de la source. `revision` numérote les résultats de la cellule dans la session, `lake_version` désigne l’instantané de la table. Les anciens exports donnent une vue vide. L’empreinte publique permet de corréler deux exports mais ne permet pas de lire le volume.
 - `trame_writes` montre les versions de table produites par une écriture DuckDB. Chaque opération figure une seule fois, même si le registre contient aussi le reçu de la cellule SQL. `total_rows` est le nombre de lignes de la table après l’opération. Les exports antérieurs à cette fonctionnalité donnent une vue vide.
 - `sql_engine` identifie SQLite ou DuckDB pour les requêtes. `parquet_preview` signale une révision de l’aperçu d’un fichier. Sa taille correspond à l’aperçu sérialisé. L’export ne contient ni le fichier ni son empreinte et ne permet pas de vérifier que le même fichier a été relié. Pour les anciens exports sans ces champs, les deux colonnes valent respectivement `NULL` et `false`.
 - `trame_latest` sélectionne le numéro le plus élevé de chaque cellule. `trame_at(instant)` sélectionne la dernière date inférieure ou égale à l’instant demandé. À date égale, le plus grand numéro l’emporte.

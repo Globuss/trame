@@ -19,6 +19,7 @@ export const labels: Record<KernelLanguage, string> = {
 }
 
 function engine(cell: Cell) {
+  if (cell.lakeId) return
   if (linkedFormat(cell) || cell.engine === 'duckdb') return 'duckdb'
   return isKernelLanguage(cell.type) ? cell.type : undefined
 }
@@ -49,7 +50,7 @@ export function missingKernel(cell: Cell, profile?: RunnerProfile) {
 }
 
 function pythonLinkedFiles(cells: Cell[]) {
-  const files = new Set(cells.filter((c) => linkedFormat(c)).map((c) => c.id))
+  const files = new Set(cells.filter((c) => !c.lakeId && linkedFormat(c)).map((c) => c.id))
   return (
     files.size > 0 && cells.some((c) => c.type === 'python' && c.dependsOn.some((id) => files.has(id)))
   )
@@ -74,8 +75,8 @@ export function callsPython(cell: Cell) {
 export function compatibleProfiles(cells: Cell[], profiles: RunnerProfile[]) {
   const needsPythonFunctions = cells.some(callsPython)
   const needsRustFunctions = cells.some(callsRust)
-  const needsFiles = cells.some((cell) => linkedFormat(cell))
-  const needsCsv = cells.some((cell) => cell.delimited)
+  const needsFiles = cells.some((cell) => !cell.lakeId && linkedFormat(cell))
+  const needsCsv = cells.some((cell) => !cell.lakeId && cell.delimited)
   const needsPythonFiles = needsFiles && pythonLinkedFiles(cells)
   return profiles.filter(
     (profile) =>
@@ -128,7 +129,7 @@ export function checkProfile(plan: Cell[], profile?: RunnerProfile, interactive 
       )
   }
   for (const cell of plan) {
-    if (cell.delimited && profile && !profile.csvFiles)
+    if (!cell.lakeId && cell.delimited && profile && !profile.csvFiles)
       throw new Error(
         'Ce profil ne lit pas les CSV et TSV liés. Utilisez le navigateur ou un profil Podman à jour.',
       )

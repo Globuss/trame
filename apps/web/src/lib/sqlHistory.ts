@@ -54,9 +54,28 @@ export function liveNotebook(doc: Notebook, skip?: string): Notebook {
 export class SqlHistory {
   readonly #detached = new Map<string, Set<string>>()
 
+  readonly #snapshots = new Map<string, readonly number[]>()
+
+  remember(tableId: string, versions: readonly number[]) {
+    this.#snapshots.set(tableId, versions)
+  }
+
+  snapshots(tableId: string) {
+    return this.#snapshots.get(tableId) ?? []
+  }
+
   constructor(doc: Notebook) {
+    const byId = new Map(doc.cells.map((c) => [c.id, c]))
     for (const cell of doc.cells) {
-      const keys = this.keys(cell)
+      // Une table persistante porte sa propre identité. Sa version sera vérifiée
+      // sur le serveur, sans la résoudre dans le registre éphémère de cet onglet.
+      const keys = this.keys(cell).filter(
+        (key) =>
+          !cell.dependsOn.some((id) => {
+            const input = byId.get(id)
+            return input?.lakeId && key.startsWith(input.name + '@v')
+          }),
+      )
       if (keys.length) this.#detached.set(cell.id, new Set(keys))
     }
   }

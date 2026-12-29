@@ -22,7 +22,7 @@ class TableError extends Error {
   }
 }
 
-async function send(request: LakeRequest, file?: File) {
+async function send(request: LakeRequest, file?: File, signal?: AbortSignal) {
   const meta = new TextEncoder().encode(JSON.stringify(request))
   const length = new DataView(new ArrayBuffer(4))
   length.setUint32(0, meta.byteLength)
@@ -37,6 +37,7 @@ async function send(request: LakeRequest, file?: File) {
     redirect: 'error',
     mode: 'same-origin',
     cache: 'no-store',
+    signal,
   }).catch(() => {
     throw new Error('Connexion interrompue. Rouvrez la table pour vérifier sa dernière version.')
   })
@@ -52,23 +53,59 @@ async function send(request: LakeRequest, file?: File) {
   return result
 }
 
-async function access(request: LakeRequest, file?: File) {
-  const result = await send(request, file)
+async function access(request: LakeRequest, file?: File, signal?: AbortSignal) {
+  const result = await send(request, file, signal)
   if (!result) throw new Error('La table est indisponible.')
   return result
 }
 
-const slot = (binding: string) => 'trame:ducklake:1:' + binding
+const prefix = 'trame:ducklake:1:'
+const slot = (binding: string) => prefix + binding
+const updated = (binding: string) => 'trame:ducklake:changed:' + binding
 function key(binding: string) {
   const id = localStorage.getItem(slot(binding))
-  if (!isSessionId(id)) throw new Error('Aucune copie locale pour cette cellule.')
+  if (!isSessionId(id))
+    throw new Error(
+      'Table absente de ce navigateur. Ouvrez le carnet dans ses versions locales d’origine.',
+    )
+  return id
+}
+
+// Une référence publique identifie la table, sans conférer l'accès au volume.
+// Le préfixe distingue cette empreinte du nom calculé par l’adaptateur Podman.
+async function fingerprint(id: string) {
+  const bytes = new TextEncoder().encode('trame:table:v1/' + id)
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+async function matchingKey(binding: string, expected?: string) {
+  const id = key(binding)
+  if (expected !== undefined && ((await fingerprint(id)) !== expected || key(binding) !== id))
+    throw new Error('La table d’origine a été remplacée. Ses versions ne sont plus accessibles ici.')
   return id
 }
 
 export const lake = {
+  async identity(binding: string) {
+    return fingerprint(key(binding))
+  },
+  watch(notebook: string, invalidate: (cellId?: string, correction?: boolean) => void) {
+    const keys = [slot(notebook + '/'), updated(notebook + '/')]
+    const listener = (event: StorageEvent) => {
+      if (event.key === null) return invalidate()
+      for (const key of keys) {
+        if (!event.key.startsWith(key)) continue
+        if (key === keys[1] && !event.newValue) return
+        invalidate(event.key.slice(key.length), key === keys[1])
+      }
+    }
+    window.addEventListener('storage', listener)
+    return () => window.removeEventListener('storage', listener)
+  },
   subscribe(binding: string, clear: () => void) {
     function invalidate(event: StorageEvent) {
-      if (event.key === null || event.key === slot(binding)) clear()
+      if (event.key === null || event.key === slot(binding) || event.key === updated(binding)) clear()
     }
     window.addEventListener('storage', invalidate)
     return () => window.removeEventListener('storage', invalidate)
@@ -100,7 +137,9 @@ export const lake = {
       throw new Error('Autorisez le stockage local pour retrouver cette table.')
     }
     try {
-      return await access({ id, action: 'import', format }, file)
+      const result = await access({ id, action: 'import', format }, file)
+      if (key(binding) !== id) throw new Error('La liaison a changé pendant l’import.')
+      return result
     } catch (error) {
       if (
         error instanceof TableError &&
@@ -111,14 +150,40 @@ export const lake = {
       throw error
     }
   },
-  async read(binding: string, version?: number, sql?: string) {
-    return access({ id: key(binding), action: 'read', version, sql })
+  async read(binding: string, version?: number, sql?: string, identity?: string) {
+    return lake.query(binding, identity, version, sql)
   },
-  async replace(binding: string, change: LakeChange) {
-    return access({ ...change, id: key(binding), action: 'replace' })
+  async query(
+    binding: string,
+    identity: string | undefined,
+    version?: number,
+    sql?: string,
+    alias?: string,
+    signal?: AbortSignal,
+  ) {
+    const id = await matchingKey(binding, identity)
+    const result = await access({ id, action: 'read', version, sql, alias }, undefined, signal)
+    if (key(binding) !== id || (version !== undefined && result.version !== version))
+      throw new Error('La table ou sa version a changé pendant la lecture.')
+    return result
   },
-  async remove(binding: string) {
-    const id = key(binding)
+  async replace(binding: string, change: LakeChange, identity?: string) {
+    const id = await matchingKey(binding, identity)
+    const result = await access({ ...change, id, action: 'replace' })
+    if (key(binding) !== id) throw new Error('La liaison a changé pendant la correction.')
+    if (result.changed) {
+      // Prévenir les autres onglets sans y enregistrer la valeur modifiée.
+      try {
+        localStorage.setItem(updated(binding), String(result.version))
+        localStorage.removeItem(updated(binding))
+      } catch {
+        // La correction a déjà été validée sur le serveur.
+      }
+    }
+    return result
+  },
+  async remove(binding: string, identity?: string) {
+    const id = await matchingKey(binding, identity)
     await send({ action: 'remove', id })
     if (localStorage.getItem(slot(binding)) === id) localStorage.removeItem(slot(binding))
   },

@@ -85,6 +85,7 @@ export function runCell(
           input.name +
           ' » en SQL avant de transmettre son résultat.',
       )
+    if (input.lakeId) throw new Error('Utilisez une requête DuckDB pour lire la table versionnée.')
     if (!linkedFormat(input)) continue
     const file = attachments.get(dep)
     if (!file || (cell.engine !== 'duckdb' && cell.type !== 'python'))

@@ -13,13 +13,22 @@ import {
 } from '@trame/domain'
 import { KernelSession, type KernelLanguage, type KernelResult } from '@trame/kernels'
 import type { ExecutionPort, ProfileExecution, RunnerProfile } from '../runners/application/execution'
+import type { LakeResult } from '@trame/execution-contract'
+import { lake } from '@/lake/storage'
+import {
+  planTableRead,
+  tableResult,
+  type TableRead,
+  type TableReader,
+  type TableSnapshot,
+} from '@/lake/queries'
 import { nativeResult, runCell, previewFile } from './cellRuntime'
 import { linkedFileBlocker } from './linkedSource'
 import { publishOutput } from './resolveFunctions'
 import { checkProfile, interactiveLanguages, usesSession } from '../runners/application/capabilities'
 import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
 import { asTable } from './tabular'
-import { liveNotebook, prepareSql, SqlHistory } from './sqlHistory'
+import { liveNotebook, prepareSql, SqlHistory, versionedSources } from './sqlHistory'
 import type { TableWrite } from './sqlMutation'
 import { executionBlocks, executionPlan, prepareExecution } from './executionPlan'
 import { affectedResults, modifiedWriteTarget, prepareSourceRefresh } from './refreshPlan'
@@ -28,6 +37,7 @@ export type Output = KernelResult & {
   ms: number
   view?: true
   revision?: number
+  lake?: TableSnapshot
   mutation?: Revision['mutation']
   emptySchema?: Revision['emptySchema']
   stale?: boolean
@@ -83,6 +93,7 @@ export class Session {
   private mergeKey = ''
   private mergeAt = 0
   private token = 0
+  private tableRead?: AbortController
 
   constructor(
     doc: Notebook,
@@ -91,6 +102,7 @@ export class Session {
     // Commun aux reprises locales. Un import ou une duplication repart avec
     // une identité distincte, indépendante de l'identifiant du fichier partagé.
     readonly localNotebookId: string = crypto.randomUUID(),
+    private readonly tables: TableReader = lake,
   ) {
     this.sqlHistory = new SqlHistory(doc)
     this.state = { doc, results: {}, log: [], dirty: !example, example, interactive: false }
@@ -143,7 +155,7 @@ export class Session {
   }
   private publish(
     cell: Cell,
-    result: KernelResult,
+    result: KernelResult & { lake?: TableSnapshot },
     ms: number,
     pinned: readonly RevisionInput[] = [],
   ): Output {
@@ -151,8 +163,10 @@ export class Session {
     // Seule cette révision devient une vue. Une prochaine exécution peut tenir en mémoire.
     const published = result.truncated ? { ...cell, view: true as const } : cell
     const { revision } = this.registry.record(published, { ...result, ms }, inputs, {
-      interactive: this.state.interactive && usesSession(cell, this.isolated?.profile),
+      lake: result.lake,
+      interactive: !result.lake && this.state.interactive && usesSession(cell, this.isolated?.profile),
       runner:
+        !result.lake &&
         this.isolated &&
         cell.type !== 'chart' &&
         cell.type !== 'parameter' &&
@@ -160,6 +174,7 @@ export class Session {
           ? this.runner
           : undefined,
     })
+    if (result.lake) this.sqlHistory.remember(result.lake.tableId, result.lake.versions)
     return { ...result, ms, revision, ...(published.view && { view: true }) }
   }
   private publishWrite(
@@ -198,6 +213,38 @@ export class Session {
       },
     }
   }
+  activateVersionedTable(id: string, identity: string, table: LakeResult) {
+    let source = this.state.doc.cells.find((c) => c.id === id)
+    if (!source || !linkedFormat(source) || source.disabled || this.state.running)
+      throw new Error('Rouvrez la table après le calcul pour actualiser les données.')
+    if (source.lakeId && source.lakeId !== identity)
+      throw new Error('Cette liaison désigne une autre table. Vérifiez la source du carnet.')
+    if (table.version !== table.versions[0])
+      throw new Error('Sélectionnez la dernière version de la table.')
+    const current = this.state.results[id]
+    if (this.ready(id) && current.lake?.tableId === identity && current.lake.version === table.version)
+      return
+    if (!source.lakeId) {
+      this.dispatch({ type: 'update', id, patch: { lakeId: identity } })
+      source = this.state.doc.cells.find((c) => c.id === id)!
+    }
+    const result = this.publish(source, tableResult(identity, table), 0)
+    const results = { ...this.invalidate(affectedCells(liveNotebook(this.state.doc), id)), [id]: result }
+    this.set({ results }, this.record('Table versionnée actualisée', id))
+  }
+  lostVersionedTable(id: string, correction = false) {
+    const source = this.state.doc.cells.find((c) => c.id === id)
+    if (!source?.lakeId) return
+    const doc = correction ? liveNotebook(this.state.doc) : this.state.doc
+    const affected = affectedCells(doc, id)
+    if (this.state.running && affected.includes(this.state.running)) this.stop()
+    this.sqlHistory.remember(source.lakeId, [])
+    this.set({ results: this.invalidate(affected) })
+  }
+  restoreLinkedFile(id: string) {
+    if (this.state.running) throw new Error('Attendez la fin du calcul en cours.')
+    this.dispatch({ type: 'update', id, patch: { lakeId: undefined } })
+  }
   hasFile(id: string) {
     return this.files.has(id)
   }
@@ -227,6 +274,10 @@ export class Session {
     )
       throw new Error('Choisissez un fichier ' + (label ?? 'CSV, TSV ou Parquet') + '.')
     const previous = doc.cells.find((c) => c.id === cell.id)
+    if (previous?.lakeId)
+      throw new Error(
+        'Revenez au fichier lié dans l’historique de la table avant de changer de fichier.',
+      )
     if (previous?.disabled || cell.disabled)
       throw new Error('Réactivez la cellule avant de charger un fichier ' + label + '.')
     if (previous && linkedFormat(previous) !== format) {
@@ -394,6 +445,7 @@ export class Session {
         a.type === b.type &&
         a.engine === b.engine &&
         a.view === b.view &&
+        a.lakeId === b.lakeId &&
         a.disabled === b.disabled &&
         linkedFormat(a) === linkedFormat(b) &&
         JSON.stringify(a.bindings) === JSON.stringify(b.bindings) &&
@@ -436,6 +488,21 @@ export class Session {
     )
       return
     const { notebook, event } = applyCommand(doc, cmd)
+    if (cmd.type === 'convert' || (cmd.type === 'update' && 'lakeId' in cmd.patch)) {
+      const before = doc.cells.find((c) => c.id === cmd.id)!
+      const after = notebook.cells.find((c) => c.id === cmd.id)!
+      if (before.lakeId !== after.lakeId) {
+        const pinned = doc.cells.find(
+          (c) =>
+            c.dependsOn.includes(before.id) &&
+            versionedSources(c).some((t) => t.name === before.name && t.revision !== undefined),
+        )
+        if (pinned)
+          throw new Error(
+            'Retirez la version fixe dans « ' + pinned.name + ' » avant de changer de table.',
+          )
+      }
+    }
     if (!metadataOnly(cmd.type)) {
       this.stop()
       this.detachMissing(notebook)
@@ -494,6 +561,7 @@ export class Session {
   stop() {
     if (!this.state.running) return
     this.token++
+    this.tableRead?.abort()
     this.kernels.dispose()
     this.set({ running: undefined }, this.record('Exécution interrompue', this.state.running))
   }
@@ -576,6 +644,23 @@ export class Session {
     }
     return rebuild
   }
+  private async readTable({ source, version, sql }: TableRead) {
+    const controller = new AbortController()
+    this.tableRead = controller
+    try {
+      const result = await this.tables.query(
+        this.localNotebookId + '/' + source.id,
+        source.lakeId,
+        version,
+        sql,
+        sql ? source.name : undefined,
+        controller.signal,
+      )
+      return tableResult(source.lakeId, result)
+    } finally {
+      if (this.tableRead === controller) this.tableRead = undefined
+    }
+  }
   private async execute(target: string | undefined, mode: 'run' | 'preview' | 'refresh') {
     const { doc } = this.state
     if (this.state.running) return
@@ -603,7 +688,7 @@ export class Session {
       if (this.token !== token) return
       const cell = cells.get(id)!
       const reuse = mode === 'refresh' || (id !== target && (target !== undefined || linkedFormat(cell)))
-      if (reuse && this.ready(id) && !rebuild?.has(id)) continue
+      if (reuse && !(full && cell.lakeId) && this.ready(id) && !rebuild?.has(id)) continue
       const native = cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter'
       if (mode === 'preview' && (!native || linkedFormat(cell))) {
         this.set({ running: undefined })
@@ -623,8 +708,9 @@ export class Session {
               cells.get(stale)!.name +
               ' ». Relancez cette entrée ou placez sa lecture après l’écriture.',
           )
+        const table = planTableRead(cell, cells, this.state.results)
         const sql =
-          cell.type === 'sql'
+          !table && cell.type === 'sql'
             ? prepareSql(
                 cell,
                 active.get(id)!,
@@ -635,18 +721,20 @@ export class Session {
                 active,
               )
             : undefined
-        const pending = runCell(
-          sql?.cell ?? cell,
-          cells,
-          this.state.results,
-          this.files,
-          this.kernels,
-          this.state.interactive && usesSession(cell, this.isolated?.profile),
-          sql,
-        )
+        const pending = table
+          ? this.readTable(table)
+          : runCell(
+              sql?.cell ?? cell,
+              cells,
+              this.state.results,
+              this.files,
+              this.kernels,
+              this.state.interactive && usesSession(cell, this.isolated?.profile),
+              sql,
+            )
         const result = 'then' in pending ? await pending : pending
         if (token !== this.token) return
-        if (result.truncated && !sql?.allowPreview)
+        if (result.truncated && !table && !sql?.allowPreview)
           throw new Error('Le moteur a renvoyé un aperçu au lieu du résultat complet.')
         const ms = Math.round(performance.now() - start)
         const results = sql?.write

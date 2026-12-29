@@ -16,6 +16,7 @@ function matches(item: Cell, current: Cell) {
     item.name === current.name &&
     item.engine === current.engine &&
     item.view === current.view &&
+    item.lakeId === current.lakeId &&
     linkedFormat(item) === linkedFormat(current) &&
     item.disabled === current.disabled &&
     item.source === contextSource(current) &&

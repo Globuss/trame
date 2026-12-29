@@ -75,6 +75,27 @@ function rustCompilation(detail: string): Diagnostic {
 
 export function diagnose(cell: Cell, error: unknown): Diagnostic {
   const detail = error instanceof Error ? error.message : ''
+  if (
+    detail.startsWith('Table absente de ce navigateur') ||
+    detail.startsWith('La table d’origine a été remplacée')
+  )
+    return {
+      title: 'Table versionnée indisponible',
+      hint: 'Ouvrez la sauvegarde locale d’origine dans le même navigateur ou vérifiez l’historique de la table en vue Édition.',
+    }
+  if (detail.startsWith('Modifiez la table dans « Historique »'))
+    return {
+      title: 'Table versionnée en lecture seule dans cette cellule',
+      hint: 'Dans la cellule de données, ouvrez « Historique » puis « Remplacer une valeur ».',
+    }
+  if (
+    detail.startsWith('Utilisez une seule version de la table') ||
+    detail.startsWith('Interrogez une seule table versionnée')
+  )
+    return {
+      title: 'Plusieurs sources dans la même requête',
+      hint: 'Interrogez chaque version séparément puis croisez les résultats réduits dans une autre cellule.',
+    }
   if (error instanceof RunnerRequestError) {
     if (error.status === 410) return { title: 'Session interactive expirée', hint: service(410) }
     const title = error.status

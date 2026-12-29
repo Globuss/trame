@@ -4,6 +4,7 @@ import type { Cell, Notebook } from '@trame/domain'
 import { useDrafts } from '@/features/Versions'
 import { blank, examples, makeCell } from '@/lib/templates'
 import { executionBlocks } from '@/lib/executionPlan'
+import { lake } from '@/lake/storage'
 import { Session } from '@/lib/session'
 import type { DraftInfo, LocalVersion } from '@/lib/versions'
 import type { Navigation } from './useNavigation'
@@ -22,6 +23,18 @@ export function useWorkspace(navigation: Navigation) {
       (doc, i) => new Session({ ...doc, cover: exampleCovers[i % exampleCovers.length] }, true),
     ),
   )
+  useEffect(() => {
+    const stops = books.map((book) =>
+      lake.watch(book.localNotebookId, (id, correction) => {
+        if (id) book.lostVersionedTable(id, correction)
+        else
+          for (const cell of book.snapshot().doc.cells) if (cell.lakeId) book.lostVersionedTable(cell.id)
+      }),
+    )
+    return () => {
+      for (const stop of stops) stop()
+    }
+  }, [books])
   const drafts = useDrafts(books)
   const [session, select] = useState(books[0])
   const state = useSyncExternalStore(session.subscribe, session.snapshot)
@@ -30,7 +43,7 @@ export function useWorkspace(navigation: Navigation) {
   const blocks = useMemo(() => executionBlocks(doc), [doc])
   const canRun = doc.cells.some((c) => c.type !== 'markdown' && !blocks.has(c.id))
   const missing = doc.cells.filter(
-    (c) => c.type === 'data' && !c.disabled && !c.source.trim() && !session.hasFile(c.id),
+    (c) => c.type === 'data' && !c.disabled && !c.source.trim() && !c.lakeId && !session.hasFile(c.id),
   )
   const [origin] = useState(() => new SessionOrigin())
 

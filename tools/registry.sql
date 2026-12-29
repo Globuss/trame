@@ -14,6 +14,8 @@ SELECT
     "bytes" AS result_bytes,
     available AS available_at_export,
     mutation,
+    lake.tableId AS lake_table_id,
+    lake.version AS lake_version,
     inputs
 FROM read_json(
     'trame-registre.json',
@@ -31,9 +33,16 @@ FROM read_json(
         'bytes': 'BIGINT',
         'available': 'BOOLEAN',
         'mutation': 'STRUCT(operation VARCHAR, tableId VARCHAR, tableName VARCHAR, previousRevision BIGINT, revision BIGINT, writerId VARCHAR, writerName VARCHAR, writerRevision BIGINT, rows BIGINT)',
+        'lake': 'STRUCT(tableId VARCHAR, version BIGINT)',
         'inputs': 'STRUCT(cellId VARCHAR, revision BIGINT)[]'
     }
 );
+
+-- Les versions DuckLake sont indépendantes des numéros du registre de session.
+CREATE OR REPLACE TEMP VIEW trame_snapshots AS
+SELECT cell_id, cell_name, revision, executed_at, lake_table_id, lake_version
+FROM trame_revisions
+WHERE lake_table_id IS NOT NULL AND lake_version IS NOT NULL;
 
 -- Un reçu et une version de table décrivent la même opération. Ne la compter qu'une fois.
 CREATE OR REPLACE TEMP VIEW trame_writes AS
