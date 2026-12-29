@@ -154,8 +154,8 @@ SQLite reste le choix par défaut. Pour essayer DuckDB, ouvrir **Analyse des ven
 ### Conserver les versions d’un grand fichier avec DuckLake
 
 1. Démarrer avec `npm run trame -- --lake`. Dans le carnet, utiliser **Importer un fichier** et choisir un CSV, TSV ou Parquet lié. Un CSV de 200 Mio est automatiquement lié.
-2. Sous la cellule du fichier, choisir **Versionner** puis **Créer la copie locale**. Le serveur lit le fichier complet une fois et conserve une copie dans un volume Podman. Seules 50 lignes reviennent pour l’aperçu.
-3. Enregistrer le carnet dans **Versions locales** pour retrouver la table depuis le même navigateur et la même adresse. Après une reprise, choisir **Ouvrir la table**. Le fichier d’origine est facultatif pour lire cette copie.
+2. Sous la cellule du fichier, choisir **Conserver une copie** puis **Créer la copie locale**. Le serveur lit le fichier complet une fois et conserve une copie dans un volume Podman. Seules 50 lignes reviennent pour l’aperçu.
+3. Enregistrer le carnet dans **Versions locales** pour retrouver la table depuis le même navigateur et la même adresse. Après une reprise, choisir **Ouvrir la copie**. Le fichier d’origine est facultatif pour lire cette copie.
 4. Dans **Interroger la copie en SQL**, interroger la table `donnees`. Par exemple, pour une colonne nommée « Nature culture », exécuter la requête suivante.
 
 ```sql
@@ -183,6 +183,8 @@ Les cellules SQL ordinaires liées au fichier continuent d’interroger l’orig
 Dans le navigateur, DuckDB accède au fichier dans l’onglet. Avec Podman, le serveur reçoit le fichier entier dès l’aperçu. Le profil Analyse transfère le fichier entier à chaque lecture. Le profil Jupyter réutilise le dernier lot de fichiers envoyé au serveur local pour DuckDB et Python en mode reproductible. Il le libère à la fermeture du carnet ou après 10 minutes d’inactivité. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, cliquer sur **Relier un fichier** dans la cellule source et sélectionner le fichier du même format. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
 
 ### Renommer des colonnes et réutiliser toutes les lignes
+
+**Essai sans fichier de données.** Importer [Ventes simulées](./exemples/ventes-simulees.trame.json) et choisir **Tout exécuter**. Les 50 prix visibles sont inférieurs à 150 000 €. Sur les 100 000 ventes fictives, 50 000 atteignent pourtant 300 000 €. En mode **Application**, déplacer le seuil à 400 000 € puis choisir **Actualiser**. Le résultat passe à 25 000 ventes.
 
 Le [carnet Mutations foncières](./exemples/mutations-foncieres.trame.json) contient une source CSV à relier, une vue et un regroupement. Pour le faire dans un carnet existant, créer une cellule DuckDB appelée `requete`, lier `table_csv` et y écrire le SELECT qui définit les colonnes.
 

@@ -5,6 +5,7 @@ import { runDuckDB } from '../../../../libs/kernels/src/duckdb'
 import { DuckWorker } from '../../../../libs/kernels/src/duckdbWorker.fixture'
 import type { ExecutionPort } from '@/runners/application/execution'
 import { exportRegistry } from './registry-export'
+import { displayValue } from './dynamic'
 import { Session } from './session'
 import { blank, makeCell } from './templates'
 
@@ -36,6 +37,26 @@ function notebook(...cells: Cell[]) {
 describe('Vues DuckDB entre cellules', () => {
   beforeEach(() => vi.stubGlobal('Worker', DuckWorker))
   afterEach(() => vi.unstubAllGlobals())
+
+  it('recalcule le carnet de démonstration sur toutes les ventes quand le seuil change', async () => {
+    const file = new URL('../../../../exemples/ventes-simulees.trame.json', import.meta.url)
+    const { cells } = openNotebook(readFileSync(file, 'utf8')).notebook
+    const { session, output } = notebook(...cells)
+    const [, ventes, seuil, bilan] = cells
+    await session.run()
+    expect(output(ventes).view).toBe(true)
+    expect(output(ventes).value).toHaveLength(50)
+    expect(output(ventes).value).toEqual(
+      Array.from({ length: 50 }, (_, i) => ({ numero: i + 1, prix_eur: 100000 + i * 1000 })),
+    )
+    expect(output(bilan).value).toEqual([{ ventes_retenues: 50000, total: 100000 }])
+    const source = JSON.stringify({ ...JSON.parse(seuil.source), value: 400000 })
+    session.dispatch({ type: 'update', id: seuil.id, patch: { source } })
+    await session.run(bilan.id)
+    const { doc, results } = session.snapshot()
+    expect(output(bilan).value).toEqual([{ ventes_retenues: 25000, total: 100000 }])
+    expect(displayValue(doc, results, 'bilan.ventes_retenues')).toMatch(/^25\s000$/)
+  }, 30000)
 
   it('ouvre le carnet prêt à relier et regroupe les lignes du fichier par nature de mutation', async () => {
     const file = new URL('../../../../exemples/mutations-foncieres.trame.json', import.meta.url)

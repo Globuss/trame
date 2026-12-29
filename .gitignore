@@ -55,6 +55,7 @@ service-account*.json
 !exemples/numpy-typescript.trame.json
 !exemples/remise-versionnee.trame.json
 !exemples/mutations-foncieres.trame.json
+!exemples/ventes-simulees.trame.json
 !exemples/jour-2/commandes.csv
 !exemples/jour-2/suivi.csv
 

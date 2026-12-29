@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "exemple-ventes-simulees",
+  "title": "Combien de ventes atteignent le prix minimum ?",
+  "updatedAt": "2026-12-29T09:35:00.000Z",
+  "cells": [
+    {
+      "id": "guide",
+      "type": "markdown",
+      "name": "guide",
+      "source": "Ces ventes immobilières sont fictives. Lancez **Tout exécuter** puis regardez les prix du premier tableau. Combien de ventes atteignent 300 000 € ?",
+      "dependsOn": []
+    },
+    {
+      "id": "ventes",
+      "type": "sql",
+      "engine": "duckdb",
+      "name": "ventes",
+      "source": "SELECT i + 1 AS numero,\n       100000 + (i % 400) * 1000 AS prix_eur\nFROM range(100000) AS simulation(i)\nORDER BY numero;",
+      "dependsOn": []
+    },
+    {
+      "id": "seuil",
+      "type": "parameter",
+      "name": "seuil",
+      "source": "{\"kind\":\"range\",\"label\":\"Prix minimum en euros\",\"value\":300000,\"min\":100000,\"max\":500000,\"step\":50000}",
+      "dependsOn": []
+    },
+    {
+      "id": "bilan",
+      "type": "sql",
+      "engine": "duckdb",
+      "name": "bilan",
+      "source": "SELECT COUNT(*) FILTER (WHERE prix_eur >= seuil.value) AS ventes_retenues,\n       COUNT(*) AS total\nFROM ventes CROSS JOIN seuil;",
+      "dependsOn": ["ventes", "seuil"]
+    },
+    {
+      "id": "conclusion",
+      "type": "markdown",
+      "name": "conclusion",
+      "source": "**{{bilan.ventes_retenues}} ventes** sur {{bilan.total}} atteignent au moins {{seuil}} €.\n\nPassez en mode **Application**, réglez le prix minimum à **400 000 €** et cliquez sur **Actualiser**. Pourquoi le nombre de ventes change-t-il alors que les premières lignes restent les mêmes ?",
+      "dependsOn": []
+    }
+  ]
+}
