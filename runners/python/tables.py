@@ -1,10 +1,13 @@
 """Accès aux seules entrées attribuées à la cellule."""
 import contextlib
+import os
 import re
 import sqlite3
+import stat
 
 MAX_TABLE_ROWS = 10_000
 PREVIEW_ROWS = 50
+EXPORT_PATH = "/tmp/trame-result.parquet"
 
 
 def identifier(name):
@@ -61,39 +64,62 @@ def relation(db, path):
     )
 
 
-def duckdb_connection(files, formats):
+def duckdb_connection(paths, export=False):
     import duckdb
-    paths = file_paths(files, formats)
     db = duckdb.connect(":memory:", config={
         "threads": 1, "memory_limit": "192MB", "allow_unsigned_extensions": False,
         "allow_community_extensions": False, "autoinstall_known_extensions": False,
         "autoload_known_extensions": False, "enable_object_cache": False,
     })
     db.execute("LOAD parquet")
-    if paths:
-        db.execute("SET allowed_paths = ?", [list(paths.values())])
+    allowed = list(paths.values())
+    if export:
+        allowed.append(EXPORT_PATH)
+    if allowed:
+        db.execute("SET allowed_paths = ?", [allowed])
     db.execute("SET enable_external_access = false; SET lock_configuration = true")
-    for name, path in paths.items():
-        relation(db, path).create_view(name)
     return db
 
 
-def preview_cursor(db, source):
+@contextlib.contextmanager
+def python_inputs(data):
+    inputs = data["inputs"]
+    paths = file_paths(data["files"], data.get("fileFormats", {}))
+    if not paths:
+        yield inputs
+        return
+    if inputs.keys() & paths.keys():
+        raise ValueError("Donnez un nom distinct à chaque entrée Python.")
+    # La connexion doit rester ouverte jusqu'à la fin des lectures paresseuses.
+    with contextlib.closing(duckdb_connection(paths)) as db:
+        yield {**inputs, **{name: relation(db, path) for name, path in paths.items()}}
+
+
+def select_relation(db, source):
     from duckdb import StatementType
 
     statements = db.extract_statements(source)
     if not statements or statements[-1].type != StatementType.SELECT:
-        raise ValueError("Un aperçu nécessite une requête SELECT.")
+        raise ValueError("Une requête SELECT est nécessaire.")
     # Trame peut recréer les vues liées et les schémas de tables vides.
     for prelude in statements[:-1]:
         if prelude.type != StatementType.CREATE or not re.match(
             r'\s*CREATE TEMP (VIEW|TABLE) "', prelude.query, re.IGNORECASE
         ):
-            raise ValueError("Un aperçu nécessite une seule requête SELECT.")
+            raise ValueError("Une seule requête SELECT est autorisée après les vues temporaires.")
         db.execute(prelude)
-    # La ligne témoin distingue une table de 10 000 lignes d'un extrait.
-    # La limite porte uniquement sur la lecture finale, jamais sur une vue liée.
-    return db.sql(statements[-1]).limit(MAX_TABLE_ROWS + 1)
+    return db.sql(statements[-1])
+
+
+def export_relation(rows):
+    # Parquet peut renommer silencieusement les doublons à la relecture.
+    if len({name.casefold() for name in rows.columns}) != len(rows.columns):
+        raise ValueError("Donnez un nom distinct à chaque colonne.")
+    info = os.lstat(EXPORT_PATH)
+    if not stat.S_ISREG(info.st_mode) or info.st_size:
+        raise ValueError("Le fichier de transfert doit être vide.")
+    # Le serveur monte un seul fichier. Aucun fichier voisin ni renommage.
+    rows.write_parquet(EXPORT_PATH, use_tmp_file=False, row_group_size=12288)
 
 
 def table_json(cursor, encode, max_bytes, allow_preview):
@@ -126,16 +152,25 @@ def table_json(cursor, encode, max_bytes, allow_preview):
 def query(data, encode, max_bytes):
     language, source, files = data["language"], data["source"], data["files"]
     allow_preview = data.get("allowPreview") is True
+    export = data.get("exportRelation") is True
+    if export and (language != "duckdb" or allow_preview):
+        raise ValueError("Le transfert nécessite une requête DuckDB complète.")
     if allow_preview and language != "duckdb":
         raise ValueError("Un aperçu nécessite DuckDB.")
     if language == "sql" and files:
         raise ValueError("Les fichiers liés nécessitent DuckDB.")
-    formats = data.get("fileFormats", {})
-    connection = duckdb_connection(files, formats) if language == "duckdb" else sqlite3.connect(":memory:")
+    paths = file_paths(files, data.get("fileFormats", {}))
+    connection = duckdb_connection(paths, export) if language == "duckdb" else sqlite3.connect(":memory:")
     with contextlib.closing(connection) as db:
+        for name, path in paths.items():
+            relation(db, path).create_view(name)
         for name, rows in data["inputs"].items():
             bind_table(db, name, rows)
         if language == "sql":
             db.execute("PRAGMA query_only=ON")
-        cursor = preview_cursor(db, source) if allow_preview else db.execute(source)
+        if export:
+            export_relation(select_relation(db, source))
+            return "null", False
+        # La ligne témoin borne uniquement l'aperçu, jamais le transfert.
+        cursor = select_relation(db, source).limit(MAX_TABLE_ROWS + 1) if allow_preview else db.execute(source)
         return table_json(cursor, encode, max_bytes, allow_preview)

@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, "/opt/trame")
 from standalone import describe
-from tables import query
+from tables import python_inputs, query
 
 os.environ.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", HOME="/tmp")
 LIMIT = 2 * 1024 * 1024
@@ -67,10 +67,11 @@ def execute(data):
     functions = []
     truncated = False
     with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
-        language, source, inputs = data["language"], data["source"], data["inputs"]
-        if language == "python" and not data["files"]:
-            value, functions = python(source, inputs, data.get("pythonFunctions") is True)
-            result = encode(value)
+        language = data["language"]
+        if language == "python" and not data.get("exportRelation"):
+            with python_inputs(data) as inputs:
+                value, functions = python(data["source"], inputs, data.get("pythonFunctions") is True)
+                result = encode(value)
         elif language in ("duckdb", "sql"):
             result, truncated = query(data, encode, LIMIT)
         else:
@@ -88,8 +89,9 @@ def execute(data):
     return '{"value":' + result + ',' + json.dumps(metadata, ensure_ascii=False, separators=(",", ":"))[1:]
 
 
-try:
-    response = execute(json.load(sys.stdin))
-except Exception as error:
-    response = json.dumps({"error": (type(error).__name__ + " : " + str(error))[:1000]})
-sys.stdout.write(response)
+if __name__ == "__main__":
+    try:
+        response = execute(json.load(sys.stdin))
+    except Exception as error:
+        response = json.dumps({"error": (type(error).__name__ + " : " + str(error))[:1000]})
+    sys.stdout.write(response)
