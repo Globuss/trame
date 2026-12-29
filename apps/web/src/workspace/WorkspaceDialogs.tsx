@@ -46,9 +46,17 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
           busy={busy}
           parquet={previous?.parquet}
           delimited={previous?.delimited}
-          linkDelimited={files.linkDelimited}
+          linkDelimited={
+            navigation.appMode && previous?.type === 'data' ? undefined : files.linkDelimited
+          }
           environment={workspace.state.environment}
           replace={previous?.type === 'data' ? previous.name : undefined}
+          empty={
+            previous?.type === 'data' &&
+            !previous.delimited &&
+            !previous.parquet &&
+            /^\s*(?:\[\s*\])?$/.test(previous.source)
+          }
           choose={chooseFile}
           drop={importFile}
           paste={paste}

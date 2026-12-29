@@ -59,7 +59,7 @@ export function CellOutput({
         <p className="text-xs text-muted-foreground">
           {format
             ? 'Aperçu de 50 lignes maximum'
-            : 'CSV, TSV, Excel, JSON, JSON Lines, GeoJSON ou SQLite'}
+            : 'CSV, TSV, Parquet, Excel, JSON, JSON Lines, GeoJSON ou SQLite'}
         </p>
       </div>
     )

@@ -14,6 +14,7 @@ import {
 import { KernelSession, type KernelLanguage, type KernelResult } from '@trame/kernels'
 import type { ExecutionPort, ProfileExecution, RunnerProfile } from '../runners/application/execution'
 import { nativeResult, runCell, previewFile } from './cellRuntime'
+import { linkedFileBlocker } from './linkedSource'
 import { publishOutput } from './resolveFunctions'
 import { checkProfile, interactiveLanguages, usesSession } from '../runners/application/capabilities'
 import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
@@ -225,12 +226,17 @@ export class Session {
     const previous = doc.cells.find((c) => c.id === cell.id)
     if (previous?.disabled || cell.disabled)
       throw new Error('Réactivez la cellule avant de charger un fichier ' + label + '.')
-    if (
-      previous &&
-      linkedFormat(previous) !== format &&
-      (previous.type !== 'markdown' || previous.source)
-    )
-      throw new Error('Choisissez une cellule vide ou une source ' + label + '.')
+    if (previous && linkedFormat(previous) !== format) {
+      if (previous.type === 'data' && !linkedFormat(previous)) {
+        const blocker = linkedFileBlocker(doc, previous)
+        if (blocker)
+          throw new Error(
+            '« ' + blocker.name + ' » utilise ce tableau. Liez le fichier dans une autre cellule.',
+          )
+        if (previous.name !== cell.name) throw new Error('La destination a changé. Relancez l’import.')
+      } else if (previous.type !== 'markdown' || previous.source)
+        throw new Error('Choisissez une cellule vide ou une source ' + label + '.')
+    }
     const token = ++this.token
     this.set({ running: cell.id })
     const start = performance.now()

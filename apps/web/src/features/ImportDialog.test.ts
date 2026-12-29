@@ -93,9 +93,9 @@ describe('Importer des données depuis le carnet', () => {
 
   it('ne suggère que les formats utilisables par la cellule à remplacer', () => {
     const csv = render({ replace: 'ventes' })
-    expect(csv).toContain('CSV, TSV, Excel')
+    expect(csv).toContain('CSV, TSV, Parquet, Excel')
     expect(csv).toContain('JSON')
-    expect(csv).not.toMatch(/Parquet|Jupyter|Markdown/)
+    expect(csv).not.toMatch(/Jupyter|Markdown/)
     const parquet = render({ replace: 'ventes', parquet: true })
     expect(parquet).toContain('Parquet (.parquet)')
     expect(parquet).not.toMatch(/CSV|Excel|Jupyter|Coller un tableau/)
@@ -114,7 +114,11 @@ describe('Importer des données depuis le carnet', () => {
     expect(html).toContain('Lier un CSV ou TSV')
     expect(html).toContain('50 lignes maximum')
     expect(html).toContain('exclu des exports')
-    expect(render({ replace: 'ventes', linkDelimited })).not.toContain('Lier un CSV ou TSV')
+    const empty = render({ replace: 'ventes', empty: true, linkDelimited })
+    expect(empty).toContain('Charger des données dans « ventes »')
+    expect(empty).toContain('Lier un CSV ou TSV')
+    expect(empty).toContain('Au-delà de 5 Mio')
+    expect(empty).not.toContain('Remplacer')
     const environment = {
       id: 'analyse',
       label: 'Analyse',

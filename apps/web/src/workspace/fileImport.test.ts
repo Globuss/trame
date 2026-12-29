@@ -144,7 +144,7 @@ describe('Choix de la destination des données', () => {
     const doc = blank('Exemple', [table])
     const target = { index: 0, replace: table.id }
     expect(acceptedFiles(table)).toBe(
-      '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db',
+      '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db,.parquet',
     )
     const file = new File([serializeNotebook(doc)], 'exemple.json')
     await expect(readImport(file, doc, target)).rejects.toThrow(/carnet Trame/)
@@ -157,7 +157,7 @@ describe('Choix de la destination des données', () => {
     })
   })
 
-  it('réutilise uniquement la note initiale vide pour un fichier Parquet sans conserver son nom', async () => {
+  it('réutilise la note initiale vide ou la table ciblée pour Parquet sans conserver son nom', async () => {
     const file = new File([], 'nom-prive.parquet')
     const note = makeCell('markdown', 'note', '')
     const result = await readImport(file, blank('Exemple', [note]), { index: 5 })
@@ -166,7 +166,10 @@ describe('Choix de la destination des données', () => {
     const table = makeCell('data', 'ventes', '[]')
     const doc = blank('Exemple', [table])
     expect(acceptedFiles({ ...table, parquet: true })).toBe('.parquet')
-    await expect(readImport(file, doc, { index: 0, replace: table.id })).rejects.toThrow(/liaisons/)
+    expect(await readImport(file, doc, { index: 0, replace: table.id })).toMatchObject({
+      kind: 'linked',
+      cell: { id: table.id, name: 'ventes', parquet: true, source: '' },
+    })
   })
 })
 

@@ -30,6 +30,7 @@ export function ImportDialog({
   linkDelimited,
   environment,
   replace,
+  empty,
 }: {
   close: () => void
   choose: () => void
@@ -43,6 +44,7 @@ export function ImportDialog({
   linkDelimited?: () => void
   environment?: RunnerProfile
   replace?: string
+  empty?: boolean
 }) {
   const [csv, setCsv] = useState('')
   const [manual, setManual] = useState(false)
@@ -56,21 +58,21 @@ export function ImportDialog({
   const formats = format
     ? label + ' (.' + format + ')'
     : replace
-      ? 'CSV, TSV, Excel, JSON, GeoJSON ou SQLite'
+      ? 'CSV, TSV, Parquet, Excel, JSON, GeoJSON ou SQLite'
       : undefined
-  const canLink = !replace && linkDelimited && canLinkDelimited
+  const canLink = linkDelimited && canLinkDelimited
   return (
     <ConditionalDialog onClose={close}>
       <DialogContent {...handlers} className={cn(ui.modal, 'rounded-xl max-sm:p-4')}>
         <DialogTitle>
           {replace
-            ? 'Remplacer « ' + replace + ' »'
+            ? (empty ? 'Charger des données dans « ' : 'Remplacer « ') + replace + ' »'
             : manual
               ? 'Coller un tableau'
               : 'Importer un fichier'}
         </DialogTitle>
-        <DialogDescription className={replace ? undefined : 'sr-only'}>
-          {replace
+        <DialogDescription className={replace && !empty ? undefined : 'sr-only'}>
+          {replace && !empty
             ? 'Gardez les noms de colonnes utilisés par les calculs liés.'
             : manual
               ? 'Collez les lignes à importer.'
@@ -149,17 +151,15 @@ export function ImportDialog({
                 )}
               </div>
             )}
-            {(!replace || format) && (
-              <p className="text-cell text-pretty leading-relaxed text-subtle">
-                {!replace &&
-                  (canLinkDelimited
-                    ? 'Au-delà de 5 Mio, les CSV et TSV sont liés automatiquement. '
-                    : 'Pour lier un CSV ou TSV, choisissez le navigateur ou un profil Podman compatible. ')}
-                {environment
-                  ? linkedFileNotice(environment, format)
-                  : 'Les fichiers liés restent dans cet onglet. Avec Podman, le serveur reçoit le fichier complet dès l’aperçu.'}
-              </p>
-            )}
+            <p className="text-cell text-pretty leading-relaxed text-subtle">
+              {!format &&
+                (canLinkDelimited
+                  ? 'Au-delà de 5 Mio, les CSV et TSV sont liés automatiquement. '
+                  : 'Pour lier un CSV ou TSV, choisissez le navigateur ou un profil Podman compatible. ')}
+              {environment
+                ? linkedFileNotice(environment, format)
+                : 'Les fichiers liés restent dans cet onglet. Avec Podman, le serveur reçoit le fichier complet dès l’aperçu.'}
+            </p>
             <details className="border-t pt-2 text-ui text-subtle [&_h3]:mt-3 [&_h3]:font-medium [&_h3]:text-heading [&_p]:mt-1 [&_p]:leading-relaxed">
               <Summary className="text-heading">Formats et limites</Summary>
               {!format && (
@@ -179,20 +179,16 @@ export function ImportDialog({
                   </p>
                 </>
               )}
-              {(!replace || format) && (
-                <>
-                  <h3>{label ? 'Fichier ' + label + ' lié' : 'Fichiers liés'}</h3>
-                  <p>
-                    {format
-                      ? 'Pour remplacer cette source, choisissez un autre fichier ' + label + '. '
-                      : 'Les fichiers Parquet sont toujours liés. Vous pouvez aussi lier un CSV ou TSV de 5 Mio ou moins. '}
-                    {!parquet &&
-                      'Pour les fichiers texte, utilisez UTF-8 avec les noms de colonnes en première ligne. '}
-                    DuckDB affiche un aperçu de 50 lignes maximum et interroge le fichier complet. Le
-                    fichier est exclu des exports. Reliez-le à chaque réouverture.
-                  </p>
-                </>
-              )}
+              <h3>{label ? 'Fichier ' + label + ' lié' : 'Fichiers liés'}</h3>
+              <p>
+                {format
+                  ? 'Pour remplacer cette source, choisissez un autre fichier ' + label + '. '
+                  : 'Les fichiers Parquet sont toujours liés. Vous pouvez aussi lier un CSV ou TSV de 5 Mio ou moins. '}
+                {!parquet &&
+                  'Pour les fichiers texte, utilisez UTF-8 avec les noms de colonnes en première ligne. '}
+                DuckDB affiche un aperçu de 50 lignes maximum et interroge le fichier complet. Le fichier
+                est exclu des exports. Reliez-le à chaque réouverture.
+              </p>
               {!replace && (
                 <>
                   <h3>Markdown</h3>

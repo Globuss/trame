@@ -1,6 +1,7 @@
 import { linkedFormat, linkedLabel, type Cell, type Notebook, type Command } from '@trame/domain'
 import { linkedFileFormat } from '@trame/execution-contract'
 import { maxUploadBytes } from '@/lib/tableBounds'
+import { linkedFileBlocker } from '@/lib/linkedSource'
 import { isNoteImage, noteImageAccept, readNoteImage } from '@/lib/noteImages'
 import type { ImportedTable, ImportReader, Inspection } from '@/imports/contract'
 import { freshName, makeCell } from '@/lib/templates'
@@ -8,16 +9,16 @@ import { emptyNote, isNewNote } from './cellPlans'
 
 export type UploadTarget = { index: number; replace?: string; pastedSource?: string }
 type FileContents =
-  | { kind: 'linked'; cell: Cell; index: number }
+  | { kind: 'linked'; cell: Cell; index: number; beside?: { table: string; consumer: string } }
   | { kind: 'image'; note: Awaited<ReturnType<typeof readNoteImage>> }
   | Inspection
 
-const dataFormats = '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db'
+const dataFormats = '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db,.parquet'
 export function acceptedFiles(previous?: Cell) {
   const format = linkedFormat(previous)
   if (format) return '.' + format
   if (previous?.type === 'data') return dataFormats
-  return [dataFormats, '.md,.markdown', '.ipynb', '.parquet', noteImageAccept].join(',')
+  return [dataFormats, '.md,.markdown', '.ipynb', noteImageAccept].join(',')
 }
 
 export async function readImport(
@@ -43,25 +44,27 @@ export async function readImport(
     /\.parquet$/i.test(file.name) ||
     (delimited && (linkDelimited || file.size > maxUploadBytes))
   ) {
-    if (previous?.type === 'data' && !expected)
-      throw new Error(
-        'Importez ce fichier dans une nouvelle cellule pour conserver les liaisons existantes. Une table intégrée et un fichier lié utilisent des moteurs différents.',
-      )
     if (target.pastedSource !== undefined)
       throw new Error(
         'Enregistrez ce tableau dans un fichier CSV ou TSV puis déposez-le dans le carnet.',
       )
-    const empty = previous ?? emptyNote(doc)
-    const source = makeCell('data', freshName(doc, 'table_' + format), '')
-    const cell: Cell =
-      expected && previous
-        ? previous
-        : {
-            ...source,
-            id: empty?.id ?? source.id,
-            ...(format === 'parquet' ? { parquet: true } : { delimited: format }),
-          }
-    return { kind: 'linked', cell, index: Math.min(doc.cells.length, target.index) }
+    const index = Math.min(doc.cells.length, target.index)
+    if (expected && previous) return { kind: 'linked', cell: previous, index }
+    const blocker = previous && linkedFileBlocker(doc, previous)
+    const targetCell = blocker ? undefined : (previous ?? emptyNote(doc))
+    const name = targetCell?.type === 'data' ? targetCell.name : freshName(doc, 'table_' + format)
+    const cell = makeCell('data', name, '')
+    if (targetCell) cell.id = targetCell.id
+    if (format === 'parquet') cell.parquet = true
+    else cell.delimited = format
+    if (previous && blocker)
+      return {
+        kind: 'linked',
+        cell,
+        index: doc.cells.indexOf(previous) + 1,
+        beside: { table: previous.name, consumer: blocker.name },
+      }
+    return { kind: 'linked', cell, index }
   }
   if (isNoteImage(file)) {
     if (previous && previous.type !== 'markdown')

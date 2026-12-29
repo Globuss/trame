@@ -16,6 +16,85 @@ import { LocalReader } from '@/imports/reader'
 import { acceptedFiles, readImport } from './fileImport'
 import { planInsertion } from './cellPlans'
 
+function largeCsv() {
+  const file = new File(['nature\nL'], 'prive.csv')
+  Object.defineProperty(file, 'size', { value: 200 * 1024 * 1024 })
+  return file
+}
+
+it.each(['', '[]', '[{"produit":"A","ventes":10}]'])(
+  'charge un CSV de 200 Mio sur place dans une cellule Données de contenu %j',
+  async (source) => {
+    const data = makeCell('data', 'ventes', source)
+    const doc = blank('Carnet', [data])
+    const file = largeCsv()
+    const reader = new LocalReader()
+    const opened = vi.spyOn(reader, 'open')
+    const result = await readImport(file, doc, { index: 0, replace: data.id }, reader)
+    expect(opened).not.toHaveBeenCalled()
+    if (result.kind !== 'linked') throw new Error('Une liaison est attendue.')
+    expect(result.beside).toBeUndefined()
+    const run = vi.fn(async () => ({ value: [{ nature: 'L' }], stdout: '' }))
+    const session = new Session(doc, false, { run, dispose: vi.fn() })
+    await session.attachFile(result.cell, file, result.index)
+    expect(session.snapshot().doc.cells).toEqual([{ ...data, source: '', delimited: 'csv' }])
+    expect(session.linkedFile(data.id)).toBe(file)
+    expect(serializeNotebook(session.snapshot().doc)).not.toMatch(/prive|nature|produit/)
+    session.undo()
+    expect(session.snapshot().doc.cells).toEqual([data])
+    expect(session.hasFile(data.id)).toBe(false)
+  },
+)
+
+it('garde la table et ses résultats si le fichier échoue, puis relie la lecture DuckDB au fichier complet', async () => {
+  const { cell: data } = planInsertion({ doc: blank(), results: {} }, 'data', 0)
+  const query = makeCell('sql', 'compte', 'SELECT count(*) FROM ' + data.name, [data.id])
+  query.engine = 'duckdb'
+  const doc = blank('Test', [data, query])
+  const file = largeCsv()
+  const result = await readImport(file, doc, { index: 0, replace: data.id }, new LocalReader())
+  if (result.kind !== 'linked') throw new Error('Une liaison est attendue.')
+  expect(result.beside).toBeUndefined()
+  const run = vi.fn(async () => ({ value: [{ n: 42 }], stdout: '' }))
+  const session = new Session(doc, false, { run, dispose: vi.fn() })
+  await session.run(query.id)
+  const before = session.snapshot()
+  run.mockRejectedValueOnce(new Error('CSV invalide'))
+  await expect(session.attachFile(result.cell, file, 0)).rejects.toThrow('CSV invalide')
+  expect(session.snapshot().doc).toBe(before.doc)
+  expect(session.snapshot().results).toBe(before.results)
+  expect(session.hasFile(data.id)).toBe(false)
+  await session.attachFile(result.cell, file, 0)
+  expect(session.snapshot().results[query.id].stale).toBe(true)
+  await session.run(query.id)
+  expect(run).toHaveBeenLastCalledWith('duckdb', query.source, {}, false, undefined, {
+    [data.name]: file,
+  })
+})
+
+it.each([
+  ['sqlite', 'SELECT * FROM ventes'],
+  ['duckdb', 'UPDATE ventes SET prix = 10'],
+  ['duckdb', 'SELECT * FROM ventes@v1'],
+  ['python', 'len(ventes)'],
+] as const)('propose une cellule voisine sans modifier les entrées de %s (%s)', async (engine, sql) => {
+  const data = makeCell('data', 'ventes', '')
+  const consumer = makeCell(engine === 'python' ? 'python' : 'sql', 'calcul', sql, [data.id])
+  if (engine !== 'python') consumer.engine = engine
+  const doc = blank('Test', [data, consumer])
+  const file = largeCsv()
+  const result = await readImport(file, doc, { index: 0, replace: data.id }, new LocalReader())
+  if (result.kind !== 'linked') throw new Error('Une liaison est attendue.')
+  expect(result.beside).toEqual({ table: 'ventes', consumer: 'calcul' })
+  expect(result.cell.id).not.toBe(data.id)
+  const run = vi.fn(async () => ({ value: [{ nature: 'L' }], stdout: '' }))
+  const session = new Session(doc, false, { run, dispose: vi.fn() })
+  await expect(session.attachFile({ ...data, delimited: 'csv' }, file, 0)).rejects.toThrow('calcul')
+  expect(run).not.toHaveBeenCalled()
+  await session.attachFile(result.cell, file, result.index)
+  expect(session.snapshot().doc.cells).toEqual([data, result.cell, consumer])
+})
+
 it.each(['csv', 'tsv'] as const)(
   'lie directement un %s de 200 Mio et réserve l’aperçu à l’affichage',
   async (format) => {
@@ -96,9 +175,12 @@ it('propose la liaison sur demande pour un petit CSV et conserve le chemin inté
     cell: { delimited: 'csv' },
   })
   const data = makeCell('data', 'valeurs', '[]')
-  await expect(
-    readImport(file, blank('Test', [data]), { index: 0, replace: data.id }, reader, true),
-  ).rejects.toThrow(/liaisons/)
+  expect(
+    await readImport(file, blank('Test', [data]), { index: 0, replace: data.id }, reader, true),
+  ).toMatchObject({
+    kind: 'linked',
+    cell: { id: data.id, name: data.name, delimited: 'csv', source: '' },
+  })
   const csv: Cell = { ...data, source: '', delimited: 'csv' }
   const other = new File(['a\n1'], 'valeurs.tsv')
   await expect(

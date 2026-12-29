@@ -168,8 +168,9 @@ Les cellules SQL ordinaires liées au fichier continuent d’interroger l’orig
 
 ### Interroger un gros CSV, un TSV ou un fichier Parquet
 
-1. Dans **Importer un fichier**, déposer le fichier. Au-delà de 5 Mio, Trame lie automatiquement les CSV et TSV. Pour un fichier plus petit, choisir **Lier un CSV ou TSV** pour éviter de l’intégrer au carnet. Les fichiers Parquet sont toujours liés.
+1. Utiliser **Charger un fichier** dans une cellule Données ou **Importer un fichier** dans la barre latérale. Au-delà de 5 Mio, Trame lie automatiquement les CSV et TSV. Pour un fichier plus petit, choisir **Lier un CSV ou TSV** pour éviter de l’intégrer au carnet. Les fichiers Parquet sont toujours liés.
 2. Vérifier les titres et les premières valeurs dans l’aperçu de 50 lignes au maximum. Pour les fichiers texte, utiliser de l’UTF-8 sans compression, avec les noms de colonnes en première ligne. DuckDB détecte le séparateur des CSV et utilise la tabulation pour les TSV. Les types sont déduits d’un échantillon.
+   Une cellule Données remplacée garde son nom et sa position. Si une cellule a besoin du tableau intégré, par exemple pour le modifier ou lire une version précise, Trame propose en mode Édition de lier le fichier juste en dessous en conservant le tableau et ses calculs.
 3. Sous l’aperçu, choisir **Interroger en SQL**, puis **Nombre de lignes** et **Créer et exécuter**. DuckDB interroge le fichier entier. Pour une source nommée `table_csv`, la requête est `SELECT COUNT(*) AS lignes FROM table_csv`.
 4. Pour croiser ce fichier avec un autre tableau, saisir `@` après `JOIN` et préciser la clé de jointure. Utiliser une somme, un regroupement, un filtre ou `LIMIT` pour contenir le résultat dans les 2 Mio d’une cellule. Le résultat peut alimenter un graphique ou un autre calcul.
 

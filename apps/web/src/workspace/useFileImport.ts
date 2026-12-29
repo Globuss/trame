@@ -23,7 +23,13 @@ export type FileImport = ReturnType<typeof useFileImport>
 
 export function useFileImport(
   workspace: Pick<Workspace, 'session' | 'state' | 'openImported' | 'run'>,
-  { jump, setOverlay, close, overlay }: Pick<Navigation, 'jump' | 'setOverlay' | 'close' | 'overlay'>,
+  {
+    jump,
+    setOverlay,
+    close,
+    overlay,
+    appMode,
+  }: Pick<Navigation, 'jump' | 'setOverlay' | 'close' | 'overlay' | 'appMode'>,
 ) {
   const {
     session,
@@ -194,9 +200,15 @@ export function useFileImport(
         return
       }
       if (result.kind === 'linked') {
-        const { cell, index } = result
+        const { cell, index, beside } = result
         const { environment } = session.snapshot()
         const label = linkedLabel(cell)
+        if (beside && appMode)
+          throw new Error(
+            '« ' +
+              beside.consumer +
+              ' » attend un tableau intégré. Choisissez un CSV ou TSV de 5 Mio maximum ou passez en mode Édition pour lier ce fichier séparément.',
+          )
         if (cell.delimited && environment && !environment.csvFiles)
           throw new Error(
             'Ce profil ne lit pas les CSV et TSV liés. Utilisez le navigateur ou un profil Podman à jour.',
@@ -220,23 +232,34 @@ export function useFileImport(
               ' ». Les requêtes SQL lisent le fichier entier.',
           )
         }
-        if (!environment) return attach(ticket)
+        if (!environment && !beside) return attach(ticket)
 
         const size = file.size / (1024 * 1024)
         const volume =
           size < 0.01 ? 'moins de 0,01' : size.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
-        setOverlay({
-          title: 'Envoyer le fichier ' + label + ' au serveur local ?',
-          description:
-            'Pour afficher un aperçu avec le profil Podman « ' +
+        const transfer = environment
+          ? 'Pour afficher un aperçu avec le profil Podman « ' +
             environment.label +
             ' », Trame enverra une copie temporaire du fichier complet (' +
             volume +
             ' Mio). ' +
             (environment.reuseParquet
               ? 'Le serveur pourra réutiliser cette copie pour les prochains calculs.'
-              : 'Chaque nouvelle lecture avec Podman renverra le fichier complet.'),
-          confirm: 'Envoyer et lier',
+              : 'Chaque nouvelle lecture avec Podman renverra le fichier complet.')
+          : ''
+        setOverlay({
+          title: beside
+            ? 'Lier le fichier ' + label + ' dans une nouvelle cellule ?'
+            : 'Envoyer le fichier ' + label + ' au serveur local ?',
+          description: beside
+            ? '« ' +
+              beside.consumer +
+              ' » a besoin du tableau intégré « ' +
+              beside.table +
+              ' ». Trame le gardera intact et ajoutera le fichier juste en dessous. ' +
+              transfer
+            : transfer,
+          confirm: environment ? 'Envoyer et lier' : 'Ajouter en dessous',
           action: () => {
             // Un nouvel import ou un changement de session invalide cette confirmation.
             if (request.current !== ticket) return
