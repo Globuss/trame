@@ -12,6 +12,25 @@ function notebook() {
 }
 
 describe('Limiter le rendu aux cellules concernées', () => {
+  it('actualise les suggestions après le passage en vue sans propager son texte SQL', () => {
+    const doc = notebook()
+    const select = createCellContext()
+    const query = doc.cells[1]
+    const table = applyCommand(doc, {
+      type: 'update',
+      id: query.id,
+      patch: { engine: 'duckdb' },
+    }).notebook
+    const before = select(table)
+    const view = applyCommand(table, {
+      type: 'update',
+      id: query.id,
+      patch: { view: true },
+    }).notebook
+    expect(select(view)).not.toBe(before)
+    expect(select(view).links.byId.get(query.id)).toMatchObject({ view: true, source: '' })
+  })
+
   it('conserve le graphe et les 499 lignes intactes à chaque saisie SQL', () => {
     const input = notebook()
     for (let i = input.cells.length; i < 500; i++)

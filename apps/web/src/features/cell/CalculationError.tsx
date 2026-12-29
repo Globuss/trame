@@ -1,7 +1,16 @@
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, Table2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { Output } from '@/lib/session'
 
-export function CalculationError({ output, reading }: { output: Output; reading: boolean }) {
+export function CalculationError({
+  output,
+  reading,
+  onEnableView,
+}: {
+  output: Output
+  reading: boolean
+  onEnableView?: () => void
+}) {
   if (!output.error || output.stale) return null
   return (
     <div
@@ -16,10 +25,17 @@ export function CalculationError({ output, reading }: { output: Output; reading:
         <p className="mt-1 text-cell text-subtle">
           {output.diagnostic?.hint ?? 'Consultez la cellule en vue Édition.'}
         </p>
-        {!reading && (
-          <pre className="mt-2 max-h-64 overflow-auto rounded-md border border-negative/15 bg-background/70 px-3 py-2 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground">
-            {output.error}
-          </pre>
+        {!reading && output.diagnostic?.viewSuggested && onEnableView ? (
+          <Button type="button" className="mt-2" size="sm" onClick={onEnableView}>
+            <Table2 />
+            Utiliser comme vue
+          </Button>
+        ) : (
+          !reading && (
+            <pre className="mt-2 max-h-64 overflow-auto rounded-md border border-negative/15 bg-background/70 px-3 py-2 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground">
+              {output.error}
+            </pre>
+          )
         )}
       </div>
     </div>

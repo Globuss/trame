@@ -435,6 +435,9 @@ function Comparison({
         )}
         {table && before?.stdout !== after?.stdout && <small>Texte affiché modifié</small>}
         {linkedLabel(c) && <small>Aperçu {linkedLabel(c)} limité aux 50 premières lignes.</small>}
+        {(c.view || before?.view || after?.view) && (
+          <small>Comparaison des aperçus de la vue, limités à 50 lignes.</small>
+        )}
       </Tile>
       {table && <TableComparison diff={table} name={c.name} choose={choose} />}
     </>

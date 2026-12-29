@@ -135,14 +135,18 @@ type Current = () => Props
 
 function referenceOption(current: Current, target: Cell, explicit: boolean): Completion {
   const { cell } = current()
-  const format = linkedLabel(target)
+  const format = target.view ? 'Vue DuckDB' : linkedLabel(target)
   return {
     label: (explicit ? '@' : '') + target.name,
     detail:
       format && cell.type === 'python'
         ? format + ' avec Python Jupyter'
         : (format ?? types[target.type]) +
-          (target.disabled ? ' (désactivée)' : revision(current().outputs?.[target.id])),
+          (target.disabled
+            ? ' (désactivée)'
+            : target.view
+              ? ''
+              : revision(current().outputs?.[target.id])),
     type: 'variable',
     boost: 15,
     apply(view, completion, from, to) {
@@ -237,7 +241,9 @@ function sqlCompletions(
     const prefix = ambiguous && !qualifier ? sqlIdentifier(alias) + '.' : ''
     return {
       label: name,
-      detail: 'Colonne de ' + table.name + revision(outputs?.[table.id]),
+      detail: table.view
+        ? 'Colonne de la vue ' + table.name
+        : 'Colonne de ' + table.name + revision(outputs?.[table.id]),
       type: 'property',
       apply: prefix + sqlIdentifier(name),
     }
@@ -387,7 +393,9 @@ function notebookCompletions(current: () => Props): CompletionSource {
     if (offset > 0 && ctx.state.sliceDoc(offset - 1, offset) === '.') return null
     if (!word && !ctx.explicit) return null
     const options = doc.cells
-      .filter((target) => !functionInputs.has(target.id) && cell.dependsOn.includes(target.id))
+      .filter(
+        (target) => !target.view && !functionInputs.has(target.id) && cell.dependsOn.includes(target.id),
+      )
       .map((target) => referenceOption(current, target, false))
     options.push(...functionCompletions(current, { kind: 'word', query: word?.text ?? '' }))
     return options.length ? { from: offset, options } : null

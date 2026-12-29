@@ -63,7 +63,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         }
       >
         <Glyph type={cell.type} />
-        {isMd && autoFocus ? 'Texte' : (format ?? types[cell.type])}
+        {isMd && autoFocus ? 'Texte' : cell.view ? 'Vue SQL' : (format ?? types[cell.type])}
         {cell.type === 'sql' && (
           <span className="shrink-0 text-caption font-normal text-muted-foreground">
             {sqlEngines[cell.engine ?? 'sqlite']}

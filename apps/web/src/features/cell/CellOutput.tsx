@@ -19,6 +19,7 @@ const RenderedOutput = memo(
     before.reading === after.reading &&
     before.cell.name === after.cell.name &&
     before.cell.type === after.cell.type &&
+    before.cell.view === after.cell.view &&
     linkedFormat(before.cell) === linkedFormat(after.cell) &&
     before.onEdit === after.onEdit &&
     before.onSql === after.onSql &&
@@ -95,6 +96,19 @@ export function CellOutput({
               : 'Le fichier reste lié à cet onglet.'}
           </p>
         )}
+        {(out.view || (cell.view && ready)) && (
+          <p className="border-t px-4 py-2 text-cell wrap-anywhere text-subtle">
+            Aperçu de la vue limité à 50 lignes.
+            {!reading && ready && (
+              <>
+                {' '}
+                Pour compter toutes les lignes dans une autre cellule SQL, tapez{' '}
+                <code className="text-heading">SELECT COUNT(*) FROM</code> puis choisissez{' '}
+                <code className="text-heading">@{cell.name}</code> dans les suggestions.
+              </>
+            )}
+          </p>
+        )}
         <RenderedOutput
           output={out}
           reading={reading}
@@ -111,7 +125,7 @@ export function CellOutput({
           cell={cell}
           onEdit={isData && !format && !modified && ready && !reading ? updateTable : undefined}
           onSql={reading || !ready || running ? undefined : onSql}
-          onChart={reading || !ready || format ? undefined : onChart}
+          onChart={reading || !ready || format || cell.view || out.view ? undefined : onChart}
         />
         {modified && !reading && (
           <div className="flex items-center gap-2 border-t px-4 py-2 text-xs text-subtle">

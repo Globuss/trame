@@ -2,6 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { linkedFormat, linkedLabel, type Cell } from '@trame/domain'
 import * as ui from '@/components/ui/notebook'
 import type { Session } from '@/lib/session'
+import { isSqlPreview } from '@/lib/sql-query'
 import { Glyph } from '../Common'
 import { SqlEngineField, type SqlEngine } from '../QueryDialog'
 import { ChartFields } from './ChartFields'
@@ -28,7 +29,9 @@ export function CellSettings({
   const [selection, setDeps] = useState<string[]>()
   const deps = selection ?? cell.dependsOn
   const [preferred, setEngine] = useState<SqlEngine>()
-  const requiresDuckDB = doc.cells.some((c) => linkedFormat(c) && deps.includes(c.id))
+  const [asView, setAsView] = useState<boolean>()
+  const view = asView ?? !!cell.view
+  const requiresDuckDB = doc.cells.some((c) => isSqlPreview(c) && deps.includes(c.id))
   const engine = requiresDuckDB ? 'duckdb' : (preferred ?? cell.engine ?? 'sqlite')
   const [config, setConfig] = useState(() => readConfig(cell))
   const options = useMemo(() => eligibleSources(doc, cell), [doc, cell])
@@ -50,7 +53,7 @@ export function CellSettings({
         save({
           name: name.trim(),
           dependsOn: deps,
-          ...(sql ? { engine } : {}),
+          ...(sql ? { engine, view: engine === 'duckdb' && view ? true : undefined } : {}),
           ...(chart ? { source: JSON.stringify(config) } : {}),
         })
       }}
@@ -82,6 +85,23 @@ export function CellSettings({
         )}
       </div>
       <RenameImpact cell={cell} session={session} name={name} />
+      {sql && engine === 'duckdb' && (
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-input bg-background px-3 py-2.5 transition-colors hover:border-ring has-checked:border-ring/50 has-checked:bg-active">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0"
+            checked={view}
+            onChange={(event) => setAsView(event.target.checked)}
+          />
+          <span>
+            <span className="block font-medium text-heading">Utiliser comme vue</span>
+            <span className="mt-0.5 block text-cell text-subtle">
+              Écrivez un seul SELECT. Les cellules DuckDB liées liront toutes les lignes de la vue.
+              L’aperçu en affiche 50 au maximum.
+            </span>
+          </span>
+        </label>
+      )}
       {!chart && cell.type !== 'data' && !note && (
         <InputChoices cell={cell} options={options} deps={deps} setDeps={setDeps} />
       )}
@@ -90,6 +110,8 @@ export function CellSettings({
 }
 
 function inputHint(type: Cell['type'], options: Cell[]) {
+  if (type === 'sql' && options.some((c) => c.view))
+    return 'Après FROM, tapez @ et sélectionnez une vue pour interroger toutes ses lignes avec DuckDB.'
   if (type === 'sql')
     return 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
   if (type === 'python' && options.some((c) => linkedFormat(c)))
@@ -136,6 +158,11 @@ function InputChoices({
               />
               <Glyph type={c.type} />
               {c.name}
+              {c.view && (
+                <span className={ui.muted}>
+                  {cell.type === 'sql' ? 'Vue DuckDB' : 'Vue DuckDB (SQL uniquement)'}
+                </span>
+              )}
               {linkedFormat(c) && <span className={ui.muted}>{linkedLabel(c)}</span>}
               {cell.bindings?.some((b) => b.cellId === c.id) && (
                 <span className={ui.muted}>

@@ -1,11 +1,12 @@
 import { toast } from 'sonner'
-import { linkedFormat, sqlMutationTarget, type Cell, type Command } from '@trame/domain'
+import { sqlMutationTarget, type Cell, type Command } from '@trame/domain'
+import { isSqlPreview } from '@/lib/sql-query'
 import { asError, type Session } from '@/lib/session'
 import { readConfig, type ChartConfig } from './settings'
 
 type Binding = NonNullable<Cell['bindings']>[number]
 type CellSession = Pick<Session, 'snapshot' | 'dispatch' | 'run' | 'previewChart' | 'stop'>
-export type SettingsPatch = Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'engine'>>
+export type SettingsPatch = Partial<Pick<Cell, 'source' | 'name' | 'dependsOn' | 'engine' | 'view'>>
 
 function reportError(error: unknown) {
   toast.error(asError(error))
@@ -64,7 +65,7 @@ export function cellCommands(
         current.type === 'sql' &&
         current.engine !== 'duckdb' &&
         input &&
-        (linkedFormat(input) || sqlMutationTarget(current.source)?.name === input.name)
+        (isSqlPreview(input) || sqlMutationTarget(current.source)?.name === input.name)
       if (!duckdb && dependsOn === current.dependsOn) return
       send({
         type: 'update',
@@ -89,6 +90,7 @@ export function cellCommands(
       (name === undefined || name === cell.name) &&
       (source === undefined || source === cell.source) &&
       (engine === undefined || engine === (cell.engine ?? 'sqlite')) &&
+      (!Object.hasOwn(patch, 'view') || patch.view === cell.view) &&
       (!dependsOn ||
         (dependsOn.length === cell.dependsOn.length &&
           dependsOn.every((id, i) => cell.dependsOn[i] === id)))
@@ -98,6 +100,28 @@ export function cellCommands(
     session.dispatch({ type: 'update', id: cell.id, patch })
     if (cell.type === 'chart') void preview()
     if (!blocked && cell.type === 'parameter') void session.run(cell.id).catch(reportError)
+  }
+
+  function enableView(run: () => void) {
+    const { doc, running } = session.snapshot()
+    const current = doc.cells.find((c) => c.id === cell.id)
+    if (
+      blocked ||
+      running ||
+      current?.type !== 'sql' ||
+      current.engine !== 'duckdb' ||
+      current.disabled ||
+      current.view ||
+      current.source !== cell.source
+    )
+      return
+    try {
+      saveSettings({ view: true })
+      // Conserver les vérifications de confiance et de profil du carnet.
+      run()
+    } catch (error) {
+      reportError(error)
+    }
   }
 
   function chooseChartKind(kind: ChartConfig['kind']) {
@@ -123,6 +147,7 @@ export function cellCommands(
     reference,
     unlink,
     saveSettings,
+    enableView,
     chooseChartKind,
   }
 }

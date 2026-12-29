@@ -2,14 +2,14 @@ import { FunctionCalls } from './FunctionCalls'
 import * as ui from '@/components/ui/notebook'
 import { useDeferredValue, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowUpRight, Copy, Database, ChevronRight, List, Search } from 'lucide-react'
-import { linkedFormat, linkedLabel, type Cell, type RevisionInput } from '@trame/domain'
+import { linkedLabel, type Cell, type RevisionInput } from '@trame/domain'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { type Session } from '@/lib/session'
 import { ColumnProfile } from './ColumnProfile'
 import { types } from '@/lib/templates'
 import { asTable } from '@/lib/tabular'
-import { sqlVersionDate } from '@/lib/sql-query'
+import { isQueryVersion, isSqlPreview, sqlVersionDate } from '@/lib/sql-query'
 import { DataTable } from './table/DataTable'
 import { Glyph, IconButton } from './Common'
 import { PanelFrame } from './PanelFrame'
@@ -70,9 +70,8 @@ export function Explorer({
     [value, rows],
   )
   const fixed = !!selected?.revision || !valid
-  const format = linkedLabel(version)
-  const canQuery =
-    cell && (fixed ? version?.available && version.tabular && !format && !linkedFormat(cell) : valid)
+  const format = version?.view ? 'de la vue DuckDB' : linkedLabel(version)
+  const canQuery = cell && (fixed ? isQueryVersion(version) && !isSqlPreview(cell) : valid)
   const showInput = (input: RevisionInput, context?: { label: string; name: string }) => {
     const source = registry.get(input.cellId, input.revision)
     return (
@@ -286,7 +285,14 @@ export function Explorer({
                               : 'Interroger en SQL'}
                           </Button>
                         )}
-                        {fixed && format && (
+                        {version.view && (
+                          <span className={ui.muted}>
+                            {fixed
+                              ? 'Seul l’aperçu de cette exécution est conservé. Pour interroger la vue entière, utilisez son résultat actuel.'
+                              : 'DuckDB interroge la vue entière. Les statistiques et le téléchargement portent sur l’aperçu.'}
+                          </span>
+                        )}
+                        {fixed && format && !version.view && (
                           <span className={ui.muted}>
                             Seul l’aperçu est conservé. Pour le fichier complet, choisissez le dernier
                             résultat.
@@ -298,7 +304,15 @@ export function Explorer({
                               size="sm"
                               variant="outline"
                               disabled={!!running}
-                              onClick={() => copy(version.name + '_v' + version.revision, rows)}
+                              onClick={() =>
+                                copy(
+                                  version.name +
+                                    (version.view ? '_apercu' : '') +
+                                    '_v' +
+                                    version.revision,
+                                  rows,
+                                )
+                              }
                             >
                               <Copy /> {format ? 'Copier l’aperçu' : 'Copier dans le carnet'}
                             </Button>

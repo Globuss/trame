@@ -9,6 +9,23 @@ const table = makeCell('data', 'ventes', JSON.stringify(rows))
 const parquet = { ...makeCell('data', 'archive', ''), parquet: true as const }
 
 describe('Préparation des cellules dans le carnet', () => {
+  it('lie directement une vue en DuckDB et ne trace jamais son aperçu', () => {
+    const view = makeCell('sql', 'archive', 'SELECT * FROM ventes')
+    view.view = true
+    view.engine = 'duckdb'
+    const query = makeCell('sql', 'total', 'SELECT COUNT(*) FROM archive', [view.id])
+    const state = { doc: blank('Analyse', [view, query]), results: { [view.id]: output } }
+    expect(planInsertion(state, 'sql', 1).cell).toMatchObject({
+      engine: 'duckdb',
+      dependsOn: [view.id],
+      source: 'SELECT * FROM "archive" LIMIT 10;',
+    })
+    expect(planInsertion(state, 'chart', 1).cell.dependsOn).toEqual([])
+    expect(planInsertion(state, 'chart', 1, view).preview).toBe(false)
+    expect(planConversion(state, query, 'chart', '').command.dependsOn).toEqual([])
+    expect(planConversion(state, query, 'python', '').command.dependsOn).toEqual([])
+  })
+
   it('propose DuckDB pour une écriture collée sans élargir les entrées autorisées', () => {
     const note = makeCell('markdown', 'note', 'UPDATE ventes SET total = 3')
     const state = { doc: blank('Analyse', [table, note]), results: {} }

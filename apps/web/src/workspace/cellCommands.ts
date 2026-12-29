@@ -1,10 +1,9 @@
-import { linkedFormat } from '@trame/domain'
 import { toast } from 'sonner'
 import type { Cell, CellType } from '@trame/domain'
 import type { InsertType } from '@/features/Common'
 import { functionAliases } from '@/lib/functionAliases'
 import { freshName, makeCell, types } from '@/lib/templates'
-import { isQueryVersion } from '@/lib/sql-query'
+import { isQueryVersion, isSqlPreview } from '@/lib/sql-query'
 import { emptyNote, planConversion, planInsertion, requiresConfirmation } from './cellPlans'
 import { failed, safe } from './errors'
 import type { Workspace } from './useWorkspace'
@@ -39,7 +38,7 @@ export function cellCommands(
     const output = state.results[cell.id]
     if (revision !== undefined) {
       const version = session.registry.get(cell.id, revision)
-      if (linkedFormat(cell) || !isQueryVersion(version)) {
+      if (isSqlPreview(cell) || !isQueryVersion(version)) {
         toast.error('Cette version ne contient pas de tableau disponible.')
         return
       }
@@ -56,7 +55,7 @@ export function cellCommands(
     engine: NonNullable<Cell['engine']>,
   ) {
     const cell = makeCell('sql', freshName(doc, 'requete_' + table.name), source, [table.id])
-    cell.engine = engine
+    cell.engine = isSqlPreview(table) ? 'duckdb' : engine
     insert(cell, doc.cells.findIndex((c) => c.id === table.id) + 1)
     close()
     if (execute) run(cell.id)

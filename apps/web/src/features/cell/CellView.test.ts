@@ -70,6 +70,61 @@ it('propose le formatage en édition sur les cellules de code uniquement', () =>
   expect(render(makeCell('data', 'ventes', '[]'), false)).not.toContain('Formater ventes')
 })
 
+describe('Vues DuckDB', () => {
+  const query: Cell = { ...makeCell('sql', 'mutations', 'SELECT 1'), engine: 'duckdb' }
+  const view: Cell = { ...query, view: true }
+
+  it('propose la conversion dans le diagnostic en édition uniquement', () => {
+    const failure: Output = {
+      ms: 14,
+      value: null,
+      stdout: '',
+      error: 'Résultat DuckDB trop volumineux',
+      diagnostic: {
+        title: 'Trop de données',
+        hint: 'Conservez toutes les lignes.',
+        viewSuggested: true,
+      },
+    }
+    expect(render(query, false, failure)).toContain('Utiliser comme vue')
+    expect(render(query, true, failure)).not.toContain('Utiliser comme vue')
+    expect(render(view, false, failure)).not.toContain('Utiliser comme vue')
+    expect(render(query, false, { ...failure, stale: true })).not.toContain('Utiliser comme vue')
+  })
+
+  it('explique comment lire la vue complète sans proposer un graphique sur son aperçu', () => {
+    const output: Output = { value: [{ numero_voie: 34 }], view: true, ms: 12, stdout: '' }
+    const html = render(view, false, output)
+    expect(html).toContain('Vue SQL')
+    expect(html).toContain('Aperçu de la vue limité à 50 lignes')
+    expect(html).toMatch(/SELECT COUNT\(\*\) FROM.*@mutations/)
+    expect(html).toContain('Interroger en SQL')
+    expect(html).not.toContain('Créer un graphique')
+    const reading = render(view, true, output)
+    expect(reading).toContain('Aperçu de la vue limité à 50 lignes')
+    expect(reading).not.toMatch(/Interroger en SQL|@mutations|SELECT 1/)
+    const previous = render(query, false, { ...output, stale: true })
+    expect(previous).toContain('Aperçu de la vue limité à 50 lignes')
+    expect(previous).not.toContain('Interroger en SQL')
+  })
+
+  it('affiche le mode de sortie et impose DuckDB dans les réglages du lecteur', () => {
+    const reader = makeCell('sql', 'total', 'SELECT count(*) FROM mutations', [view.id])
+    const session = new Session(blank('Carnet', [view, reader]), false, {
+      run: vi.fn(),
+      dispose: vi.fn(),
+    })
+    const settings = (cell: Cell) =>
+      renderToStaticMarkup(
+        createElement(CellSettings, { cell, session, save: vi.fn(), onClose: vi.fn() }),
+      )
+    expect(settings(view)).toMatch(/type="checkbox"[^>]*checked="".*Utiliser comme vue/)
+    const form = settings(reader)
+    expect(form).toMatch(/type="radio"[^>]*disabled=""[^>]*value="sqlite"/)
+    expect(form).toContain('Vue DuckDB')
+  })
+})
+
 describe('Diagnostic de calcul', () => {
   const cell = makeCell('rust', 'simulation', '')
   const output = {

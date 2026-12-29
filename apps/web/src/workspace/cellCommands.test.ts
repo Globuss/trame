@@ -19,6 +19,18 @@ function setup(cell: Cell) {
 }
 
 describe('Commandes de cellule', () => {
+  it('utilise le nom actuel de la vue avec DuckDB et refuse les versions de son aperçu', () => {
+    const view = makeCell('sql', 'ventes', 'SELECT 1 AS id')
+    view.view = true
+    view.engine = 'duckdb'
+    const { session, commands, setOverlay } = setup(view)
+    session.registry.record({ ...view, view: undefined }, { value: [{ id: 1 }], ms: 1 }, [])
+    commands.queryTable(view, 1)
+    expect(setOverlay).not.toHaveBeenCalled()
+    commands.createQuery(view, 'SELECT COUNT(*) FROM ventes', false, 'sqlite')
+    expect(session.snapshot().doc.cells[1]).toMatchObject({ engine: 'duckdb', dependsOn: [view.id] })
+  })
+
   it.each(['none', 'globalthis'])('choisit un alias valide pour la fonction Python %s', (name) => {
     const python = makeCell('python', 'calcul', 'def ' + name + '(): return 42')
     const { session, commands } = setup(python)

@@ -88,7 +88,17 @@ export function CellView(props: CellViewProps) {
           </>
         )}
       </Disclosure>
-      {view.out?.error && <CalculationError output={view.out} reading={reading} />}
+      {view.out?.error && (
+        <CalculationError
+          output={view.out}
+          reading={reading}
+          onEnableView={
+            !view.running && cell.engine === 'duckdb' && !cell.view
+              ? () => actions.enableView(actions.run)
+              : undefined
+          }
+        />
+      )}
     </article>
   )
 }

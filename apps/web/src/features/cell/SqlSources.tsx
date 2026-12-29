@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { History } from 'lucide-react'
-import { linkedFormat, sqlMutationTarget, sqlTables, type Cell } from '@trame/domain'
+import { sqlMutationTarget, sqlTables, type Cell } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import * as ui from '@/components/ui/notebook'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { asError } from '@/lib/session'
-import { isQueryVersion } from '@/lib/sql-query'
+import { isQueryVersion, isSqlPreview } from '@/lib/sql-query'
 import { rewriteTables } from '@/lib/sqlHistory'
 import { Modal } from '../Panels'
 import { SqlVersionField } from '../SqlVersionField'
@@ -14,6 +14,13 @@ import type { CellViewState } from './useCellView'
 
 export function SqlSources({ view }: { view: CellViewState }) {
   const [open, setOpen] = useState(false)
+  if (
+    !view.cell.dependsOn.some((id) => {
+      const source = view.links.byId.get(id)
+      return source && hasVersions(source)
+    })
+  )
+    return null
   return (
     <>
       <Button
@@ -32,12 +39,14 @@ export function SqlSources({ view }: { view: CellViewState }) {
   )
 }
 
+function hasVersions(cell: Cell) {
+  return !isSqlPreview(cell) && cell.type !== 'parameter'
+}
+
 export function versionedInputs(cell: Cell, cells: readonly Cell[]) {
   const target = sqlMutationTarget(cell.source)
   const linked = new Map(
-    cells
-      .filter((c) => cell.dependsOn.includes(c.id) && !linkedFormat(c) && c.type !== 'parameter')
-      .map((c) => [c.name, c.id]),
+    cells.filter((c) => cell.dependsOn.includes(c.id) && hasVersions(c)).map((c) => [c.name, c.id]),
   )
   const refs = sqlTables(cell.source).flatMap((t) => {
     // DELETE FROM nomme la cible. Une sous-requête peut relire la même table à une autre version.
@@ -103,7 +112,7 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
             (selected ? ' Vous pouvez choisir les versions des tables lues par la requête.' : '')
           : selected
             ? 'Choisissez les données à lire lors de la prochaine exécution. Le tableau d’origine reste inchangé.'
-            : 'Utilisez @ après FROM ou JOIN pour lier un tableau. Pour un fichier lié, seul l’aperçu est conservé. Pour choisir une version, utilisez le résultat d’une requête SQL.'
+            : 'Utilisez @ après FROM ou JOIN pour lier un tableau. Pour une vue ou un fichier lié, seul l’aperçu est conservé. Pour choisir une version, utilisez le résultat d’une requête SQL.'
       }
     >
       {selected && (

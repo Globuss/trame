@@ -1,7 +1,6 @@
 import {
   affectedCells,
   defaultParameter,
-  linkedFormat,
   sqlMutationTarget,
   type Cell,
   type CellType,
@@ -9,6 +8,7 @@ import {
   type Notebook,
 } from '@trame/domain'
 import { asTable } from '@/lib/tabular'
+import { isSqlPreview } from '@/lib/sql-query'
 import type { Output } from '@/lib/session'
 import { freshName, makeCell, suggestChart } from '@/lib/templates'
 
@@ -24,8 +24,8 @@ function precedingTable(
   if (type !== 'chart' && type !== 'sql') return
   for (let i = index - 1; i >= 0; i--) {
     const cell = doc.cells[i]
-    if (cell.disabled || excluded?.has(cell.id) || (type === 'chart' && linkedFormat(cell))) continue
-    if (cell.type === 'data' || asTable(results[cell.id]?.value)) return cell
+    if (cell.disabled || excluded?.has(cell.id) || (type === 'chart' && isSqlPreview(cell))) continue
+    if (cell.type === 'data' || cell.view || asTable(results[cell.id]?.value)) return cell
   }
 }
 
@@ -56,7 +56,8 @@ export function emptyNote(doc: Notebook) {
 
 export function planInsertion(state: Context, type: CellType, index: number, from?: Cell) {
   const { doc } = state
-  const sourceDoc = from ?? precedingTable(state, type, index)
+  const sourceDoc =
+    type === 'chart' && isSqlPreview(from) ? undefined : (from ?? precedingTable(state, type, index))
   const key = sourceDoc?.name
   const output = sourceDoc && state.results[sourceDoc.id]
   const rows = type === 'chart' && output && !output.stale ? asTable(output.value) : null
@@ -89,7 +90,7 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
   )
   if (
     type === 'sql' &&
-    (linkedFormat(sourceDoc) || sourceDoc?.engine === 'duckdb' || output?.emptySchema)
+    (isSqlPreview(sourceDoc) || sourceDoc?.engine === 'duckdb' || output?.emptySchema)
   )
     cell.engine = 'duckdb'
   return { cell, preview: type === 'chart' && !!graph.x && !!graph.y }
@@ -119,7 +120,7 @@ export function planConversion(
       new Set(affectedCells(current.doc, id)),
     )
   let dependsOn = cell.dependsOn.filter(
-    (dep) => to === 'sql' || !linkedFormat(current.doc.cells.find((c) => c.id === dep)),
+    (dep) => to === 'sql' || !isSqlPreview(current.doc.cells.find((c) => c.id === dep)),
   )
   let source = text
   let preview = false
@@ -146,7 +147,7 @@ export function planConversion(
       current.doc.cells.some(
         (c) =>
           dependsOn.includes(c.id) &&
-          (linkedFormat(c) || c.engine === 'duckdb' || current.results[c.id]?.emptySchema),
+          (isSqlPreview(c) || c.engine === 'duckdb' || current.results[c.id]?.emptySchema),
       ))
       ? 'duckdb'
       : undefined

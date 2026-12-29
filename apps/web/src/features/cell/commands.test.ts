@@ -28,6 +28,14 @@ it('annule le formatage indépendamment des frappes voisines et sans lancer de c
 })
 
 describe('Relier les entrées du carnet', () => {
+  it('choisit DuckDB quand une complétion lie la vue entière', () => {
+    const view: Cell = { ...makeCell('sql', 'mutations', 'SELECT 1'), engine: 'duckdb', view: true }
+    const { cell, commands, kernel } = setup(makeCell('sql', 'total', 'SELECT count(*) FROM'), view)
+    commands().reference(view.id)
+    expect(cell()).toMatchObject({ dependsOn: [view.id], engine: 'duckdb' })
+    expect(kernel.run).not.toHaveBeenCalled()
+  })
+
   it('choisit DuckDB quand une complétion lie la cible d’un UPDATE', () => {
     const table = makeCell('data', 'ventes', '[]')
     const { cell, commands, kernel } = setup(makeCell('sql', 'corriger', 'UPDATE ventes'), table)
@@ -88,6 +96,37 @@ describe('Relier les entrées du carnet', () => {
 })
 
 describe('Modifier les données et le graphique', () => {
+  it('convertit la requête sur place et demande son exécution au carnet', () => {
+    const file = { ...makeCell('data', 'table_csv', ''), delimited: 'csv' as const }
+    const query: Cell = {
+      ...makeCell('sql', 'mutations', 'SELECT "No voie" AS numero_voie FROM table_csv;', [file.id]),
+      engine: 'duckdb',
+    }
+    const { commands, cell, kernel, session } = setup(query, file)
+    const run = vi.fn()
+    commands().enableView(run)
+    expect(cell()).toEqual({ ...query, view: true })
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(kernel.run).not.toHaveBeenCalled()
+    const before = session.snapshot()
+    commands().saveSettings({ view: true })
+    expect(session.snapshot()).toBe(before)
+    commands().saveSettings({ view: undefined })
+    expect(cell()).toEqual(query)
+    session.undo()
+    expect(cell().view).toBe(true)
+  })
+
+  it('ignore une action sur une ancienne erreur après modification de la requête', () => {
+    const { commands, cell } = setup({ ...makeCell('sql', 'total', 'SELECT 1'), engine: 'duckdb' })
+    const { enableView, update } = commands()
+    const run = vi.fn()
+    update('SELECT 2')
+    enableView(run)
+    expect(cell().view).toBeUndefined()
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it('préserve le résultat et l’historique quand les réglages sont inchangés', () => {
     const data = makeCell('data', 'ventes', '[]')
     const { commands, session } = setup(

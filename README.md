@@ -182,6 +182,32 @@ Les cellules SQL ordinaires liées au fichier continuent d’interroger l’orig
 
 Dans le navigateur, DuckDB accède au fichier dans l’onglet. Avec Podman, le serveur reçoit le fichier entier dès l’aperçu. Le profil Analyse transfère le fichier entier à chaque lecture. Le profil Jupyter réutilise le dernier lot de fichiers envoyé au serveur local pour DuckDB et Python en mode reproductible. Il le libère à la fermeture du carnet ou après 10 minutes d’inactivité. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, cliquer sur **Relier un fichier** dans la cellule source et sélectionner le fichier du même format. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
 
+### Renommer des colonnes et réutiliser toutes les lignes
+
+Le [carnet Mutations foncières](./exemples/mutations-foncieres.trame.json) contient une source CSV à relier, une vue et un regroupement. Pour le faire dans un carnet existant, créer une cellule DuckDB appelée `requete`, lier `table_csv` et y écrire le SELECT qui définit les colonnes.
+
+```sql
+SELECT "Date mutation" AS date_mutation,
+       "Nature mutation" AS nature_mutation,
+       "Valeur fonciere" AS valeur_fonciere
+FROM table_csv;
+```
+
+Dans **Configurer**, cocher **Utiliser comme vue**, enregistrer puis exécuter. Le même bouton apparaît directement si le résultat dépasse la limite de restitution. Garder un seul `SELECT`, éventuellement précédé de `WITH`. Tout `LIMIT` écrit ici restreint aussi les calculs suivants.
+
+Sous la vue, choisir **Interroger en SQL**. Pour écrire soi-même la requête dans une autre cellule DuckDB, taper `@` après `FROM` puis sélectionner `requete`. La sélection crée le lien. Le texte final contient le nom seul.
+
+```sql
+SELECT nature_mutation, COUNT(*) AS nb_lignes
+FROM requete
+GROUP BY nature_mutation
+ORDER BY nb_lignes DESC;
+```
+
+DuckDB recrée les vues liées dans la connexion de chaque calcul. L’aperçu de 50 lignes sert à la consultation. Les requêtes suivantes lisent la vue entière, y compris si plusieurs vues se suivent. Les résultats renvoyés au carnet restent soumis à la limite de 2 Mio. Pour alimenter un graphique ou une cellule dans un autre langage, utiliser la cellule de regroupement.
+
+La vue est en lecture seule. La sauvegarde du carnet conserve le SELECT et ses liens. Après réouverture, relier le CSV. Le registre conserve la provenance et les aperçus. Les références comme `requete@v1` nécessitent un résultat complet et sont indisponibles pour une vue. Les fichiers sources sont accessibles au moteur qui exécute la requête, y compris via Podman si ce profil est choisi. Renommer ou masquer une colonne dans une vue ne limite pas les droits de lecture du fichier.
+
 ## Analyser un tableau sans code
 
 Ouvrir **Variables** dans la barre du haut, sélectionner le tableau puis la colonne à analyser. Trame compte les valeurs manquantes et distinctes et indique combien de lignes contiennent un nombre. Si les nombres représentent plus de la moitié des valeurs renseignées, Trame calcule les extrêmes, la médiane et la moyenne sur ces seuls nombres. Par exemple, pour `10`, `N/A`, `20` et une ligne vide, Trame retient 2 lignes sur 4 et affiche une moyenne de 15. Les textes et les booléens ne sont pas convertis en nombres.

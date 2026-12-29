@@ -4,10 +4,10 @@ import {
   type Completion,
   type CompletionContext,
 } from '@codemirror/autocomplete'
-import { linkedFormat, sqlMutationTarget, sqlTables, type Cell, type Notebook } from '@trame/domain'
+import { sqlMutationTarget, sqlTables, type Cell, type Notebook } from '@trame/domain'
 import { referenceCandidates } from '@/lib/detection'
 import type { Session } from '@/lib/session'
-import { isQueryVersion, sqlVersionDate } from '@/lib/sql-query'
+import { isQueryVersion, isSqlPreview, sqlVersionDate } from '@/lib/sql-query'
 
 type Current = () => {
   cell: Cell
@@ -33,7 +33,7 @@ export function sqlVersionCompletions(ctx: CompletionContext, prefix: string, cu
   if (!table || table.to !== ctx.pos || table.revision === undefined) return null
   if (sqlMutationTarget(source)?.from === table.from) return null
   const target = referenceCandidates(doc, cell).find((c) => c.name === table.name)
-  if (!target || target.type === 'parameter' || linkedFormat(target)) return null
+  if (!target || target.type === 'parameter' || isSqlPreview(target)) return null
 
   // Remplacer aussi la fin de la version si le curseur est dans « @v12 ».
   const right = ctx.state.sliceDoc(ctx.pos, ctx.pos + 18)

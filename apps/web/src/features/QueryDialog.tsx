@@ -1,12 +1,19 @@
 import * as ui from '@/components/ui/notebook'
 import { useId, useMemo, useState } from 'react'
 import { ListFilter, Play, X } from 'lucide-react'
-import { linkedFormat, type Cell, type RevisionRegistry } from '@trame/domain'
+import type { Cell, RevisionRegistry } from '@trame/domain'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Summary } from '@/components/ui/disclosure'
 import { DialogFooter } from '@/components/ui/dialog'
-import { calculations, columnsOf, isQueryVersion, makeQuery, type Calculation } from '@/lib/sql-query'
+import {
+  calculations,
+  columnsOf,
+  isQueryVersion,
+  isSqlPreview,
+  makeQuery,
+  type Calculation,
+} from '@/lib/sql-query'
 import { asError, type Output } from '@/lib/session'
 import { asTable } from '@/lib/tabular'
 import { Modal } from './Panels'
@@ -49,7 +56,7 @@ export function SqlEngineField({
       </div>
       <p className={ui.muted} id={id} aria-live="polite">
         {requireDuckDB
-          ? 'Les fichiers liés restent en lecture seule. Vous pouvez modifier le résultat de cette requête dans une autre cellule DuckDB.'
+          ? 'DuckDB lit les vues et les fichiers liés sans modifier leurs données.'
           : engine === 'duckdb'
             ? 'Les écritures sur une table du carnet créent une nouvelle version dans cet onglet.'
             : 'Moteur par défaut. Dans le navigateur, le mode interactif conserve les tables créées.'}
@@ -76,31 +83,37 @@ export function QueryDialog({
   create,
 }: QueryDialogProps) {
   const [revision, setRevision] = useState(initialRevision)
-  const file = !!linkedFormat(table)
-  const [engine, setEngine] = useState<SqlEngine>(file ? 'duckdb' : (table.engine ?? 'sqlite'))
+  const preview = isSqlPreview(table)
+  const [engine, setEngine] = useState<SqlEngine>(table.engine ?? 'sqlite')
   const current = useMemo(
     () => (output?.revision && !output.stale && !output.error ? asTable(output.value) : null),
     [output],
   )
   const history = useMemo(
-    () => (file ? [] : registry.history(table.id)),
-    [table.id, file, registry, registry.generation],
+    () => (preview ? [] : registry.history(table.id)),
+    [table.id, preview, registry, registry.generation],
   )
   // Seul le tableau choisi est décodé. Les autres versions restent des métadonnées.
   const { rows, emptySchema } = useMemo(() => {
     if (revision === undefined) return { rows: current, emptySchema: output?.emptySchema }
-    const entry = file ? undefined : registry.get(table.id, revision)
+    const entry = preview ? undefined : registry.get(table.id, revision)
     if (!isQueryVersion(entry)) return { rows: null }
     const rows = output?.revision === revision && current ? current : asTable(entry.value)
     return { rows, emptySchema: entry.emptySchema }
-  }, [table.id, file, registry, registry.generation, revision, current, output])
+  }, [table.id, preview, registry, registry.generation, revision, current, output])
   return (
     <Modal
       title="Interroger en SQL"
       close={close}
-      body={'Une nouvelle cellule interrogera le tableau « ' + table.name + ' ».'}
+      body={
+        'Une nouvelle cellule interrogera ' +
+        (table.view ? 'la vue' : 'le tableau') +
+        ' « ' +
+        table.name +
+        ' ».'
+      }
     >
-      {!file && (
+      {!preview && (
         <SqlVersionField
           history={history}
           revision={revision}
@@ -114,9 +127,9 @@ export function QueryDialog({
           name={table.name}
           rows={rows}
           revision={revision}
-          requireDuckDB={file}
+          preview={table.view ? 'view' : preview ? 'file' : undefined}
           emptySchema={emptySchema}
-          engine={emptySchema ? 'duckdb' : engine}
+          engine={emptySchema || preview ? 'duckdb' : engine}
           setEngine={setEngine}
           create={create}
         />
@@ -135,7 +148,7 @@ function QueryForm({
   rows,
   emptySchema,
   revision,
-  requireDuckDB,
+  preview,
   engine,
   setEngine,
   create,
@@ -144,7 +157,7 @@ function QueryForm({
   rows: Record<string, unknown>[]
   emptySchema?: Output['emptySchema']
   revision?: number
-  requireDuckDB?: boolean
+  preview?: 'file' | 'view'
   engine: SqlEngine
   setEngine: (engine: SqlEngine) => void
   create: QueryDialogProps['create']
@@ -152,7 +165,7 @@ function QueryForm({
   const columns = useMemo(() => columnsOf(rows, emptySchema), [rows, emptySchema])
   const measures = columns.filter((c) => c.kind === 'Nombre')
   const filters = columns.filter((c) => c.kind === 'Nombre' || c.kind === 'Texte')
-  const [calculation, choose] = useState<Calculation>('rows')
+  const [calculation, choose] = useState<Calculation>(preview === 'view' ? 'count' : 'rows')
   const [measure, setMeasure] = useState(measures[0]?.name)
   const [group, setGroup] = useState('')
   const [filter, setFilter] = useState<{ column: string; comparison: string; value: string }>()
@@ -170,7 +183,7 @@ function QueryForm({
       <div className="grid min-w-0 grid-cols-1 gap-2.5 [&_:is(select,input,button,summary)]:scroll-mb-28 [&_label]:flex-[1_1_132px]">
         <details className={ui.queryFields}>
           <Summary leading>
-            {requireDuckDB && 'Aperçu de '}
+            {preview && 'Aperçu de '}
             {rows.length.toLocaleString('fr-FR')} ligne{rows.length > 1 ? 's' : ''} et {columns.length}{' '}
             colonne{columns.length > 1 ? 's' : ''}
           </Summary>
@@ -183,15 +196,18 @@ function QueryForm({
             ))}
           </dl>
         </details>
-        {requireDuckDB && (
+        {preview && (
           <p className={ui.muted}>
-            Les types sont déduits de l’aperçu. Le calcul porte sur le fichier complet.
+            Les types sont déduits de l’aperçu.{' '}
+            {preview === 'view'
+              ? 'Le calcul porte sur toutes les lignes de la vue.'
+              : 'Le calcul porte sur le fichier complet.'}
           </p>
         )}
         {emptySchema ? (
           <p className={ui.muted}>DuckDB conserve les colonnes de cette table vide.</p>
         ) : (
-          <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={requireDuckDB} />
+          <SqlEngineField engine={engine} onChange={setEngine} requireDuckDB={!!preview} />
         )}
         <div className="flex flex-wrap gap-3">
           <Select

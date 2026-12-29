@@ -1,5 +1,4 @@
-import { linkedFormat } from '@trame/domain'
-import type { Revision } from '@trame/domain'
+import { linkedFormat, type Cell, type Revision } from '@trame/domain'
 
 export const sqlVersionDate = new Intl.DateTimeFormat('fr-FR', {
   day: 'numeric',
@@ -9,10 +8,19 @@ export const sqlVersionDate = new Intl.DateTimeFormat('fr-FR', {
   second: '2-digit',
 })
 
-export function isQueryVersion(
-  entry?: Revision,
-): entry is Revision & { available: true; tabular: true; parquet?: never; delimited?: never } {
-  return !!entry?.available && !!entry.tabular && !linkedFormat(entry)
+// Le résultat affiché de ces sources ne contient pas la relation entière.
+export function isSqlPreview(source?: Pick<Cell, 'view' | 'parquet' | 'delimited'>) {
+  return !!(source?.view || linkedFormat(source))
+}
+
+export function isQueryVersion(entry?: Revision): entry is Revision & {
+  available: true
+  tabular: true
+  parquet?: never
+  delimited?: never
+  view?: never
+} {
+  return !!entry?.available && !!entry.tabular && !isSqlPreview(entry)
 }
 
 export const calculations = {

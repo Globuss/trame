@@ -447,6 +447,29 @@ function salesVersions({ doc, sqlVersions }: ReturnType<typeof fixture>) {
 }
 
 describe('Choisir une version SQL après le nom de la table', () => {
+  it('propose la vue et ses colonnes en lecture, sans proposer de figer ou de modifier son aperçu', async () => {
+    const asView = (props: ReturnType<typeof fixture>) => {
+      salesVersions(props)
+      const sales = props.doc.cells[1]
+      sales.type = 'sql'
+      sales.engine = 'duckdb'
+      sales.view = true
+      linkedTable(props)
+    }
+    const editor = await complete('sql', 'SELECT * FROM @ven', undefined, asView)
+    expect(editor.choose('@ventes', 'Vue DuckDB')).toBe('SELECT * FROM ventes')
+    expect(editor.onReference).toHaveBeenCalledWith('prices')
+    const columns = await complete('sql', 'SELECT ventes.', undefined, asView)
+    expect(columns.choose('Prix TTC', 'Colonne de la vue ventes')).toBe('SELECT ventes."Prix TTC"')
+    for (const source of ['FROM ventes@', 'UPDATE @ven', 'INSERT INTO @ven', 'DELETE FROM @ven']) {
+      const suggestions = await complete('sql', source, undefined, asView)
+      expect(suggestions.labels).toEqual([])
+    }
+    for (const type of ['python', 'markdown', 'typescript'] as const) {
+      expect((await complete(type, '@ven', undefined, asView)).labels).not.toContain('@ventes')
+    }
+  })
+
   it.each(['UPDATE ', 'INSERT INTO ', 'DELETE FROM '])(
     'lie une cible modifiable après %s',
     async (prefix) => {

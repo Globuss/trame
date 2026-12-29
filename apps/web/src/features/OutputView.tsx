@@ -155,7 +155,7 @@ export function OutputView({
     )
   const simple = typeof value === 'number',
     text = typeof value === 'string'
-  const format = linkedLabel(cell)
+  const format = output.view || (cell.view && !output.stale) ? 'de la vue' : linkedLabel(cell)
   const small = rows && rows.length <= 1000 && !output.stale && !format ? rows : null
   const graph = suggestChart(small)
   const fields = Object.keys(small?.[0] ?? {})
@@ -233,7 +233,7 @@ export function OutputView({
           preview={format}
           name={format ? cell.name + '_apercu' : cell.name}
           onSql={onSql}
-          onChart={onChart}
+          onChart={format ? undefined : onChart}
           onEdit={onEdit}
         />
       ) : view === 'Position' && small && lat && lon ? (

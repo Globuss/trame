@@ -20,6 +20,27 @@ function setup() {
 }
 
 describe('Version des données dans le formulaire SQL', () => {
+  it('propose de compter toutes les lignes de la vue DuckDB sans figer son aperçu', () => {
+    const { props, output } = setup()
+    const table = {
+      ...props.table,
+      type: 'sql' as const,
+      engine: 'duckdb' as const,
+      view: true as const,
+    }
+    const render = (initialRevision?: number) =>
+      renderToStaticMarkup(createElement(QueryDialog, { ...props, table, output, initialRevision }))
+    const html = render()
+    expect(html).toContain('Le calcul porte sur toutes les lignes de la vue.')
+    expect(html).toContain('prix_actuel')
+    expect(html).toContain('SELECT COUNT(*)')
+    expect(html).toContain('FROM &quot;ventes&quot; AS t;')
+    expect(html).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
+    expect(html).toMatch(/<input [^>]+checked=""[^>]+value="duckdb"/)
+    expect(html).not.toMatch(/Suivre la dernière version|VERSION AS OF|LIMIT 50|LIMIT 100/)
+    expect(render(1)).not.toContain('Créer et exécuter')
+  })
+
   it('garde le schéma DuckDB d’une table vidée, pour une lecture courante ou historique', () => {
     const { props } = setup()
     const { table, registry } = props
