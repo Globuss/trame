@@ -11,6 +11,8 @@ import {
 } from '@trame/domain'
 import type { Output } from './session'
 import { emptyTableSql, prepareWrite, snapshotSql } from './sqlMutation'
+import { defineView, planViews, previewView } from './sqlViews'
+import { MAX_INPUTS, MAX_SOURCE } from '@trame/execution-contract'
 
 const parsed = new WeakMap<Cell, SqlTable[]>()
 
@@ -123,9 +125,29 @@ export function prepareSql(
   registry: RevisionRegistry,
   history: SqlHistory,
   results: Record<string, Output> = {},
+  active: ReadonlyMap<string, Cell> = cells,
 ) {
-  const write = prepareWrite(live, cells, results)
-  const { source, inputs, versions } = resolveVersions(original, live, cells, registry, history)
+  const { views, leaves } = planViews(live, active)
+  const write = live.view ? undefined : prepareWrite(live, cells, results)
+  const scope = { versions: new Map<string, Revision>(), leaves, bytes: 2 }
+  let definitions = ''
+  let inputs: RevisionInput[] = []
+  for (const view of views) {
+    const plan = resolveVersions(cells.get(view.id)!, view, cells, registry, history, scope)
+    definitions += defineView(view.name, plan.source)
+    if (definitions.length > MAX_SOURCE)
+      throw new Error('Définitions des vues trop longues (2 Mio maximum).')
+    if (view.id === original.id) inputs = plan.inputs
+  }
+  let statement: string
+  if (live.view) statement = previewView(live.name)
+  else {
+    const plan = resolveVersions(original, live, cells, registry, history, scope)
+    inputs = plan.inputs
+    statement = write
+      ? snapshotSql(plan.source, write, !!results[write.target.id].emptySchema)
+      : plan.source
+  }
   let prelude = ''
   const values: Record<string, unknown> = {}
   function bindEmpty(name: string, schema: NonNullable<Revision['emptySchema']>) {
@@ -135,16 +157,20 @@ export function prepareSql(
     // Éviter que le moteur ne tente aussi de créer une table à partir de [].
     values[name] = null
   }
-  for (const id of live.dependsOn) {
+  for (const id of leaves) {
     const schema = results[id]?.emptySchema
     if (schema) bindEmpty(cells.get(id)!.name, schema)
   }
-  for (const [name, version] of versions) {
+  for (const [name, version] of scope.versions) {
     if (version.emptySchema) bindEmpty(name, version.emptySchema)
     else values[name] = version.value
   }
-  const statement = write ? snapshotSql(source, write, !!results[write.target.id].emptySchema) : source
-  const cell = prelude || statement !== live.source ? { ...live, source: prelude + statement } : live
+  // Seul le moteur reçoit les entrées physiques. Le registre conserve les liens
+  // directs du carnet (par exemple bilan -> vue -> fichier).
+  const cell =
+    prelude || definitions || statement !== live.source
+      ? { ...live, dependsOn: leaves, source: prelude + definitions + statement }
+      : live
   return { cell, inputs, values, write }
 }
 
@@ -154,11 +180,11 @@ function resolveVersions(
   cells: ReadonlyMap<string, Cell>,
   registry: RevisionRegistry,
   history: SqlHistory,
+  scope: { versions: Map<string, Revision>; leaves: string[]; bytes: number },
 ) {
   const sources = versionedSources(original)
   const inputs: RevisionInput[] = []
-  const versions = new Map<string, Revision>()
-  if (!sources.length) return { source: live.source, inputs, versions }
+  if (!sources.length) return { source: live.source, inputs }
   if (sources.length > 4096) throw new Error('La requête dépasse 4 096 références de table.')
   history.requireAttached(original)
 
@@ -173,7 +199,7 @@ function resolveVersions(
   // Une CTE peut masquer une table du même nom. Dans une requête WITH,
   // réserver un identifiant privé même pour une version unique.
   const withClause = /\bwith\b/i.test(original.source)
-  let bytes = 2
+  const localNames: string[] = []
   const source = rewriteTables(original.source, sources, ({ name, revision }) => {
     if (revision === undefined) return
     if (!revision) throw new Error('Utilisez VERSION AS OF suivi d’un numéro entier à partir de 1.')
@@ -185,6 +211,8 @@ function resolveVersions(
         'Liez « ' + name + ' » aux entrées de cette cellule SQL avant de choisir une version.',
       )
     const entry = registry.get(cellId, revision)
+    if (entry?.view || cells.get(cellId)?.view)
+      throw new Error('Une vue DuckDB ne conserve que son aperçu. Utilisez son nom sans @v.')
     const format = linkedLabel(cells.get(cellId)) ?? linkedLabel(entry)
     if (format)
       throw new Error(
@@ -205,17 +233,22 @@ function resolveVersions(
       throw new Error('Limitez la requête à 500 entrées.')
     // Une seule version conserve son nom qualifié. Les jointures de versions
     // utilisent des tables temporaires distinctes et les alias SQL de l’auteur.
-    const alias =
-      !withClause && counts.get(name)!.size === 1 && !live.dependsOn.includes(cellId)
-        ? name
-        : 'trame_v_' + crypto.randomUUID().replaceAll('-', '')
-    bytes += entry.bytes + alias.length + 4
-    if (bytes > 8 * 1024 * 1024) throw new Error('Entrées trop volumineuses (8 Mio maximum).')
-    versions.set(alias, entry)
+    const single = !withClause && counts.get(name)!.size === 1 && !live.dependsOn.includes(cellId)
+    const occupied = scope.leaves.includes(cellId) || scope.versions.has(name)
+    const alias = single && !occupied ? name : 'trame_v_' + crypto.randomUUID().replaceAll('-', '')
+    scope.bytes += entry.bytes + alias.length + 4
+    if (scope.bytes > MAX_INPUTS) throw new Error('Entrées trop volumineuses (8 Mio maximum).')
+    scope.versions.set(alias, entry)
     inputs.push({ cellId, revision })
-    const quoted = '"' + alias + '"'
+    // Deux vues peuvent lire des versions différentes avec le même nom qualifié
+    // (ventes.prix). Un nom local à la requête évite de masquer la table courante.
+    let quoted = '"' + alias + '"'
+    if (single && occupied && (live.view || /^\s*select\b/i.test(live.source))) {
+      localNames.push('"' + name + '" AS (SELECT * FROM ' + quoted + ')')
+      quoted = '"' + name + '"'
+    }
     aliases.set(key, quoted)
     return quoted
   })
-  return { source, inputs, versions }
+  return { source: localNames.length ? 'WITH ' + localNames.join(', ') + '\n' + source : source, inputs }
 }

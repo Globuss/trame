@@ -26,6 +26,7 @@ import { affectedResults, modifiedWriteTarget, prepareSourceRefresh } from './re
 
 export type Output = KernelResult & {
   ms: number
+  view?: true
   revision?: number
   mutation?: Revision['mutation']
   emptySchema?: Revision['emptySchema']
@@ -157,7 +158,7 @@ export class Session {
           ? this.runner
           : undefined,
     })
-    return { ...result, ms, revision }
+    return { ...result, ms, revision, ...(cell.view && { view: true }) }
   }
   private publishWrite(
     live: Notebook,
@@ -390,6 +391,7 @@ export class Session {
         a.name === b.name &&
         a.type === b.type &&
         a.engine === b.engine &&
+        a.view === b.view &&
         a.disabled === b.disabled &&
         linkedFormat(a) === linkedFormat(b) &&
         JSON.stringify(a.bindings) === JSON.stringify(b.bindings) &&
@@ -628,6 +630,7 @@ export class Session {
                 this.registry,
                 this.sqlHistory,
                 this.state.results,
+                active,
               )
             : undefined
         const pending = runCell(
@@ -643,12 +646,8 @@ export class Session {
         if (token !== this.token) return
         const ms = Math.round(performance.now() - start)
         const results = sql?.write
-          ? this.publishWrite(live, sql.cell, sql.write, result, ms, sql.inputs)
-          : publishOutput(
-              this.state.results,
-              id,
-              this.publish(sql?.cell ?? cell, result, ms, sql?.inputs),
-            )
+          ? this.publishWrite(live, active.get(id)!, sql.write, result, ms, sql.inputs)
+          : publishOutput(this.state.results, id, this.publish(active.get(id)!, result, ms, sql?.inputs))
         this.set(
           { results },
           this.record(sql?.write ? 'Version de table créée' : 'Exécution réussie', id, ms),

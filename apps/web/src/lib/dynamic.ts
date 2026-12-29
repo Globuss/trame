@@ -69,6 +69,7 @@ export function displayCellValue(
   if (!out || out.stale) return 'Résultat à calculer (' + name + ')'
   if (out.error) return 'Calcul en erreur (' + name + ')'
   const description = referencedValue(out.value, ref)
+  if (out.view || cell.view) return description + ' dans l’aperçu de la vue'
   return linkedLabel(cell) ? description + ' dans l’aperçu ' + linkedLabel(cell) : description
 }
 // Interpolate only parsed text nodes. Results cannot introduce links, HTML or new Markdown.

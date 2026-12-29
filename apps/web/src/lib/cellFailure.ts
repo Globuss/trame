@@ -1,9 +1,29 @@
-import type { Cell } from '@trame/domain'
+import { sqlViewQuery, type Cell } from '@trame/domain'
 import { RunnerRequestError } from '../runners/application/execution'
 import { callsPython, isRustBinding } from '../runners/application/capabilities'
 import { types } from './templates'
 
-export type Diagnostic = { title: string; hint: string }
+export type Diagnostic = { title: string; hint: string; viewSuggested?: true }
+
+function viewDiagnostic(cell: Cell): Diagnostic | undefined {
+  if (cell.type !== 'sql' || cell.engine !== 'duckdb') return
+  if (cell.view)
+    return {
+      title: 'Aperçu de la vue trop volumineux',
+      hint: 'Sélectionnez moins de colonnes ou réduisez la taille des valeurs affichées.',
+    }
+  try {
+    sqlViewQuery(cell.source)
+    return {
+      title: 'Résultat trop volumineux pour l’affichage',
+      hint: 'Utilisez une vue pour travailler sur toutes les lignes dans une autre cellule DuckDB. Seules les 50 premières seront affichées ici.',
+      viewSuggested: true,
+    }
+  } catch {
+    // Une écriture ou un script ne doit jamais être relancé comme une vue.
+    return
+  }
+}
 
 // Un moteur peut inclure des valeurs, du code ou des chemins dans son message.
 // Seuls des libellés connus et des positions numériques sortent de la vue Édition.
@@ -68,6 +88,22 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
   }
   if (cell.type === 'rust' && detail.startsWith('Compilation Rust impossible.'))
     return rustCompilation(detail)
+  if (
+    /^(?:ValueError\s*:\s*)?(?:Résultat .*trop volumineux|Utilisez une agrégation ou LIMIT 10000)/i.test(
+      detail,
+    )
+  )
+    return (
+      viewDiagnostic(cell) ?? {
+        title: 'Résultat trop volumineux',
+        hint: 'Filtrez ou regroupez les données avant de renvoyer le résultat.',
+      }
+    )
+  if (detail.startsWith('Une vue DuckDB nécessite'))
+    return {
+      title: 'Vue utilisable en SQL avec DuckDB',
+      hint: 'Liez la vue à une cellule DuckDB. Pour un autre langage ou un graphique, utilisez le résultat réduit de cette requête.',
+    }
   if (detail.startsWith('Une écriture a périmé'))
     return {
       title: 'Une entrée a changé pendant le calcul',
@@ -111,6 +147,21 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
       hint: 'Vérifiez les entrées du calcul et les valeurs attendues par votre code.',
     }
   if (cell.type === 'sql') {
+    if (detail.startsWith('Une vue DuckDB est en lecture seule'))
+      return {
+        title: 'Vue en lecture seule',
+        hint: 'Modifiez le SELECT de la vue ou créez une autre vue pour transformer les données.',
+      }
+    if (detail.startsWith('Une vue DuckDB ne conserve'))
+      return {
+        title: 'Vue sans instantané complet',
+        hint: 'Retirez le numéro de version pour interroger la vue courante. Le registre conserve seulement son aperçu.',
+      }
+    if (detail.startsWith('Une vue accepte un seul SELECT'))
+      return {
+        title: 'Définition de vue attendue',
+        hint: 'Utilisez un seul SELECT dans une cellule DuckDB, puis activez « Utiliser comme vue » dans ses réglages. Le nom de la cellule devient celui de la vue.',
+      }
     if (detail.startsWith('Cette écriture pourrait modifier deux fois'))
       return {
         title: 'Table déjà modifiée',
@@ -175,11 +226,6 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
     return {
       title: 'Délai de calcul dépassé',
       hint: 'Réduisez le volume de données ou fractionnez le calcul.',
-    }
-  if (/^Résultat .*trop volumineux/.test(detail))
-    return {
-      title: 'Résultat trop volumineux',
-      hint: 'Filtrez ou regroupez les données avant de renvoyer le résultat.',
     }
   return {
     title: 'Échec du calcul ' + language,

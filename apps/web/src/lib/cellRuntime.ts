@@ -78,6 +78,12 @@ export function runCell(
   const files: Record<string, File> = {}
   for (const dep of cell.dependsOn) {
     const input = cells.get(dep)!
+    if (input.view)
+      throw new Error(
+        'Une vue DuckDB nécessite une requête DuckDB. Interrogez « ' +
+          input.name +
+          ' » en SQL avant de transmettre son résultat.',
+      )
     if (!linkedFormat(input)) continue
     const file = attachments.get(dep)
     if (!file || (cell.engine !== 'duckdb' && cell.type !== 'python'))

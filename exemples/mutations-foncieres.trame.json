@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "exemple-mutations-foncieres",
+  "title": "Mutations foncières par nature",
+  "updatedAt": "2026-12-29T09:03:00.000Z",
+  "cells": [
+    {
+      "id": "intro",
+      "type": "markdown",
+      "name": "guide",
+      "source": "Dans `table_csv`, reliez votre CSV puis lancez **Tout exécuter**. La vue `requete` renomme cinq colonnes sans modifier le fichier. Chaque aperçu affiche au maximum 50 lignes.",
+      "dependsOn": []
+    },
+    {
+      "id": "table_csv",
+      "type": "data",
+      "name": "table_csv",
+      "delimited": "csv",
+      "source": "",
+      "dependsOn": []
+    },
+    {
+      "id": "requete",
+      "type": "sql",
+      "name": "requete",
+      "engine": "duckdb",
+      "view": true,
+      "source": "SELECT\n  \"No disposition\" AS disposition,\n  \"Date mutation\" AS date_mutation,\n  \"Nature mutation\" AS nature_mutation,\n  \"Valeur fonciere\" AS valeur_fonciere,\n  \"No voie\" AS numero_voie\nFROM table_csv;",
+      "dependsOn": ["table_csv"]
+    },
+    {
+      "id": "bilan",
+      "type": "sql",
+      "name": "bilan",
+      "engine": "duckdb",
+      "source": "SELECT\n  nature_mutation,\n  COUNT(*) AS nb_lignes\nFROM requete\nGROUP BY nature_mutation\nORDER BY nb_lignes DESC;",
+      "dependsOn": ["requete"]
+    },
+    {
+      "id": "lecture",
+      "type": "markdown",
+      "name": "lecture",
+      "source": "Le tableau compte les lignes du fichier par nature de mutation. Une même transaction peut occuper plusieurs lignes. Pour poursuivre l’analyse, choisissez **Interroger en SQL** sous la vue `requete`.",
+      "dependsOn": []
+    }
+  ]
+}

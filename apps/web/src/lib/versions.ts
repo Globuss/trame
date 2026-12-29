@@ -264,6 +264,13 @@ export function compareVersions(saved: Notebook, current: Notebook): Difference[
         before: before.engine ?? 'sqlite',
         after: cell.engine ?? 'sqlite',
       })
+    if (before.view !== cell.view && before.type === 'sql' && cell.type === 'sql')
+      differences.push({
+        cell: name,
+        change: 'Sortie SQL',
+        before: before.view ? 'Vue' : 'Résultat',
+        after: cell.view ? 'Vue' : 'Résultat',
+      })
     if (linkedLabel(before) !== linkedLabel(cell))
       differences.push({
         cell: name,
