@@ -5,9 +5,10 @@ import { RunnerError } from '../domain/errors'
 
 const errors = {
   compilation: [412, 'Le module Rust a expiré. Relancez la cellule Rust puis le calcul.'],
+  lake: [503, 'DuckLake est désactivé. Démarrez Trame avec npm run trame -- --lake.'],
   relation: [
     422,
-    'Impossible de préparer la vue complète. Vérifiez le SELECT et la taille du Parquet temporaire (512 Mio au maximum, selon le profil).',
+    'Impossible de préparer la vue complète. Vérifiez le SELECT, la version de la source et la taille du Parquet temporaire (512 Mio au maximum, selon le profil).',
   ],
   invalid: [
     400,

@@ -3,6 +3,7 @@ import {
   isTableSchema,
   matchesTableSchema,
   MAX_LOG,
+  type LakeRevision,
   type TableTransfer,
 } from '@trame/execution-contract'
 import { exact, reject } from './errors'
@@ -25,12 +26,21 @@ export function readDuckDbTable(data: unknown) {
 
 // Le producteur SQL peut déclarer une forme de table et un nombre de lignes.
 // Les premières images de transfert renvoyaient uniquement un acquittement vide.
-export function readExportReceipt(bytes: Buffer): Pick<TableTransfer, 'schema' | 'rows'> | undefined {
+export function readExportReceipt(
+  bytes: Buffer,
+  lake?: LakeRevision,
+): Pick<TableTransfer, 'schema' | 'rows' | 'lake'> | undefined {
   if (bytes.length > MAX_LOG) reject('relation')
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  const { value, stdout, schema, rows } = exact(JSON.parse(text), ['value', 'stdout', 'schema', 'rows'])
-  if (value !== null || stdout !== '') reject('relation')
-  if (schema === undefined && rows === undefined) return
+  const { value, stdout, schema, rows, version } = exact(JSON.parse(text), [
+    'value',
+    'stdout',
+    'schema',
+    'rows',
+    'version',
+  ])
+  if (value !== null || stdout !== '' || version !== lake?.version) reject('relation')
+  if (!lake && schema === undefined && rows === undefined) return
   if (
     !isTableSchema(schema) ||
     schema.format !== 'duckdb' ||
@@ -39,5 +49,7 @@ export function readExportReceipt(bytes: Buffer): Pick<TableTransfer, 'schema' |
     rows < 0
   )
     reject('relation')
-  return { schema, rows }
+  // Ne recopier que les deux champs publics. Le plan du producteur
+  // contient aussi la clé d'accès et le texte du SELECT.
+  return { schema, rows, ...(lake && { lake: { tableId: lake.tableId, version: lake.version } }) }
 }

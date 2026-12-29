@@ -153,6 +153,7 @@ test('les instantanés suivent les versions, sans identifiant privé ni métadon
 
 test('seule une requête de cellule peut nommer la table et recevoir un aperçu tronqué', () => {
   const query = { ...read, alias: 'ventes_2', version: 2, sql: 'SELECT * FROM ventes_2' }
+  assert.throws(() => parseRequest({ ...query, exportRelation: true }, 0))
   assert.deepEqual(parseRequest(query, 0), query)
   for (const alias of [null, 1, '', 't'.repeat(65), 'import', 'T', 't.a', 't"']) {
     assert.throws(() => parseRequest({ ...query, alias }, 0))
@@ -170,6 +171,21 @@ test('seule une requête de cellule peut nommer la table et recevoir un aperçu 
     { ...sample, changed: 1 },
   ])
     assert.throws(() => lakeResult(Buffer.from(JSON.stringify(invalid)), query))
+})
+
+test('une projection DuckLake peut renvoyer son propre schéma, distinct des colonnes physiques', () => {
+  const query = { ...read, version: 2, alias: 'ventes', sql: 'SELECT count(*) AS nb FROM ventes' }
+  const schema = { format: 'duckdb', columns: [{ name: 'nb', type: 'BIGINT' }] }
+  const decode = (fields: unknown) =>
+    lakeResult(Buffer.from(JSON.stringify({ ...ok, rows: [{ nb: 16 }], schema: fields })), query)
+  assert.deepEqual(decode(schema).schema, schema)
+  assert.equal(decode(undefined).schema, undefined)
+  for (const invalid of [
+    { ...schema, format: 'arrow' },
+    { ...schema, columns: [{ name: 'nature', type: 'VARCHAR' }] },
+    { ...schema, id },
+  ])
+    assert.throws(() => decode(invalid))
 })
 
 test('une nouvelle opération attend la libération de la table après interruption', async () => {

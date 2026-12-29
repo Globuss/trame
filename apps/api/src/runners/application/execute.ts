@@ -3,7 +3,7 @@ import { reject, RunnerError } from '../domain/errors'
 import { publicProfile, type Profile, MiB } from '../domain/profiles'
 import { plan, result, maxMetadata, type Attachment, type FileGroup } from '../domain/protocol'
 import { readExportReceipt } from '../domain/table-result'
-import type { RunnerJob, RunnerPort } from './ports'
+import type { LakeProjectionPort, RunnerJob, RunnerPort } from './ports'
 import { Frame } from './frame'
 import { KernelSessions } from './kernel-sessions'
 
@@ -34,6 +34,7 @@ export class Execution {
     private readonly profiles: Profile[],
     private readonly runner: RunnerPort,
     private readonly staging: StagingPort,
+    private readonly lake?: LakeProjectionPort,
   ) {
     this.sessions = new KernelSessions(runner)
   }
@@ -81,9 +82,22 @@ export class Execution {
         deadline,
         async (output) => {
           try {
+            if (relation.lake) {
+              if (!this.lake) reject('lake')
+              const { memoryMiB, cpus, timeoutMs } = job
+              const bytes = await this.lake.project(
+                relation.lake,
+                { output, memoryMiB, cpus, timeoutMs },
+                deadline,
+              )
+              receipt = readExportReceipt(bytes, relation.lake)
+              return
+            }
             const bytes = await this.runner.execute({ ...relation.job, files, output }, deadline)
             receipt = readExportReceipt(bytes)
-          } catch {
+          } catch (error) {
+            if (error instanceof RunnerError && (error.problem === 'busy' || error.problem === 'lake'))
+              throw error
             // Le diagnostic SQL peut contenir des valeurs privées des sources.
             reject('relation')
           }

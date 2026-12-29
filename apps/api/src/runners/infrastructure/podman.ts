@@ -203,7 +203,7 @@ export class Podman implements RunnerPort {
       const { path, maxBytes } = job.output
       if (
         interactive ||
-        storage ||
+        (storage && (storage.readOnly !== true || job.files.length !== 0)) ||
         normalize(path) !== path ||
         basename(path) !== '0.parquet' ||
         job.files.some((input) => dirname(input.path) === dirname(path))
@@ -281,7 +281,7 @@ export class Podman implements RunnerPort {
   // Ce chemin n'est pas exposé par le port des cellules. Seul l'adaptateur
   // DuckLake peut demander le montage d'un volume géré par le serveur.
   executeLake(request: RunnerJob, signal: AbortSignal, storage: LakeMount) {
-    return this.run(request, signal, storage)
+    return this.run(request, signal, { volume: storage.volume, readOnly: storage.readOnly })
   }
 
   private async run(request: RunnerJob, signal: AbortSignal, storage?: LakeMount): Promise<Buffer> {

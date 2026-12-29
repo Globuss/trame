@@ -30,7 +30,7 @@ export async function createApp(
   const environments = profiles(env)
   const staging = overrides.staging ?? new PrivateStaging()
   const tables = new VersionedTables(staging, overrides.tables ?? tableStorage(env))
-  const execution = new Execution(environments, overrides.runner ?? new Podman(), staging)
+  const execution = new Execution(environments, overrides.runner ?? new Podman(), staging, tables)
   const app = await NestFactory.create<NestExpressApplication>(
     {
       module: ApiModule,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   isLakeResult,
   isSessionId,
@@ -17,6 +18,27 @@ function version(value: unknown): value is number {
 function text(value: unknown, length: number): value is string {
   return typeof value === 'string' && !value.includes('\0') && value.length <= length
 }
+
+// Une vue transmise à Python impose un instantané précis. La clé privée
+// n'est ni l'identité publique du carnet, ni un nom de volume Podman.
+export function parseLakeProjection(value: unknown, sql: string) {
+  const { id, tableId, version: snapshot, alias } = exact(value, ['id', 'tableId', 'version', 'alias'])
+  if (
+    !isSessionId(id) ||
+    tableId !==
+      createHash('sha256')
+        .update('trame:table:v1/' + id)
+        .digest('hex') ||
+    !version(snapshot) ||
+    !isValidCellName(alias) ||
+    !text(sql, 16384) ||
+    !sql.trim()
+  )
+    reject('invalid')
+  return { id, tableId, version: snapshot, alias, sql }
+}
+
+export type LakeProjection = ReturnType<typeof parseLakeProjection>
 
 export function parseRequest(value: unknown, size: number): LakeRequest {
   const { id, action } = record(value)
@@ -73,7 +95,7 @@ export function lakeResult(bytes: Buffer, command: LakeCommand): LakeResult {
     if (error === 'query') reject('invalid')
     reject('failure')
   }
-  const { version, versions, snapshots, total, columns, rows, changed, truncated } = result
+  const { version, versions, snapshots, total, columns, rows, changed, truncated, schema } = result
   if (command.action === 'read' && command.version && version !== command.version) reject('failure')
   if (command.action !== 'read' && version !== versions[0]) reject('failure')
   if ((command.action === 'replace') !== (changed !== undefined)) reject('failure')
@@ -87,6 +109,7 @@ export function lakeResult(bytes: Buffer, command: LakeCommand): LakeResult {
     columns,
     rows,
     changed,
+    ...(schema && { schema }),
     ...(truncated && { truncated }),
   }
 }

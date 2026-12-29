@@ -1,3 +1,5 @@
+import type { LakeProjection } from '../../lake/domain/protocol'
+
 export interface RunnerJob {
   image: string
   stdin: Buffer
@@ -6,6 +8,14 @@ export interface RunnerJob {
   timeoutMs: number
   files: { path: string; name: string }[]
   output?: { path: string; maxBytes: number }
+}
+
+export type ProjectionTarget = Pick<RunnerJob, 'memoryMiB' | 'cpus' | 'timeoutMs'> & {
+  output: NonNullable<RunnerJob['output']>
+}
+
+export interface LakeProjectionPort {
+  project(view: LakeProjection, target: ProjectionTarget, signal: AbortSignal): Promise<Buffer>
 }
 
 export interface KernelChannel {

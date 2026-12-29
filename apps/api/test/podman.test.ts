@@ -1,8 +1,10 @@
 import { strict as assert } from 'node:assert'
+import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import { MAX_RELATION_BYTES } from '@trame/execution-contract'
+import { DuckLake } from '../src/lake/infrastructure/ducklake'
 import type { RunnerJob } from '../src/runners/application/ports'
 import { maxOutputBytes } from '../src/runners/domain/protocol'
 import { Podman } from '../src/runners/infrastructure/podman'
@@ -179,16 +181,49 @@ test('le producteur a un seul fichier inscriptible borné en octets, le lecteur 
   ])
 })
 
-test('pas de sortie temporaire pour les sessions, DuckLake ou les entrées en lecture seule', async () => {
+test('projection sur un volume DuckLake existant en lecture seule, sans clé dans le conteneur', async () => {
+  const host = new Simulator()
+  const lake = new DuckLake(image, host)
+  const id = randomUUID()
+  const volume = 'trame-lake-' + createHash('sha256').update(id).digest('hex')
+  const read = { action: 'read' as const, version: 2, sql: 'SELECT prix FROM ventes', alias: 'ventes' }
+  const target = { cpus: 0.5, memoryMiB: 512, timeoutMs: 5000, output }
+  host.commands.volume = (c) => c.reply('')
+  await assert.rejects(lake.project(id, read, target, signal), { problem: 'expired' })
+  assert.deepEqual(host.steps, ['info', 'volume'])
+  host.commands.volume = (c) => c.reply(volume + '\n')
+  await lake.project(id, read, target, signal)
+  const inspect = host.clients[3]
+  assert.equal(inspect.args[2], 'ls')
+  assert.ok(inspect.args.includes('name=^' + volume + '$'))
+  assert.ok(inspect.args.includes('label=io.trame.storage=ducklake'))
+  const create = host.clients.find((c) => c.args[1] === 'create')!
+  const start = host.clients.find((c) => c.args[1] === 'start')!
+  assert.deepEqual(
+    create.args.filter((arg) => arg.startsWith('--volume=') || arg.startsWith('--ulimit=fsize=')),
+    [
+      '--volume=' + output.path + ':/tmp/trame-result.parquet:rw,nodev,nosuid,noexec',
+      '--ulimit=fsize=536870912:536870912',
+      '--volume=' + volume + ':/lake:ro,nodev,nosuid,noexec',
+    ],
+  )
+  for (const arg of ['--cpus=0.5', '--memory=512m', '--timeout=6']) assert.ok(create.args.includes(arg))
+  assert.deepEqual(JSON.parse(Buffer.concat(start.input).toString()), { ...read, exportRelation: true })
+  assert.ok(!host.clients.some((c) => c.args.join(' ').includes(id)))
+})
+
+test('pas de sortie temporaire pour les sessions, les volumes inscriptibles ou les montages mixtes', async () => {
   const host = new Simulator()
   const runner = new Podman(host)
   const request = { ...job, output, files: [] }
   await assert.rejects(runner.open(request, signal), error)
   await assert.rejects(runner.open(request, signal, 'caller'), error)
-  await assert.rejects(
-    runner.executeLake(request, signal, { volume: 'trame-lake-' + 'b'.repeat(64), readOnly: true }),
-    error,
-  )
+  const volume = 'trame-lake-' + 'b'.repeat(64)
+  const storage = { volume, readOnly: false }
+  const pending = runner.executeLake(request, signal, storage)
+  storage.readOnly = true
+  await assert.rejects(pending, error)
+  await assert.rejects(runner.executeLake({ ...job, output }, signal, storage), error)
   await assert.rejects(
     runner.execute({ ...request, files: [{ ...file, path: output.path }] }, signal),
     error,

@@ -2,10 +2,13 @@ import { createHash } from 'node:crypto'
 import { isSessionId, type LakeCommand } from '@trame/execution-contract'
 import { isLoopbackHost } from '../../loopback'
 import { reject, RunnerError } from '../../runners/domain/errors'
+import type { ProjectionTarget } from '../../runners/application/ports'
 import { Podman, runtime } from '../../runners/infrastructure/podman'
 import { localHost, podmanCommand, type PodmanHost } from '../../runners/infrastructure/podman-cli'
-import type { TableStorage } from '../application/tables'
+import type { SnapshotRead, TableStorage } from '../application/tables'
 import { lakeResult } from '../domain/protocol'
+
+const limits = { memoryMiB: 768, cpus: 1, timeoutMs: 180_000 }
 
 export function tableStorage(env: NodeJS.ProcessEnv) {
   const image = env.TRAME_LAKE_IMAGE
@@ -58,19 +61,37 @@ export class DuckLake implements TableStorage {
     await this.volume(id, 'rm', signal)
   }
 
+  async project(id: string, read: SnapshotRead, target: ProjectionTarget, signal: AbortSignal) {
+    const volume = await this.volume(id, 'inspect', signal)
+    const { version, sql, alias } = read
+    return this.podman.executeLake(
+      {
+        image: this.image,
+        memoryMiB: Math.min(limits.memoryMiB, target.memoryMiB),
+        cpus: Math.min(limits.cpus, target.cpus),
+        timeoutMs: Math.min(limits.timeoutMs, target.timeoutMs),
+        stdin: Buffer.from(
+          JSON.stringify({ action: 'read', version, sql, alias, exportRelation: true }),
+        ),
+        files: [],
+        output: target.output,
+      },
+      signal,
+      { volume, readOnly: true },
+    )
+  }
+
   async run(id: string, command: LakeCommand, source: string | undefined, signal: AbortSignal) {
     const creating = command.action === 'import'
     if (creating !== Boolean(source)) reject('invalid')
     // Un échec de création (volume déjà présent) n'autorise jamais sa suppression.
     const volume = await this.volume(id, creating ? 'create' : 'inspect', signal)
-    const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)])
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(limits.timeoutMs)])
     try {
       const bytes = await this.podman.executeLake(
         {
           image: this.image,
-          memoryMiB: 768,
-          cpus: 1,
-          timeoutMs: 180_000,
+          ...limits,
           stdin: Buffer.from(JSON.stringify(command)),
           files: source ? [{ path: source, name: 'source' }] : [],
         },

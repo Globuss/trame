@@ -23,6 +23,7 @@ import { exact, record, reject } from './errors'
 import type { Profile } from './profiles'
 import { sessionId, sessionRequest } from './session'
 import { readDuckDbTable } from './table-result'
+import { parseLakeProjection } from '../../lake/domain/protocol'
 
 export { maxMetadata, maxFiles }
 // Une unité de contrôle du journal peut occuper six octets après échappement JSON.
@@ -61,7 +62,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
   ])
   const env = profiles.find((p) => p.id === profile)
   if (!env || env.version !== version) reject('conflict')
-  const view = exact(relation, ['name', 'source', 'inputs'])
+  const view = exact(relation, ['name', 'source', 'inputs', 'lake'])
   const { name } = view
   if (
     !env.materializeViews ||
@@ -72,6 +73,19 @@ export function plan(raw: unknown, profiles: Profile[]) {
     !view.source.trim()
   )
     reject('invalid')
+  const client = planJob({ profile, version, language, source, inputs, files: [] }, profiles, { name })
+  const maxBytes = Math.min(MAX_RELATION_BYTES, env.maxFileMiB * MiB)
+  if (view.lake !== undefined) {
+    if (
+      !Array.isArray(files) ||
+      files.length ||
+      parquet !== undefined ||
+      Object.keys(record(view.inputs)).length
+    )
+      reject('invalid')
+    const lake = parseLakeProjection(view.lake, view.source)
+    return { ...client, relation: { name, lake, maxBytes } }
+  }
   const producer = planJob(
     {
       profile,
@@ -85,13 +99,12 @@ export function plan(raw: unknown, profiles: Profile[]) {
     profiles,
     { exportRelation: true },
   )
-  const client = planJob({ profile, version, language, source, inputs, files: [] }, profiles, { name })
   return {
     ...client,
     size: producer.size,
     attachments: producer.attachments,
     group: producer.group,
-    relation: { name, job: producer.job, maxBytes: Math.min(MAX_RELATION_BYTES, env.maxFileMiB * MiB) },
+    relation: { name, job: producer.job, maxBytes },
   }
 }
 
