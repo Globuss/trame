@@ -90,7 +90,9 @@ async function produceParquet(path: string, maxBytes: number, signal: AbortSigna
       saved.size > maxBytes
     )
       reject('relation')
-    await verifyParquet(file, Number(saved.size), 'relation')
+    const bytes = Number(saved.size)
+    await verifyParquet(file, bytes, 'relation')
+    return bytes
   } finally {
     await file.close()
   }
@@ -182,7 +184,7 @@ export class PrivateStaging implements StagingPort {
     maxBytes: number,
     signal: AbortSignal,
     produce: Produce,
-    consume: (files: RunnerJob['files']) => Promise<T>,
+    consume: (files: RunnerJob['files'], bytes: number) => Promise<T>,
   ) {
     if (this.stopped) reject('unavailable')
     signal.throwIfAborted()
@@ -195,9 +197,9 @@ export class PrivateStaging implements StagingPort {
     const directory = await mkdtemp(join(base, 'trame-relation-'))
     try {
       const path = join(directory, '0.parquet')
-      await produceParquet(path, maxBytes, signal, produce)
+      const bytes = await produceParquet(path, maxBytes, signal, produce)
       signal.throwIfAborted()
-      const value = await consume([{ name, path }])
+      const value = await consume([{ name, path }], bytes)
       signal.throwIfAborted()
       return value
     } finally {

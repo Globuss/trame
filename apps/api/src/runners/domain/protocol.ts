@@ -4,10 +4,10 @@ import { resolveRustModules } from './rust-modules'
 import {
   isKernelLanguage,
   isValidCellName,
-  isDuckDbResult,
   delimitedDiagnostic,
   isCallReport,
   readPythonManifest,
+  type KernelLanguage,
   type LinkedFileFormat,
   type ParquetRequest,
   MAX_FILES as maxFiles,
@@ -22,8 +22,12 @@ import {
 import { exact, record, reject } from './errors'
 import type { Profile } from './profiles'
 import { sessionId, sessionRequest } from './session'
+import { readDuckDbTable } from './table-result'
 
 export { maxMetadata, maxFiles }
+// Une unité de contrôle du journal peut occuper six octets après échappement JSON.
+// Réserver aussi les signatures ou le schéma, puis les clés et délimiteurs du message.
+export const maxOutputBytes = MAX_RESULT + 6 * MAX_LOG + MAX_LOG + 1024
 export type Attachment = { name: string; size: number; format?: Exclude<LinkedFileFormat, 'parquet'> }
 export type FileGroup = ParquetRequest & { version: string }
 
@@ -217,6 +221,9 @@ function planJob(
             pythonAliases: live && [...live.targets.keys()],
             publication,
             pythonFunctions,
+            // Une image récente garde le format historique face à une API
+            // qui ne demande pas les métadonnées de table.
+            ...(language === 'duckdb' && { tableMetadata: true }),
             ...(transfer && 'exportRelation' in transfer && { exportRelation: true }),
             files: transfer && 'name' in transfer ? [transfer.name] : attachments.map((a) => a.name),
             fileFormats: fileFormats.size ? Object.fromEntries(fileFormats) : undefined,
@@ -225,6 +232,7 @@ function planJob(
   )
   return {
     attachments,
+    language,
     group,
     live,
     allowPreview,
@@ -238,6 +246,7 @@ function planJob(
 }
 
 type ResultPolicy = {
+  language?: KernelLanguage
   allowPreview?: boolean
   attachments?: readonly Attachment[]
   callAliases?: ReadonlySet<string>
@@ -247,10 +256,10 @@ type ResultPolicy = {
 
 export function result(
   bytes: Buffer,
-  { cache, pythonFunctions, callAliases, attachments, allowPreview }: ResultPolicy = {},
+  { cache, pythonFunctions, callAliases, attachments, allowPreview, language }: ResultPolicy = {},
 ) {
   try {
-    if (bytes.length > MAX_RESULT + 128 * 1024) reject('limit')
+    if (bytes.length > maxOutputBytes) reject('limit')
     const data = exact(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)), [
       'value',
       'stdout',
@@ -259,6 +268,7 @@ export function result(
       'functions',
       'calls',
       'truncated',
+      'schema',
     ])
     if (
       typeof data.error === 'string' &&
@@ -287,10 +297,9 @@ export function result(
       return entry
     })
     if (Buffer.byteLength(encoded) > MAX_RESULT) reject('limit')
-    if (allowPreview) {
-      const { value, truncated } = exact(data, ['stdout', 'value', 'truncated'])
-      if (!isDuckDbResult(value, truncated)) reject('failure')
-      return { value, stdout: data.stdout, ...(truncated === true && { truncated: true as const }) }
+    if (allowPreview || data.schema !== undefined) {
+      if (language !== 'duckdb' || (!allowPreview && data.truncated !== undefined)) reject('failure')
+      return readDuckDbTable(data)
     }
     if (data.truncated !== undefined) reject('failure')
     if (data.calls !== undefined) {

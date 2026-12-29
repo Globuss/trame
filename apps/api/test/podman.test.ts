@@ -4,6 +4,7 @@ import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import { MAX_RELATION_BYTES } from '@trame/execution-contract'
 import type { RunnerJob } from '../src/runners/application/ports'
+import { maxOutputBytes } from '../src/runners/domain/protocol'
 import { Podman } from '../src/runners/infrastructure/podman'
 import type { PodmanHost } from '../src/runners/infrastructure/podman-cli'
 
@@ -357,12 +358,11 @@ test('métadonnées figées pendant le contrôle asynchrone de la cible', async 
 })
 
 test('sortie bornée en octets, même par morceaux et sans fermeture du flux', async () => {
-  const limit = Math.floor(2.2 * 1024 * 1024)
   const host = new Simulator()
-  host.commands.start = (client) => client.reply(Buffer.alloc(limit))
-  assert.equal((await new Podman(host).execute(job, signal)).length, limit)
+  host.commands.start = (client) => client.reply(Buffer.alloc(maxOutputBytes))
+  assert.equal((await new Podman(host).execute(job, signal)).length, maxOutputBytes)
   host.commands.start = (client) => {
-    client.stdout.write(Buffer.alloc(limit - 1))
+    client.stdout.write(Buffer.alloc(maxOutputBytes - 1))
     client.stdout.write(Buffer.from('é'))
   }
   await assert.rejects(new Podman(host).execute(job, signal), error)
@@ -461,7 +461,7 @@ test('session arrêtée sur réponse vide, doublon, dépassement ou perte du cli
       c.stdout.write('{}\n')
     },
     (c: Client) => {
-      c.stdout.write(Buffer.alloc(Math.floor(2.2 * 1024 * 1024)))
+      c.stdout.write(Buffer.alloc(maxOutputBytes))
       c.stdout.write('x')
     },
     (c: Client) => c.stdout.end('incomplet'),

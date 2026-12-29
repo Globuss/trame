@@ -68,7 +68,8 @@ test('seul le résultat Parquet est transmis puis supprimé, indépendamment du 
       assert.equal(file.size, 0)
       await writeFile(path, parts[0])
     },
-    async (files) => {
+    async (files, bytes) => {
+      assert.equal(bytes, parts[0].length)
       assert.deepEqual(files, [{ path, name: 'synthese' }])
       return readFile(files[0].path)
     },

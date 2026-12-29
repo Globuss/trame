@@ -1,6 +1,8 @@
+import { isTableTransfer } from '@trame/execution-contract'
 import { reject, RunnerError } from '../domain/errors'
 import { publicProfile, type Profile, MiB } from '../domain/profiles'
 import { plan, result, maxMetadata, type Attachment, type FileGroup } from '../domain/protocol'
+import { readExportReceipt } from '../domain/table-result'
 import type { RunnerJob, RunnerPort } from './ports'
 import { Frame } from './frame'
 import { KernelSessions } from './kernel-sessions'
@@ -11,7 +13,7 @@ export interface StagingPort {
     maxBytes: number,
     signal: AbortSignal,
     produce: (output: NonNullable<RunnerJob['output']>) => Promise<void>,
-    consume: (files: RunnerJob['files']) => Promise<T>,
+    consume: (files: RunnerJob['files'], bytes: number) => Promise<T>,
   ): Promise<T>
   withFiles<T>(
     files: Attachment[],
@@ -72,6 +74,7 @@ export class Execution {
     try {
       if (!relation) return await consume(files)
       if (!this.staging.withRelation) reject('unavailable')
+      let receipt: ReturnType<typeof readExportReceipt>
       return await this.staging.withRelation(
         relation.name,
         relation.maxBytes,
@@ -79,14 +82,19 @@ export class Execution {
         async (output) => {
           try {
             const bytes = await this.runner.execute({ ...relation.job, files, output }, deadline)
-            const receipt = result(bytes)
-            if ('error' in receipt || receipt.value !== null || receipt.stdout !== '') reject('relation')
+            receipt = readExportReceipt(bytes)
           } catch {
             // Le diagnostic SQL peut contenir des valeurs privées des sources.
             reject('relation')
           }
         },
-        consume,
+        async (mounts, bytes) => {
+          // Le nom vient du plan et la taille du fichier contrôlé par le serveur.
+          const transfer = receipt && { name: relation.name, ...receipt, bytes }
+          if (transfer && !isTableTransfer(transfer)) reject('relation')
+          const response = await consume(mounts)
+          return transfer && !('error' in response) ? { ...response, transfer } : response
+        },
       )
     } catch (error) {
       if (deadline.aborted) reject('timeout')

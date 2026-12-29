@@ -100,6 +100,8 @@ const calculation = {
   inputs: { facteur: 2 },
   relation: view,
 }
+const schema = { format: 'duckdb', columns: [{ name: 'nb', type: 'BIGINT' }] }
+const receipt = { value: null, stdout: '', schema, rows: 27_000 }
 
 test('le producteur et le consommateur ne voient que leurs propres entrées', async (t) => {
   const csv = Buffer.from('nb,secret\n21,masqué\n')
@@ -118,6 +120,7 @@ test('le producteur et le consommateur ne voient que leurs propres entrées', as
           files: ['brut'],
           fileFormats: { brut: 'csv' },
           exportRelation: true,
+          tableMetadata: true,
         })
         await writeFile(job.output.path, 'PAR1testPAR1')
         return json({ value: null, stdout: '' })
@@ -148,22 +151,69 @@ test('le producteur et le consommateur ne voient que leurs propres entrées', as
   for (const job of jobs) await assert.rejects(lstat(job.files[0].path), { code: 'ENOENT' })
 })
 
+test('la réponse Python reçoit le schéma et le nombre de lignes SQL, avec la taille vérifiée sur disque', async (t) => {
+  const parquet = Buffer.from('PAR1donnéesPAR1')
+  let rows = receipt.rows
+  let consumer: unknown = success
+  const { post } = await listen(t, {
+    env: transferEnv,
+    async execute(job) {
+      if (!job.output) return json(consumer)
+      await writeFile(job.output.path, parquet)
+      return json({ ...receipt, rows })
+    },
+  })
+  for (rows of [27_000, 0]) {
+    const response = await post(frame(calculation))
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), {
+      ...success,
+      transfer: { name: view.name, schema, rows, bytes: parquet.length },
+    })
+  }
+  consumer = { error: 'Calcul impossible.' }
+  assert.deepEqual(await (await post(frame(calculation))).json(), consumer)
+  for (const patch of [
+    { transfer: { name: 'autre', bytes: 42, rows: 3, schema } },
+    { rows: 0 },
+    { schema, value: [{ nb: 21 }] },
+  ]) {
+    consumer = { value: 42, stdout: 'privé', ...patch }
+    const response = await post(frame(calculation))
+    assert.equal(response.status, 502)
+    assert.doesNotMatch(await response.text(), /privé|nb|BIGINT|autre/)
+  }
+})
+
 test('un échec SQL ou un reçu inattendu empêche Python de lire le transfert', async (t) => {
   const replies = [
     { error: 'donnée privée' },
     { value: [{ nb: 21 }], stdout: '' },
     { value: null, stdout: 'privé' },
+    { value: null, stdout: '', schema },
+    { value: null, stdout: '', rows: 2 },
+    { ...receipt, schema: { ...schema, format: 'arrow' } },
+    { ...receipt, schema: { ...schema, extra: 'privé' } },
+    { ...receipt, bytes: 12 },
+    { ...receipt, name: 'autre' },
+    { ...receipt, rows: -1 },
+    { ...receipt, rows: 0.5 },
+    { ...receipt, rows: Number.MAX_SAFE_INTEGER + 1 },
+    { ...receipt, truncated: true },
   ]
+  let i = 0
   const { post, jobs } = await listen(t, {
     env: transferEnv,
-    async execute() {
-      return json(replies.shift())
+    async execute(job) {
+      if (!job.output) return json(success)
+      await writeFile(job.output.path, 'PAR1testPAR1')
+      return json(replies[i])
     },
   })
-  for (let i = 0; i < 3; i++) {
+  for (; i < replies.length; i++) {
     const response = await post(frame(calculation))
     assert.equal(response.status, 422)
-    assert.doesNotMatch(await response.text(), /privé|nb|21/)
+    assert.doesNotMatch(await response.text(), /privé|nb|21|BIGINT|autre/)
     assert.equal(jobs.length, i + 1)
     await assert.rejects(lstat(jobs[i].output!.path), { code: 'ENOENT' })
   }
@@ -175,6 +225,9 @@ test('refuse les transferts non déclarés, les options incompatibles et les che
     { language: 'duckdb' },
     { inputs: { ventes: [] } },
     { output: {} },
+    { tableMetadata: true },
+    { transfer: { name: view.name, schema, rows: 9, bytes: 18 } },
+    { relation: { ...view, schema } },
     { exportRelation: true },
     { allowPreview: true },
     { relation: { ...view, path: 'destination' } },
@@ -283,6 +336,7 @@ test('un profil obsolète, une trame incohérente ou un champ en trop bloquent t
   const file = { name: 'ventes', size: bytes.length }
   for (const body of [
     frame({ image }),
+    frame({ tableMetadata: true }),
     frame({ allowPreview: false }),
     frame({ allowPreview: 'true' }),
     frame({ allowPreview: true, language: 'javascript' }),
@@ -349,6 +403,7 @@ test('DuckDB ne renvoie un aperçu que sur demande et distingue un tableau compl
   assert.equal((await api.post()).status, 502)
   assert.deepEqual(await (await api.post(body)).json(), preview)
   assert.equal(JSON.parse(api.jobs[1].stdin.toString()).allowPreview, true)
+  assert.equal(JSON.parse(api.jobs[1].stdin.toString()).tableMetadata, true)
   output = complete
   assert.deepEqual(await (await api.post(body)).json(), complete)
   for (output of [
@@ -360,6 +415,34 @@ test('DuckDB ne renvoie un aperçu que sur demande et distingue un tableau compl
     { ...complete, value: Array(10_001).fill({}) },
   ]) {
     assert.equal((await api.post(body)).status, 502)
+  }
+})
+
+test('seul DuckDB peut joindre le schéma correspondant au tableau ou à son aperçu', async (t) => {
+  const table = { value: [{ nb: 21 }, { nb: null }], stdout: '', schema }
+  let output: unknown = table
+  const { post } = await listen(t, { execute: async () => json(output) })
+  assert.deepEqual(await (await post()).json(), table)
+  assert.equal((await post(frame({ language: 'javascript' }))).status, 502)
+  output = { ...table, value: [] }
+  assert.deepEqual(await (await post()).json(), output)
+  output = { ...table, truncated: true }
+  assert.equal((await post()).status, 502)
+  assert.deepEqual(await (await post(frame({ allowPreview: true }))).json(), output)
+  output = { ...table, value: [{ nb: 21, extra: 7 }], schema: { ...schema, truncated: true } }
+  assert.deepEqual(await (await post()).json(), output)
+  for (output of [
+    { ...table, value: [{ nb: 21 }, { autre: 1 }] },
+    { ...table, value: [{ nb: 21, extra: 'privé' }] },
+    { ...table, schema: { ...schema, format: 'json' } },
+    { ...table, schema: { ...schema, columns: [] } },
+    { ...table, rows: 2 },
+    { ...table, calls: [] },
+    { ...table, value: 21 },
+  ]) {
+    const response = await post()
+    assert.equal(response.status, 502)
+    assert.doesNotMatch(await response.text(), /privé|autre|nb|BIGINT/)
   }
 })
 
@@ -454,6 +537,7 @@ test('les fichiers Parquet privés sont supprimés après un succès et une erre
     assert.deepEqual(JSON.parse(job.stdin.toString()), {
       language: 'duckdb',
       source,
+      tableMetadata: true,
       inputs: {},
       files: ['ventes', 'prix'],
     })
@@ -523,6 +607,7 @@ test('les formats texte sont explicites, les alias sont séparés des chemins et
   assert.deepEqual(JSON.parse(job.stdin.toString()), {
     language: 'duckdb',
     source: request.source,
+    tableMetadata: true,
     inputs: {},
     files: ['ventes', 'taxes', 'villes'],
     fileFormats: { ventes: 'csv', taxes: 'tsv' },

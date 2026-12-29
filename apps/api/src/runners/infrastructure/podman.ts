@@ -2,12 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { KERNEL_LIFETIME_MS, MAX_RELATION_BYTES } from '@trame/execution-contract'
 import { basename, dirname, normalize } from 'node:path/posix'
 import type { KernelChannel, RunnerJob, RunnerPort } from '../application/ports'
-import { MiB } from '../domain/profiles'
-import { maxFiles, maxMetadata } from '../domain/protocol'
+import { maxFiles, maxMetadata, maxOutputBytes } from '../domain/protocol'
 import { PodmanChannel } from './podman-channel'
 import { failure, launchClient, localHost, podmanCommand, type PodmanHost } from './podman-cli'
-
-const stdoutLimit = Math.floor(2.2 * MiB)
 
 function checkedJob(job: RunnerJob, interactive = false): RunnerJob {
   const { output } = job
@@ -267,7 +264,7 @@ export class Podman implements RunnerPort {
       const { args, remove } = await this.create(job, deadline, purpose !== 'caller')
       try {
         deadline.throwIfAborted()
-        return new PodmanChannel(launchClient(this.host, args), remove, stdoutLimit)
+        return new PodmanChannel(launchClient(this.host, args), remove, maxOutputBytes)
       } catch {
         await remove()
         throw failure()
@@ -294,7 +291,7 @@ export class Podman implements RunnerPort {
       const { args, remove } = await this.create(job, deadline, false, storage)
       let result: Buffer
       try {
-        result = await podmanCommand(this.host, args, deadline, stdoutLimit, job.stdin)
+        result = await podmanCommand(this.host, args, deadline, maxOutputBytes, job.stdin)
       } finally {
         await remove()
       }
