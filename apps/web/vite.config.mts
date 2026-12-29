@@ -6,6 +6,8 @@ const root = import.meta.dirname
 export default defineConfig({
   root,
   plugins: [react(), tailwindcss()],
+  // Ces modules chargent leur binaire relativement à import.meta.url, même en développement.
+  optimizeDeps: { exclude: ['@scalar/rust-fmt', '@wasm-fmt/ruff_fmt', 'brotli-dec-wasm'] },
   resolve: {
     alias: {
       '@': resolve(root, 'src'),

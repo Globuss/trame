@@ -11,6 +11,10 @@ DM Sans (copyright 2014 The DM Sans Project Authors) et JetBrains Mono (copyrigh
 
 Papa Parse, read-excel-file, fflate et saxen sont distribués sous licence MIT. Les textes et mentions de copyright sont fournis avec les paquets dans `node_modules/papaparse/LICENSE`, `node_modules/read-excel-file/LICENSE`, `node_modules/fflate/LICENSE` et `node_modules/saxen/LICENSE`.
 
+# Mise en forme des cellules
+
+Trame embarque CodeMirror, Prettier, jsonc-parser, sql-formatter, Ruff via `@wasm-fmt/ruff_fmt` et rustfmt via `@scalar/rust-fmt`. La compilation regroupe leurs notices dans `/kernels/formatters.txt`, servi avec l’application. Le binaire de rustfmt inclut [option-ext 0.2.0](https://crates.io/crates/option-ext/0.2.0), distribué sans modification sous licence MPL-2.0.
+
 # Composants shadcn/ui
 
 Les composants de `apps/web/src/components/ui` sont adaptés du [registre shadcn/ui](https://github.com/shadcn-ui/ui). Voici leur licence.

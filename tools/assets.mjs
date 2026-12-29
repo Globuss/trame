@@ -22,6 +22,33 @@ for (const [dir, module, files] of [
   )
 }
 
+// Les notices accompagnent les formateurs du navigateur, y compris dans l'image de production.
+const formatterNotices = [
+  '@codemirror/commands/LICENSE',
+  'prettier/LICENSE',
+  'prettier/THIRD-PARTY-NOTICES.md',
+  'jsonc-parser/LICENSE.md',
+  'sql-formatter/LICENSE',
+  'nearley/LICENSE.txt',
+  'moo/LICENSE',
+  '@wasm-fmt/ruff_fmt/LICENSE-MIT',
+  '@wasm-fmt/runtime/LICENSE-MIT',
+  '@scalar/rust-fmt/LICENSE',
+  '@scalar/rust-fmt/licenses/NOTICE.md',
+  '@scalar/rust-fmt/licenses/rust-LICENSE-MIT',
+  '@scalar/rust-fmt/licenses/rust-LICENSE-APACHE',
+  '@scalar/rust-fmt/licenses/option-ext-LICENSE-MPL-2.0',
+  '@bjorn3/browser_wasi_shim/LICENSE-MIT',
+  'brotli-dec-wasm/LICENSE-MIT.txt',
+]
+const notices = await Promise.all(
+  formatterNotices.map(async (file) => {
+    const text = await readFile(path.join(import.meta.dirname, '../node_modules', file), 'utf8')
+    return file + '\n\n' + text
+  }),
+)
+await writeFile(path.join(dest, 'formatters.txt'), notices.join('\n\n'))
+
 // Les fichiers déjà disponibles et intègres permettent une reconstruction hors ligne.
 async function prepareAsset(file, url, expected) {
   const valid = (bytes) => bytes && createHash('sha256').update(bytes).digest('hex') === expected
