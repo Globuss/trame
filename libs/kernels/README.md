@@ -44,7 +44,9 @@ const bilan = await session.run(
 
 Le navigateur charge le moteur WebAssembly EH et son worker à la première requête DuckDB. Pour Parquet, `tools/assets.mjs` télécharge l’extension officielle à la construction si elle manque ou si son empreinte SHA-256 est incorrecte. Un écart après téléchargement fait échouer la construction. Lors d’une mise à jour, vérifier ensemble le paquet npm, la version du moteur (1.5.4), la variante `wasm_eh` et l’empreinte de l’extension. Le [chargement des extensions DuckDB-Wasm](https://duckdb.org/docs/stable/clients/wasm/extensions) utilise ici le dépôt local de l’application avec vérification de signature.
 
-Le moteur reçoit des noms de fichiers virtuels. Avant le SQL de la cellule, Trame désactive les accès externes, limite les chemins autorisés aux fichiers liés et verrouille la configuration. Chaque calcul utilise un seul fil d’exécution, sans débordement sur disque, avec `memory_limit` réglé à 192 MB. Cette limite du moteur ne borne pas la mémoire totale de l’onglet. Réduire les colonnes, filtrer ou agréger avant de renvoyer le résultat JSON.
+Le moteur reçoit des noms de fichiers virtuels. Avant le SQL de la cellule, Trame désactive les accès externes, limite les chemins autorisés aux fichiers liés et verrouille la configuration. Chaque calcul utilise un seul fil d’exécution, sans débordement sur disque, avec `memory_limit` réglé à 192 MB. Cette limite du moteur ne borne pas la mémoire totale de l’onglet.
+
+Pour une lecture DuckDB réutilisable comme vue, le septième argument `allowPreview` autorise le worker à interrompre la collecte dès que le résultat dépasse 10 000 lignes ou 2 Mio de JSON en UTF-8. Il renvoie alors `truncated: true` et les 50 premières lignes au maximum dans `value`. Si la première ligne dépasse à elle seule le budget, le calcul échoue. Réserver cet extrait à l’affichage et redonner aux calculs SQL suivants la définition complète de la vue. L’option est désactivée par défaut, en particulier pour conserver l’intégralité des écritures.
 
 ## Analyser des données avec NumPy et pandas
 

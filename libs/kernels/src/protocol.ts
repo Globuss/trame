@@ -24,6 +24,8 @@ export type FunctionGroup = PythonBindingGroup
 export interface KernelResult {
   value: unknown
   stdout: string
+  /** La valeur sert uniquement à l’affichage. Le consommateur SQL doit relire la requête. */
+  truncated?: true
   functions?: FunctionDescriptor[]
   publication?: string
   calls?: CallSummary[]
@@ -37,6 +39,7 @@ export interface KernelRequest {
   bindings?: FunctionGroup[]
   live?: LivePythonBinding[]
   files?: Record<string, File>
+  allowPreview?: boolean
 }
 
 export type KernelResponse = { result: KernelResult } | { error: string; languageReset?: true }

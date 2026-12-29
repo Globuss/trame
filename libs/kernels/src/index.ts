@@ -35,6 +35,7 @@ export class KernelSession {
     interactive = false,
     bindings?: FunctionBinding[],
     files?: Record<string, File>,
+    allowPreview = false,
   ): Promise<KernelResult> {
     return new Promise((resolve, reject) => {
       if (!supportsBrowser(language))
@@ -47,6 +48,7 @@ export class KernelSession {
         inputs,
         interactive,
         files,
+        ...(analytical && allowPreview && { allowPreview: true }),
         bindings: !interactive && bindings?.length ? groupBindings(bindings, inputs) : undefined,
         live: interactive && bindings?.length ? livePythonBindings(bindings, inputs) : undefined,
       }

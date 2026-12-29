@@ -84,6 +84,37 @@ describe('DuckDB-Wasm dans un worker local', () => {
     )
   }, 20_000)
 
+  it('ne signale un aperçu qu’à partir de la 10 001e ligne', async () => {
+    const complete = await runDuckDB('SELECT * FROM range(10000)', {}, {}, true)
+    expect(complete.value).toHaveLength(10_000)
+    expect(complete.truncated).toBeUndefined()
+    const preview = await runDuckDB('SELECT * FROM range(10001)', {}, {}, true)
+    expect(preview).toEqual({
+      value: Array.from({ length: 50 }, (_, range) => ({ range })),
+      stdout: '',
+      truncated: true,
+    })
+    const strict = await runDuckDB('SELECT * FROM range(10001)', {})
+    expect(strict.value).toHaveLength(10_001)
+    expect(strict.truncated).toBeUndefined()
+  }, 20_000)
+
+  it('réduit l’aperçu en fonction du poids UTF-8 sans couper une ligne', async () => {
+    const source = "SELECT repeat('é', 500000) AS texte FROM range(3)"
+    const result = await runDuckDB(source, {}, {}, true)
+    expect(result.truncated).toBe(true)
+    expect(result.value).toHaveLength(2)
+    expect(Buffer.byteLength(JSON.stringify(result.value))).toBeLessThan(2 * 1024 * 1024)
+    await expect(runDuckDB("SELECT repeat('é', 1048576) AS texte", {}, {}, true)).rejects.toThrow(
+      /2 Mio/,
+    )
+  }, 20_000)
+
+  it('ne masque pas une erreur de conversion tardive derrière un aperçu', async () => {
+    const source = "SELECT CASE WHEN i = 99 THEN 'NaN'::DOUBLE ELSE i END FROM range(100) t(i)"
+    await expect(runDuckDB(source, {}, {}, true)).rejects.toThrow(/non finie/)
+  }, 20_000)
+
   it('joint un CSV point-virgule, un TSV et des entrées Arrow sans exposer les noms des fichiers', async () => {
     const ventes = new File(
       ['\uFEFFid;"li""bellé";quantite\r\n1;"L’été; à ""Lyon""";2\r\n2;Paris;1\r\n'],

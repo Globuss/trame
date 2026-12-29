@@ -15,13 +15,23 @@ import {
   tableToIPC,
   type Vector,
 } from 'apache-arrow'
-import { delimitedDiagnostic, linkedFileFormat } from '@trame/execution-contract'
+import {
+  delimitedDiagnostic,
+  linkedFileFormat,
+  MAX_TABLE_ROWS,
+  PREVIEW_ROWS,
+} from '@trame/execution-contract'
 import { MAX_RESULT, type KernelInputs, type KernelResult } from './protocol'
 
 const assets = '/kernels/duckdb'
-const resultLimit = 'Résultat DuckDB trop volumineux (2 Mio maximum). Utilisez LIMIT ou une agrégation.'
 const encoder = new TextEncoder()
 type Row = Record<string, unknown>
+
+class ResultLimit extends Error {
+  constructor() {
+    super('Résultat DuckDB trop volumineux (2 Mio maximum). Utilisez LIMIT ou une agrégation.')
+  }
+}
 
 function quote(name: string) {
   if (!name || name.includes('\0')) throw new Error('Nom de table ou de colonne DuckDB invalide.')
@@ -123,10 +133,10 @@ function jsonValue(value: unknown, type: DataType): unknown {
       throw new Error('Nombre DuckDB hors plage. Utilisez CAST(... AS VARCHAR).')
     return value
   }
-  if (typeof value === 'string' && value.length > MAX_RESULT) throw new Error(resultLimit)
+  if (typeof value === 'string' && value.length > MAX_RESULT) throw new ResultLimit()
   if (typeof value === 'string' || typeof value === 'boolean') return value
   if (DataType.isList(type) || DataType.isFixedSizeList(type)) {
-    if ((value as Vector).length > MAX_RESULT / 2) throw new Error(resultLimit)
+    if ((value as Vector).length > MAX_RESULT / 2) throw new ResultLimit()
     return Array.from(value as Vector, (item) => jsonValue(item, type.children[0].type))
   }
   if (DataType.isStruct(type))
@@ -137,7 +147,11 @@ function jsonValue(value: unknown, type: DataType): unknown {
   throw new Error('Type DuckDB non pris en charge. Utilisez CAST(... AS VARCHAR).')
 }
 
-async function query(conn: AsyncDuckDBConnection, source: string): Promise<KernelResult> {
+async function query(
+  conn: AsyncDuckDBConnection,
+  source: string,
+  allowPreview: boolean,
+): Promise<KernelResult> {
   const reader = await conn.send(source, true)
   await reader.open()
   const fields = reader.schema.fields
@@ -145,16 +159,24 @@ async function query(conn: AsyncDuckDBConnection, source: string): Promise<Kerne
     throw new Error('Plusieurs colonnes portent le même nom. Utilisez AS pour les distinguer.')
   const value: Row[] = []
   let size = 2
-  for await (const batch of reader) {
-    const vectors = fields.map((_, i) => batch.getChildAt(i)!)
-    for (let row = 0; row < batch.numRows; row++) {
-      const record = Object.fromEntries(
-        fields.map((f, i) => [f.name, jsonValue(vectors[i].get(row), f.type)]),
-      )
-      size += encoder.encode(JSON.stringify(record)).length + (value.length ? 1 : 0)
-      if (size > MAX_RESULT) throw new Error(resultLimit)
-      value.push(record)
+  try {
+    for await (const batch of reader) {
+      const vectors = fields.map((_, i) => batch.getChildAt(i)!)
+      for (let row = 0; row < batch.numRows; row++) {
+        // Seule la présence d’une ligne supplémentaire prouve que le résultat est incomplet.
+        if (allowPreview && value.length === MAX_TABLE_ROWS) throw new ResultLimit()
+        const record = Object.fromEntries(
+          fields.map((f, i) => [f.name, jsonValue(vectors[i].get(row), f.type)]),
+        )
+        size += encoder.encode(JSON.stringify(record)).length + (value.length ? 1 : 0)
+        if (size > MAX_RESULT) throw new ResultLimit()
+        value.push(record)
+      }
     }
+  } catch (error) {
+    if (!allowPreview || !(error instanceof ResultLimit)) throw error
+    if (!value.length) throw new Error('Première ligne trop volumineuse (2 Mio maximum).')
+    return { value: value.slice(0, PREVIEW_ROWS), stdout: '', truncated: true }
   }
   return { value, stdout: '' }
 }
@@ -199,6 +221,7 @@ export async function runDuckDB(
   source: string,
   inputs: KernelInputs,
   files: Record<string, File> = {},
+  allowPreview = false,
 ): Promise<KernelResult> {
   const worker = new Worker(assets + '/duckdb-browser-eh.worker.js')
   const db = new AsyncDuckDB(new VoidLogger(), worker)
@@ -218,7 +241,7 @@ export async function runDuckDB(
         if (Array.isArray(rows) && rows.every((r) => r && typeof r === 'object' && !Array.isArray(r)))
           await insertRows(conn, index++, name, rows)
       }
-      return await query(conn, source)
+      return await query(conn, source, allowPreview)
     } catch (error) {
       if (Object.values(files).some((file) => linkedFileFormat(file.name) !== 'parquet')) {
         const diagnostic = delimitedDiagnostic(error instanceof Error ? error.message : String(error))

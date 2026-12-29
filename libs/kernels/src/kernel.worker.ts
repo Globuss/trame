@@ -24,7 +24,7 @@ async function execute(request: KernelRequest): Promise<KernelResult> {
   switch (language) {
     case 'duckdb': {
       const { runDuckDB } = await import('./duckdb')
-      return runDuckDB(source, inputs, request.files)
+      return runDuckDB(source, inputs, request.files, request.allowPreview)
     }
     case 'python': {
       const { runPython, loadLocalPython } = await import('./python')

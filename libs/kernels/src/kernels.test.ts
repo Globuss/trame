@@ -71,6 +71,32 @@ describe('Moteurs WebAssembly locaux', () => {
 })
 
 describe('Cycle de vie de KernelSession', () => {
+  it('réserve la demande d’aperçu aux lectures DuckDB autorisées', async () => {
+    const requests: unknown[] = []
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage?: (event: { data: unknown }) => void
+        postMessage(request: unknown) {
+          requests.push(request)
+          this.onmessage?.({ data: { result: { value: [], stdout: '' } } })
+        }
+        terminate() {}
+      },
+    )
+    try {
+      const session = new KernelSession()
+      await session.run('duckdb', 'SELECT 1', {}, false, undefined, {}, true)
+      await session.run('duckdb', 'SELECT 1', {})
+      await session.run('sql', 'SELECT 1', {}, false, undefined, undefined, true)
+      expect(requests[0]).toHaveProperty('allowPreview', true)
+      expect(requests[1]).not.toHaveProperty('allowPreview')
+      expect(requests[2]).not.toHaveProperty('allowPreview')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('refuse Rust avant de copier les données ou de créer un worker navigateur', async () => {
     const session = new KernelSession()
     const toJSON = vi.fn()

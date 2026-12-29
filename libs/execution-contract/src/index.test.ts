@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   cellLanguages,
+  isDuckDbResult,
   isKernelLanguage,
   isPythonManifest,
   isRustManifest,
@@ -10,6 +11,16 @@ import {
 } from './index'
 
 describe('Moteurs de calcul', () => {
+  it('distingue un petit résultat complet d’un aperçu DuckDB borné et signalé', () => {
+    expect(isDuckDbResult([], undefined)).toBe(true)
+    expect(isDuckDbResult(Array(10_000).fill({ n: 1 }), undefined)).toBe(true)
+    expect(isDuckDbResult(Array(10_001).fill({ n: 1 }), undefined)).toBe(false)
+    expect(isDuckDbResult(Array(50).fill({ n: 1 }), true)).toBe(true)
+    for (const value of [[], [null], [[]], [3], Array(51).fill({ n: 1 })])
+      expect(isDuckDbResult(value, true)).toBe(false)
+    expect(isDuckDbResult([{}], 'true')).toBe(false)
+  })
+
   it('distingue les types de cellules des moteurs SQL et de la cible d’exécution', () => {
     expect(cellLanguages).toContain('rust')
     expect(cellLanguages).not.toContain('duckdb')

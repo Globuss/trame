@@ -63,3 +63,15 @@ export const MAX_RESULT = 2 * MiB
 export const MAX_LOG = 64 * 1024
 export const MAX_METADATA = 12 * MiB
 export const MAX_FILES = 8
+
+// Bornes de restitution DuckDB. Les requêtes qui relisent une vue gardent toutes ses lignes.
+export const MAX_TABLE_ROWS = 10_000
+export const PREVIEW_ROWS = 50
+
+export function isDuckDbResult(value: unknown, truncated: unknown): boolean {
+  if (!Array.isArray(value)) return false
+  if (truncated === undefined) {
+    if (value.length > MAX_TABLE_ROWS) return false
+  } else if (truncated !== true || !value.length || value.length > PREVIEW_ROWS) return false
+  return value.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
+}
