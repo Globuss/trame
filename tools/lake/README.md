@@ -1,6 +1,6 @@
 # Stockage local DuckLake
 
-Lancer `npm run trame -- --lake` depuis la racine du dépôt. Le [parcours d’import](../../README.md#conserver-les-versions-dun-grand-fichier-avec-ducklake) commence sous la cellule du fichier lié. Il faut confirmer **Créer et utiliser la table versionnée** pour conserver les données dans Podman et faire lire cette table aux cellules SQL. Les anciennes copies nécessitent une activation via **Utiliser dans le carnet**. Sans cette action, un CSV lié continue de suivre les règles du moteur sélectionné.
+Lancer `npm run trame -- --lake` depuis la racine du dépôt. Le [parcours d’import](../../docs/guide.md#versioning-large-tables-with-ducklake) commence sous la cellule du fichier lié. Il faut confirmer **Créer et utiliser la table versionnée** pour conserver les données dans Podman et faire lire cette table aux cellules SQL. Les anciennes copies nécessitent une activation via **Utiliser dans le carnet**. Sans cette action, un CSV lié continue de suivre les règles du moteur sélectionné.
 
 ## Conserver et supprimer une table
 
