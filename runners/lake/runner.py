@@ -11,6 +11,14 @@ from uuid import UUID
 
 import duckdb
 
+if __package__:
+    from runners.python import tables
+else:
+    # Avec python -I, le répertoire du script est absent de sys.path.
+    # Seul le code de l'image est importable, jamais le volume DuckLake.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import tables
+
 
 ROOT = Path("/lake")
 INPUTS = Path("/inputs")
@@ -32,6 +40,9 @@ def require(condition, reason="invalid"):
 def validate(job):
     require(isinstance(job, dict))
     action = job.get("action")
+    if "exportRelation" in job:
+        require(action == "read" and job["exportRelation"] is True)
+        require(set(job) == {"action", "exportRelation", "alias", "version", "sql"})
     if "alias" in job:
         require(action == "read" and "sql" in job)
         require(isinstance(job["alias"], str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", job["alias"]))
@@ -41,7 +52,8 @@ def validate(job):
         if "version" in job:
             require(type(job["version"]) is int and 0 < job["version"] < 2**53)
         if "sql" in job:
-            require(isinstance(job["sql"], str) and len(job["sql"]) <= 16384 and job["sql"].strip())
+            sql = job["sql"]
+            require(isinstance(sql, str) and len(sql) <= 16384 and sql.strip() and "\x00" not in sql)
     elif action == "replace":
         require(type(job.get("expected")) is int and 0 < job["expected"] < 2**53)
         operation = job.get("operationId")
@@ -88,6 +100,8 @@ def read_rows(cursor, output, allow_preview=False):
     names = fields(cursor)
     rows = output["rows"]
     remaining = LIMIT - len(encode(output))
+    # Le schéma est facultatif. Ne pas réduire l'aperçu pour le faire tenir.
+    output["schema"] = tables.result_schema(cursor.description)
     preview_count = 0
     while (values := cursor.fetchone()) is not None:
         row = dict(zip(names, map(scalar, values)))
@@ -102,6 +116,14 @@ def read_rows(cursor, output, allow_preview=False):
             preview_count = len(rows)
 
 
+def select_statement(db, sql):
+    tokens = duckdb.tokenize(sql)
+    require(tokens and re.match(rb"(?i)(select|from|with)\b", sql.encode()[tokens[0][0]:]), "query")
+    statements = db.extract_statements(sql)
+    require(len(statements) == 1 and statements[0].type == duckdb.StatementType.SELECT, "query")
+    return statements[0]
+
+
 def projection(db, sql=None, *, allow_preview=False, **metadata):
     columns = fields(db.execute("SELECT * FROM donnees LIMIT 0"))
     total = db.execute("SELECT count(*) FROM donnees").fetchone()[0]
@@ -110,11 +132,7 @@ def projection(db, sql=None, *, allow_preview=False, **metadata):
         read_rows(db.execute("SELECT * FROM donnees LIMIT 50"), output)
     else:
         try:
-            tokens = duckdb.tokenize(sql)
-            require(tokens and re.match(rb"(?i)(select|from|with)\b", sql.encode()[tokens[0][0]:]), "query")
-            statements = db.extract_statements(sql)
-            require(len(statements) == 1 and statements[0].type == duckdb.StatementType.SELECT, "query")
-            read_rows(db.execute(statements[0]), output, allow_preview)
+            read_rows(db.execute(select_statement(db, sql)), output, allow_preview)
         except duckdb.OutOfMemoryException:
             raise
         except duckdb.Error:
@@ -123,9 +141,26 @@ def projection(db, sql=None, *, allow_preview=False, **metadata):
 
 
 def result(output, **metadata):
-    payload = encode({**output, **metadata})
+    response = {**output, **metadata}
+    payload = encode(response)
+    if len(payload) > LIMIT and "schema" in response:
+        del response["schema"]
+        payload = encode(response)
     require(len(payload) <= LIMIT, "limit")
     return payload
+
+
+def export_projection(db, sql, version):
+    # La relation reste paresseuse jusqu'à l'écriture. Son reçu est établi
+    # à partir des métadonnées Parquet, sans relire la requête.
+    try:
+        rows = db.sql(select_statement(db, sql))
+        receipt = tables.export_relation(db, rows)
+    except duckdb.OutOfMemoryException:
+        raise
+    except (duckdb.Error, ValueError):
+        raise Rejected("query") from None
+    return encode({"value": None, "stdout": "", "version": version, **receipt})
 
 
 def import_source(db, inputs, fmt):
@@ -283,6 +318,10 @@ def execute(job, root=ROOT, inputs=INPUTS, extensions=EXTENSIONS):
         selected = job.get("version", versions[0])
         require(selected in versions, "conflict")
         db.execute("SET allowed_directories = ?", [[str(catalog) + ".files/"]])
+        exporting = job.get("exportRelation") is True
+        if exporting:
+            db.execute("LOAD parquet")
+            db.execute("SET allowed_paths = ?", [[tables.EXPORT_PATH]])
         db.execute("SET enable_external_access = false; SET lock_configuration = true")
         # Le nom du carnet désigne l'instantané attaché dans cette connexion.
         # Ne pas réécrire le SQL de la cellule ni persister sa vue dans le catalogue.
@@ -291,6 +330,8 @@ def execute(job, root=ROOT, inputs=INPUTS, extensions=EXTENSIONS):
             db.execute(f"CREATE TEMP VIEW {identifier(alias)} AS SELECT * FROM lac.main.donnees")
         db.execute("BEGIN TRANSACTION READ ONLY")
         try:
+            if exporting:
+                return export_projection(db, job["sql"], selected)
             return result(projection(
                 db, job.get("sql"), allow_preview=bool(alias), version=selected,
                 versions=versions, snapshots=snapshots,

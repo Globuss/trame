@@ -170,6 +170,84 @@ class TableTest(unittest.TestCase):
             self.assertEqual(self.send(alias="ventes", sql=sql), {"error": "query"})
         self.assertEqual(self.send()["versions"], [2, 1])
 
+    def test_schema_describes_rows_instead_of_the_underlying_table(self):
+        source = self.send("import", format="csv")
+        self.assertEqual(source["schema"], {"format": "duckdb", "columns": [
+            {"name": "id", "type": "BIGINT"}, {"name": "nature", "type": "VARCHAR"},
+        ]})
+        sql = "SELECT id::DECIMAL(14,2) AS prix FROM ventes WHERE false"
+        result = self.send(alias="ventes", sql=sql)
+        self.assertEqual(result["rows"], [])
+        self.assertEqual(result["columns"], ["id", "nature"])
+        self.assertEqual(result["schema"], {
+            "format": "duckdb", "columns": [{"name": "prix", "type": "DECIMAL(14,2)"}],
+        })
+        # La réponse historique reste disponible quand seul le schéma ne tient pas.
+        del result["schema"]
+        with patch.object(runner, "LIMIT", len(runner.encode(result))):
+            self.assertEqual(self.send(alias="ventes", sql=sql), result)
+
+    def test_export_projects_only_requested_snapshot_and_reopens_delivered_types(self):
+        self.send("import", format="csv")
+        self.send("replace", **self.change)
+        self.csv.unlink()
+        sql = """
+            WITH lignes AS (SELECT id FROM ventes WHERE nature = 'L')
+            SELECT hash(i * 10 + id) AS cle, 1.25::DECIMAL(14,2) AS prix,
+                   DATE '2026-01-17' AS jour, NULL::VARCHAR AS vide,
+                   'valeur'::ENUM('valeur') AS etiquette
+            FROM lignes CROSS JOIN range(200000) AS t(i)
+        """
+        schema = {"format": "duckdb", "columns": [
+            {"name": "cle", "type": "UBIGINT"}, {"name": "prix", "type": "DECIMAL(14,2)"},
+            {"name": "jour", "type": "DATE"}, {"name": "vide", "type": "VARCHAR"},
+            {"name": "etiquette", "type": "VARCHAR"},
+        ]}
+        for version, count in [(1, 400000), (2, 0)]:
+            path = self.inputs / f"destination-{version}.parquet"
+            path.touch()
+            with patch.object(runner.tables, "EXPORT_PATH", str(path)), \
+                    patch.object(runner, "read_rows", side_effect=AssertionError("Sérialisation JSON")):
+                receipt = self.send(alias="ventes", version=version, sql=sql, exportRelation=True)
+            self.assertEqual(receipt, {
+                "value": None, "stdout": "", "version": version, "schema": schema, "rows": count,
+            })
+            if count:
+                self.assertGreater(path.stat().st_size, runner.LIMIT)
+            with duckdb.connect() as db:
+                rows = db.read_parquet(str(path))
+                self.assertEqual(rows.columns, [field["name"] for field in schema["columns"]])
+                self.assertEqual(rows.aggregate("count(*), count(vide)").fetchone(), (count, 0))
+        self.assertEqual(self.send()["versions"], [2, 1])
+
+    def test_export_rejects_an_implicit_snapshot_paths_scripts_and_invalid_output(self):
+        self.send("import", format="csv")
+        destination = self.inputs / "projection.parquet"
+        destination.touch()
+        request = dict(alias="ventes", sql="SELECT id FROM ventes", version=1, exportRelation=True)
+        with patch.object(runner.tables, "EXPORT_PATH", str(destination)):
+            for key in ("version", "sql", "alias"):
+                with self.subTest(key=key):
+                    self.assertEqual(self.send(**{k: v for k, v in request.items() if k != key}),
+                                     {"error": "invalid"})
+            for change in ({"exportRelation": False}, {"id": "secret"}, {"path": "ailleurs"},
+                           {"version": True}, {"alias": ""}, {"sql": "SELECT 1\x00"}):
+                with self.subTest(change=change):
+                    self.assertEqual(self.send(**{**request, **change}), {"error": "invalid"})
+            self.assertEqual(self.send(**{**request, "version": 42}), {"error": "conflict"})
+            for sql in ("SELECT * FROM ventes; DELETE FROM ventes", "COPY ventes TO 'copie.csv'",
+                        "SELECT error('confidentiel')", f"SELECT * FROM read_text('{self.csv}')",
+                        "SELECT id AS a, id AS A FROM ventes"):
+                with self.subTest(sql=sql):
+                    destination.touch()
+                    self.assertEqual(self.send(**{**request, "sql": sql}), {"error": "query"})
+                    # DuckDB peut effacer sa sortie locale après un échec.
+                    self.assertFalse(destination.exists() and destination.stat().st_size)
+            destination.write_bytes(b"occupe")
+            self.assertEqual(self.send(**request), {"error": "query"})
+            self.assertEqual(destination.read_bytes(), b"occupe")
+        self.assertEqual(self.send()["versions"], [1])
+
     def test_cell_preview_preserves_small_results_and_refuses_an_oversized_first_row(self):
         self.send("import", format="csv")
         full = self.send(alias="ventes", sql="FROM range(1000)")

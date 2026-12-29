@@ -23,6 +23,8 @@ function fixture(t) {
     'tools/assets.mjs',
     'libs/lib.ts',
     'runners/lake/Containerfile',
+    'tools/runners/images.mjs',
+    'runners/python/tables.py',
   ])
     write(name, '{}')
   for (const tool of ['trame.mjs', 'trame-prepare.mjs'])
@@ -157,6 +159,11 @@ test('prépare les images manquantes et réutilise les profils existants', (t) =
   assert.match(output, /BUILD_LAKE/)
   assert.match(output, /ACTIVE true true/)
   assert.doesNotMatch(run(['--lake'], ready), /BUILD_LAKE|runners:build/)
+  const later = new Date(Date.now() + 2000)
+  utimesSync(path('runners/python/tables.py'), later, later)
+  assert.match(run(['--lake'], ready), /BUILD_LAKE/)
+  utimesSync(path('runners/python/tables.py'), 1, 1)
+  assert.doesNotMatch(run(['--lake'], ready), /BUILD_LAKE/)
   utimesSync(path('.lake-image.local'), 1, 1)
   assert.match(run(['--lake'], ready), /BUILD_LAKE/)
 })

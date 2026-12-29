@@ -5,18 +5,19 @@ import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '../..')
 
-// Partager le même analyseur Python sans exposer la racine du dépôt à Podman.
+// Partager les modules Python nécessaires sans exposer la racine du dépôt à Podman.
 function withContext(kind, build) {
   const source = resolve(root, 'runners', kind)
-  if (kind === 'rust' || kind === 'lake') return build(source)
+  if (kind === 'rust') return build(source)
   const context = mkdtempSync(resolve(tmpdir(), 'trame-build-'))
   try {
     cpSync(source, context, { recursive: true })
-    copyFileSync(resolve(root, 'libs/kernels/src/standalone.py'), resolve(context, 'standalone.py'))
-    if (kind === 'jupyter') {
+    if (kind !== 'lake')
+      copyFileSync(resolve(root, 'libs/kernels/src/standalone.py'), resolve(context, 'standalone.py'))
+    if (kind === 'jupyter')
       copyFileSync(resolve(root, 'libs/kernels/src/live.py'), resolve(context, 'live.py'))
+    if (kind === 'jupyter' || kind === 'lake')
       copyFileSync(resolve(root, 'runners/python/tables.py'), resolve(context, 'tables.py'))
-    }
     return build(context)
   } finally {
     rmSync(context, { recursive: true, force: true })

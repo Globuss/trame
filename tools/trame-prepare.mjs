@@ -95,7 +95,12 @@ export function prepareApp() {
 
 function lakeImage() {
   const file = '.lake-image.local'
-  const inputs = ['tools/lake/build.mjs', ...files('runners/lake')]
+  const inputs = [
+    'tools/lake/build.mjs',
+    'tools/runners/images.mjs',
+    'runners/python/tables.py',
+    ...files('runners/lake'),
+  ]
   const modified = existsSync(file) ? statSync(file).mtimeMs : 0
   if (!modified || inputs.some((source) => statSync(source).mtimeMs > modified)) {
     console.info('Préparation de l’image DuckLake…')
