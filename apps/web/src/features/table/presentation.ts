@@ -3,8 +3,9 @@ import { tableNumber } from '@/lib/numbers'
 export { tableNumber }
 
 export function tableValue(value: unknown): string {
-  if (value == null) return 'Sans valeur'
-  if (value === '') return 'Vide'
+  if (value == null) return 'Non renseigné'
+  if (value === '') return 'Texte vide'
+  if (typeof value === 'string' && !value.trim()) return 'Espaces'
   if (typeof value === 'number') return tableNumber(value)
   if (typeof value === 'boolean') return value ? 'Oui' : 'Non'
   return typeof value === 'object' ? JSON.stringify(value) : String(value)

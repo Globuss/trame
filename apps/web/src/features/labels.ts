@@ -13,6 +13,12 @@ const words = new Map([
   ['requete', 'requête'],
   ['quantite', 'quantité'],
   ['annee', 'année'],
+  ['reference', 'référence'],
+  ['references', 'références'],
+  ['controle', 'contrôle'],
+  ['unicite', 'unicité'],
+  ['renseignes', 'renseignés'],
+  ['negatifs', 'négatifs'],
 ])
 
 export function readable(name: string) {

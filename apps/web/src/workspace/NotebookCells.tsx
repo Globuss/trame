@@ -46,6 +46,7 @@ export function NotebookCells(props: Props) {
         session={session}
         active={active === c.id}
         reading={reading}
+        application={appMode}
         autoFocus={!renaming && focus === c.id}
         drag={drag}
         setPosition={setPosition}
@@ -144,6 +145,7 @@ const NotebookRow = memo(function NotebookRow({
           refreshLinked={() => latest.current.workspace.run(c.id, true)}
           trace={() => latest.current.navigation.setPanel({ type: 'trace', id: c.id })}
           assist={() => latest.current.navigation.setPanel({ type: 'ai', id: c.id })}
+          onQuality={() => latest.current.commands.add('quality', i + 1, c)}
           onChart={() => latest.current.commands.add('chart', i + 1, c)}
           onSql={() => latest.current.commands.queryTable(c)}
           inspectQuality={() => latest.current.commands.inspectQuality(c, i + 1)}

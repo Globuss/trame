@@ -61,7 +61,7 @@ export function CellView(props: CellViewProps) {
     <article
       aria-busy={executing}
       className="overflow-clip rounded-xl border bg-background shadow-cell transition-[border-color,box-shadow] duration-150 hover:border-input focus-within:border-ring/70 focus-within:ring-2 focus-within:ring-active aria-busy:border-ring"
-      aria-label={types[cell.type] + ' ' + cell.name}
+      aria-label={view.application ? readable(cell.name) : types[cell.type] + ' ' + cell.name}
     >
       {!reading && !visual && <CellToolbar view={view}>{menu}</CellToolbar>}
       <ExecutionNotice view={view} />
@@ -103,6 +103,7 @@ export function CellView(props: CellViewProps) {
         <CalculationError
           output={view.out}
           reading={reading}
+          application={view.application}
           onEnableView={
             !view.running && cell.engine === 'duckdb' && !cell.view
               ? () => actions.enableView(actions.run)

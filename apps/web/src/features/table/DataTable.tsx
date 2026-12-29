@@ -8,6 +8,7 @@ import {
   Download,
   Pencil,
   Database,
+  ListChecks,
   ChartNoAxesCombined,
 } from 'lucide-react'
 import * as ui from '@/components/ui/notebook'
@@ -36,6 +37,10 @@ export function DataTable({
   preview,
   onSql,
   onChart,
+  onQuality,
+  highlight,
+  accessibleName,
+  pageSize: count = 12,
   onEdit,
 }: {
   rows: Record<string, unknown>[]
@@ -45,6 +50,10 @@ export function DataTable({
   preview?: string
   onSql?: () => void
   onChart?: () => void
+  onQuality?: () => void
+  highlight?: string
+  accessibleName?: string
+  pageSize?: 12 | 20
   onEdit?: (source: string) => void
 }) {
   const [edit, setEdit] = useState<Entry & { trigger: HTMLButtonElement; rows: typeof rows }>()
@@ -53,7 +62,6 @@ export function DataTable({
   const fields = useMemo(() => columns ?? columnsOf(rows), [columns, rows])
   const labels = useMemo(() => (displayNames ? columnLabels(fields) : undefined), [displayNames, fields])
   const sorted = useMemo(() => sortRows(rows, order), [rows, order])
-  const count = 6
   const page = Math.min(offset, Math.max(0, Math.ceil(rows.length / count) - 1))
   const start = page * count
   const show = sorted.slice(start, start + count)
@@ -65,9 +73,14 @@ export function DataTable({
   if (!rows.length) return <p className={ui.muted + ' ' + 'p-4'}>Aucune ligne dans le résultat.</p>
   return (
     <div className="@container min-w-0 max-w-full tabular-nums">
-      <div role="region" aria-label={'Colonnes de ' + name} tabIndex={0} className={ui.tableScroll}>
+      <div
+        role="region"
+        aria-label={accessibleName ?? 'Colonnes de ' + name}
+        tabIndex={0}
+        className={ui.tableScroll}
+      >
         <table
-          aria-label={'Données de ' + name}
+          aria-label={accessibleName ?? 'Données de ' + name}
           className="w-full text-left text-ui [&_:is(th,td)]:max-w-80 [&_:is(th,td)]:truncate [&_:is(th,td)]:border-b [&_:is(th,td)]:px-6 @max-[720px]:[&_:is(th,td)]:px-4 @max-[545px]:[&_:is(th,td)]:px-2.5"
         >
           <thead className="bg-muted text-xs text-subtle [&_th]:py-1 [&_th]:font-semibold [&_th]:transition-colors [&_th:is(:hover,:focus-within)]:bg-accent [&_svg]:size-3.5 [&_svg]:text-primary [&_svg]:transition-opacity [&_th[aria-sort=none]_button:not(:hover,:focus-visible)_svg]:opacity-0">
@@ -76,6 +89,7 @@ export function DataTable({
                 <th
                   key={k}
                   scope="col"
+                  className={highlight === k ? 'bg-active text-primary' : undefined}
                   aria-sort={
                     order?.field === k ? (order.dir === 1 ? 'ascending' : 'descending') : 'none'
                   }
@@ -119,7 +133,9 @@ export function DataTable({
                       key={k}
                       className={cn(
                         numeric && 'text-right',
-                        (v == null || v === '') && 'text-xs text-muted-foreground italic',
+                        highlight === k && 'bg-active/50 font-medium text-heading',
+                        (v == null || (typeof v === 'string' && !v.trim())) &&
+                          'text-xs text-muted-foreground italic',
                       )}
                       title={value.length > 32 ? value : undefined}
                     >
@@ -168,6 +184,19 @@ export function DataTable({
       )}
       <div className="flex flex-wrap items-center gap-x-2 px-2 py-1 text-xs text-subtle @max-[385px]:px-1.5">
         <div className="flex flex-wrap items-center">
+          {onQuality && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={ui.visualizeBtn}
+              aria-label="Ajouter un contrôle"
+              onClick={onQuality}
+            >
+              <ListChecks />
+              <span className="@max-[680px]:hidden">Ajouter un contrôle</span>
+              <span className="@min-[680px]:hidden">Contrôle</span>
+            </Button>
+          )}
           {onSql && (
             <Button
               size="sm"
@@ -178,7 +207,7 @@ export function DataTable({
             >
               <Database />
               <span>
-                <span className="@max-[525px]:hidden">Interroger en </span>SQL
+                <span className="@max-[680px]:hidden">Interroger en </span>SQL
               </span>
             </Button>
           )}
@@ -191,8 +220,8 @@ export function DataTable({
               onClick={onChart}
             >
               <ChartNoAxesCombined />
-              <span className="@max-[525px]:hidden">Créer un graphique</span>
-              <span className="@min-[525px]:hidden">Graphique</span>
+              <span className="@max-[680px]:hidden">Créer un graphique</span>
+              <span className="@min-[680px]:hidden">Graphique</span>
             </Button>
           )}
         </div>

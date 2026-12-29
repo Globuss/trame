@@ -24,6 +24,7 @@ function render(rows: Record<string, unknown>[], preview?: 'parquet' | 'csv' | '
           cell,
           output: { value: rows, ms: 1, stdout: '' },
           onSql: noop,
+          onQuality: noop,
           onChart: preview ? undefined : noop,
           onEdit: preview ? undefined : noop,
         }),
@@ -65,11 +66,12 @@ describe('Présentation des tableaux', () => {
       expect(text.length).toBeLessThan(32)
       expect(Number(text.replaceAll('\u202f', '').replace(',', '.'))).toBe(n)
     }
-    expect(['001', '', null, undefined, 0, false].map(tableValue)).toEqual([
+    expect(['001', '', '  ', null, undefined, 0, false].map(tableValue)).toEqual([
       '001',
-      'Vide',
-      'Sans valeur',
-      'Sans valeur',
+      'Texte vide',
+      'Espaces',
+      'Non renseigné',
+      'Non renseigné',
       '0',
       'Non',
     ])
@@ -91,15 +93,15 @@ describe('Présentation des tableaux', () => {
   })
 
   it('compte les colonnes sur toutes les pages et sépare les vues des actions', () => {
-    const rows = Array.from({ length: 7 }, (_, i) => ({
+    const rows = Array.from({ length: 13 }, (_, i) => ({
       nom: 'Article ' + i,
       prix: i,
-      ...(i === 6 ? { code: '001' } : {}),
+      ...(i === 12 ? { code: '001' } : {}),
     }))
     const html = render(rows)
-    expect(html).toContain('7 lignes, 3 colonnes')
-    expect(html).toContain('1 à 6 sur 7')
-    expect(html).not.toContain('Article 6')
+    expect(html).toContain('13 lignes, 3 colonnes')
+    expect(html).toContain('1 à 12 sur 13')
+    expect(html).not.toContain('Article 12')
     expect(html).toContain('aria-label="Page suivante"')
     expect(html).toContain('aria-label="Affichage de ventes"')
     expect(html).toContain('aria-pressed="true">Tableau')
@@ -124,7 +126,8 @@ describe('Présentation des tableaux', () => {
     expect(viewport).not.toContain('<textarea')
     expect(footer).toContain('Interroger en SQL')
     expect(footer).toContain('Créer un graphique')
-    expect(footer).toContain('1 à 6 sur 14')
+    expect(footer).toContain('Ajouter un contrôle')
+    expect(footer).toContain('1 à 12 sur 14')
     expect(footer).toContain('Page suivante')
     expect(footer).toContain('Télécharger le tableau CSV')
   })

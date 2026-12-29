@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { parseQuality, type Cell, type QualityRule } from '@trame/domain'
+import { columnLabels } from '../labels'
 import { formField } from '@/components/ui/notebook'
 import { Select } from '@/components/ui/select'
 import type { Output } from '@/lib/session'
@@ -65,6 +66,7 @@ export function QualityEditor({ cell, cells, results, onUpdate }: Props) {
   const source = sources.find((candidate) => candidate.id === cell.dependsOn[0])
   const result = source && results[source.id]
   const columns = useMemo(() => qualityColumns(result), [result])
+  const labels = useMemo(() => columnLabels(columns), [columns])
   const missing = rule.column && columns.length && !columns.some((c) => c.name === rule.column)
   const variation = rule.kind === 'variation'
 
@@ -91,8 +93,8 @@ export function QualityEditor({ cell, cells, results, onUpdate }: Props) {
           <Select
             label="Colonne"
             value={rule.column}
-            options={columns.map(({ name }) => ({
-              label: name,
+            options={columns.map(({ name }, index) => ({
+              label: labels[index],
               value: name,
               disabled: !name || name.length > 512,
             }))}

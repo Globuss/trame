@@ -5,10 +5,12 @@ import type { Output } from '@/lib/session'
 export function CalculationError({
   output,
   reading,
+  application,
   onEnableView,
 }: {
   output: Output
   reading: boolean
+  application?: boolean
   onEnableView?: () => void
 }) {
   if (!output.error || output.stale) return null
@@ -23,7 +25,9 @@ export function CalculationError({
       <div className="min-w-0 flex-1 wrap-anywhere">
         <p className="font-semibold">{output.diagnostic?.title ?? 'Calcul interrompu'}</p>
         <p className="mt-1 text-cell text-subtle">
-          {output.diagnostic?.hint ?? 'Consultez la cellule en vue Édition.'}
+          {application
+            ? 'Vérifiez les données fournies puis actualisez les résultats. Si le problème persiste, contactez la personne qui a créé ce carnet.'
+            : (output.diagnostic?.hint ?? 'Consultez la cellule en vue Édition.')}
         </p>
         {!reading && output.diagnostic?.viewSuggested && onEnableView ? (
           <Button type="button" className="mt-2" size="sm" onClick={onEnableView}>

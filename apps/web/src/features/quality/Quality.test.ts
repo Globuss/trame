@@ -25,7 +25,13 @@ function editor(cell: Cell, source: Cell = table, results: Record<string, Output
 }
 function verdict(cell: Cell, result: Output) {
   return renderToStaticMarkup(
-    createElement(QualityResult, { cell, output: result, sourceName: table.name, onInspect() {} }),
+    createElement(QualityResult, {
+      cell,
+      output: result,
+      sourceName: table.name,
+      loadAnomalies: async () => [],
+      onInspect() {},
+    }),
   )
 }
 
@@ -47,7 +53,7 @@ describe('Réglages du contrôle qualité', () => {
   it('utilise les colonnes disponibles ou permet la saisie manuelle avant calcul', () => {
     const known = editor(check('renseigne'), table, { [table.id]: output({ montant: 'PRIVÉ' }) })
     expect(known).toContain('Valeurs obligatoires')
-    expect(known).toContain('montant')
+    expect(known).toContain('Montant')
     expect(known).not.toContain('PRIVÉ')
     const query = makeCell('sql', 'derniere', '')
     const html = editor(check('bilan', { column: '' }, query), query)
@@ -71,10 +77,17 @@ describe('Restitution des contrôles', () => {
     expect(html).toContain('Alerte')
     expect(html).toContain('2 répétitions sur 7 lignes')
     expect(html).toContain('5 valeurs distinctes')
-    expect(html).toContain('Interroger les anomalies en SQL')
-    expect(verdict(control, output())).not.toContain('Interroger')
-    expect(verdict(control, { ...bad, stale: true })).not.toMatch(/Interroger|Alerte|répétitions/)
-    expect(verdict(control, { ...bad, error: 'Échec' })).not.toMatch(/Interroger|Alerte|répétitions/)
+    expect(html).toContain('Voir les anomalies (20 max.)')
+    expect(html).toContain('Ouvrir en SQL')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toMatch(/<table|SELECT |hash\(/)
+    expect(verdict(control, output())).not.toContain('Voir les anomalies')
+    expect(verdict(control, { ...bad, stale: true })).not.toMatch(
+      /Voir les anomalies|Ouvrir en SQL|Alerte|répétitions/,
+    )
+    expect(verdict(control, { ...bad, error: 'Échec' })).not.toMatch(
+      /Voir les anomalies|Ouvrir en SQL|Alerte|répétitions/,
+    )
     expect(verdict(control, output({ ...good, total: 0, measure: null }))).toContain('Sans données')
   })
 
@@ -93,7 +106,7 @@ describe('Restitution des contrôles', () => {
     const html = verdict(control, output(row))
     expect(html).toContain('De 100 en v2 à 125 en v5. +25 %')
     expect(html).toContain('10 % maximum')
-    expect(html).not.toMatch(/Interroger|sur 1 ligne/)
+    expect(html).not.toMatch(/Voir les anomalies|Ouvrir en SQL|sur 1 ligne/)
     expect(verdict(control, output({ ...row, previous: 0, measure: null }))).toContain(
       'Pourcentage indéfini',
     )
@@ -133,9 +146,9 @@ describe('Restitution des contrôles', () => {
       expect(html).toContain('1 erreur')
       expect(html).toContain('2 à actualiser')
       expect(html).toContain('1 calcul en échec')
-      expect(html).not.toMatch(/Interroger|PRIVÉ|Erreur privée/)
+      expect(html).not.toMatch(/Voir les anomalies|Ouvrir en SQL|PRIVÉ|Erreur privée/)
     }
     expect(report).toContain('2 anomalies sur 7 lignes')
-    expect(report).toContain('montant dans ventes')
+    expect(report).toContain('Montant dans Ventes')
   })
 })

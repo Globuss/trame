@@ -30,6 +30,7 @@ export type CellViewInput = {
   isolated: boolean
   session: Session
   reading: boolean
+  application?: boolean
   autoFocus: boolean
 }
 
@@ -46,6 +47,7 @@ export type CellViewProps = CellViewInput & {
   remove: () => void
   replace: () => void
   onChart: () => void
+  onQuality?: () => void
   inspectQuality?: () => void
   onSql: () => void
   copyRows: (name: string, rows: Record<string, unknown>[]) => void
@@ -64,6 +66,7 @@ export function useCellView({
   isolated,
   session,
   reading,
+  application = false,
   autoFocus,
   links,
   ...callbacks
@@ -97,6 +100,7 @@ export function useCellView({
     blocker,
     running: execution !== 'idle',
     reading,
+    application,
     autoFocus,
     editing,
     collapsed,

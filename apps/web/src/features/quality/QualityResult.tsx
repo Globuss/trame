@@ -1,6 +1,7 @@
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, Search, TriangleAlert } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, TriangleAlert } from 'lucide-react'
 import { parseQuality, type Cell, type QualityRule } from '@trame/domain'
-import { Button } from '@/components/ui/button'
+import { QualityAnomalies, type LoadAnomalies } from './QualityAnomalies'
+import { readable } from '../labels'
 import { tableNumber } from '@/lib/numbers'
 import { qualityVerdict, type QualityVerdict } from '@/lib/quality'
 import type { Output } from '@/lib/session'
@@ -109,15 +110,21 @@ function details(rule: QualityRule, verdict: QualityVerdict) {
   return summary + ' ' + (measure ? tableNumber(measure) : 'Aucune') + labels[rule.kind]
 }
 
-type Props = { cell: Cell; output: Output; sourceName?: string; onInspect?: () => void }
+type Props = {
+  cell: Cell
+  output: Output
+  sourceName?: string
+  loadAnomalies?: LoadAnomalies
+  onInspect?: () => void
+}
 
-export function QualityResult({ cell, output, sourceName, onInspect }: Props) {
+export function QualityResult({ cell, output, sourceName, loadAnomalies, onInspect }: Props) {
   const { state, verdict } = outcome(output)
   const rule = parseQuality(cell.source)
-  const inspect = onInspect && verdict?.anomalies && rule.kind !== 'variation'
+  const inspect = !!verdict?.anomalies && rule.kind !== 'variation'
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 break-inside-avoid px-4 py-3 text-ui tabular-nums motion-safe:animate-in motion-safe:fade-in duration-150 ease-paper print:animate-none">
-      <div role="status" className="min-w-0 flex-1 basis-64 space-y-1 wrap-anywhere">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 break-inside-avoid px-4 pt-1 pb-3 text-ui tabular-nums motion-safe:animate-in motion-safe:fade-in duration-150 ease-paper print:animate-none">
+      <div role="status" className="mt-2 min-w-0 flex-1 basis-64 space-y-1 wrap-anywhere">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Status state={state} />
           <span className="font-medium text-heading">
@@ -126,28 +133,20 @@ export function QualityResult({ cell, output, sourceName, onInspect }: Props) {
               ' ' + tableNumber(rule.threshold) + (rule.kind === 'variation' ? ' % maximum' : '')}
           </span>
           <span className="text-subtle">
-            {rule.column}
-            {sourceName && ' dans ' + sourceName}
-            {output.lake && verdict && rule.kind !== 'variation' && ' v' + output.lake.version}
+            {readable(rule.column)}
+            {sourceName && ' dans ' + readable(sourceName)}
+            {output.lake && verdict && rule.kind !== 'variation' && ', version ' + output.lake.version}
           </span>
         </div>
         {verdict && state !== 'empty' && <p className="text-subtle">{details(rule, verdict)}</p>}
       </div>
-      {!!inspect && (
-        <div className="min-w-0 space-y-1">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-auto max-w-full py-2 whitespace-normal"
-            onClick={onInspect}
-          >
-            <Search aria-hidden="true" />
-            Interroger les anomalies en SQL
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            20 lignes maximum{rule.kind === 'unique' && ', premières occurrences incluses'}
-          </p>
-        </div>
+      {inspect && loadAnomalies && (
+        <QualityAnomalies
+          column={rule.column}
+          duplicates={rule.kind === 'unique'}
+          load={loadAnomalies}
+          onSql={onInspect}
+        />
       )}
     </div>
   )

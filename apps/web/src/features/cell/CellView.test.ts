@@ -22,7 +22,7 @@ it('indexe les références dans les deux sens en conservant l’ordre du carnet
   expect(links.consumers.has(a.id)).toBe(false)
 })
 
-function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false) {
+function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false, application = false) {
   const session = new Session(blank('Carnet', [cell]), false, { run: vi.fn(), dispose: vi.fn() })
   const state = session.snapshot()
   const noop = () => {}
@@ -39,6 +39,7 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
       isolated: false,
       session,
       reading,
+      application,
       autoFocus,
       jump: noop,
       convert: noop,
@@ -52,6 +53,8 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
       remove: noop,
       replace: noop,
       onChart: noop,
+      onQuality: noop,
+      inspectQuality: noop,
       onSql: noop,
       copyRows: noop,
       explore: noop,
@@ -62,6 +65,61 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
   vi.spyOn(session, 'hasFile').mockReturnValue(true)
   return renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, tree))
 }
+
+it('montre le tableau sans outils techniques ni journal en Application', () => {
+  const view = {
+    ...makeCell('sql', 'analyse', 'SELECT * FROM ventes'),
+    engine: 'duckdb' as const,
+    view: true as const,
+  }
+  const output = { value: [{ ca_2026: 210 }], ms: 1, stdout: 'TRACE PRIVÉE' }
+  const app = render(view, true, output, false, true)
+  expect(app).toContain('CA 2026')
+  expect(app).toContain('Aperçu du tableau')
+  expect(app).toContain('210')
+  expect(app).not.toMatch(/Affichage de|JSON|Interroger|Ajouter un contrôle|TRACE PRIVÉE|DuckDB|SELECT/)
+  const edit = render(view, false, output)
+  expect(edit).toContain('Ajouter un contrôle')
+  expect(edit).toContain('JSON')
+  expect(edit).toContain('Interroger en SQL')
+})
+
+it('garde le diagnostic technique dans le carnet', () => {
+  const cell = makeCell('sql', 'total', 'SELECT 1')
+  const output = {
+    value: null,
+    stdout: '',
+    ms: 1,
+    error: 'détail confidentiel',
+    diagnostic: { title: 'Source indisponible', hint: 'Vérifiez le SQL en vue Édition.' },
+  }
+  const app = render(cell, true, output, false, true)
+  expect(app).toContain('Source indisponible')
+  expect(app).toContain('actualisez les résultats')
+  expect(app).not.toMatch(/détail confidentiel|SQL|Édition/)
+  expect(render(cell, false, output)).toContain('détail confidentiel')
+})
+
+it('propose les lignes sur demande en Application et réserve le SQL à l’édition', () => {
+  const control = makeCell(
+    'quality',
+    'doublons',
+    JSON.stringify({ kind: 'unique', column: 'reference', severity: 'warning' }),
+  )
+  const result = {
+    value: [{ total: 10, anomalies: 1, measure: 9, status: 'warning' }],
+    stdout: '',
+    ms: 1,
+    revision: 1,
+  }
+  const app = render(control, true, result, false, true)
+  expect(app).toContain('Voir les anomalies')
+  expect(app).not.toMatch(/Ouvrir en SQL|SELECT|<table/)
+  expect(render(control, false, result)).toContain('Ouvrir en SQL')
+  expect(render(control, true, { ...result, stale: true }, false, true)).not.toContain(
+    'Voir les anomalies',
+  )
+})
 
 it('propose le formatage en édition sur les cellules de code uniquement', () => {
   const sql = makeCell('sql', 'total', 'SELECT 1')
@@ -85,7 +143,7 @@ describe('Vues DuckDB', () => {
     expect(html).toContain('Les calculs SQL relisent toutes les lignes à la demande.')
     expect(html).toContain('Interroger en SQL')
     expect(html).toContain('Trier l’aperçu')
-    expect(html).toContain('1 à 6 sur 50 dans l’aperçu')
+    expect(html).toContain('1 à 12 sur 50 dans l’aperçu')
     expect(html).not.toMatch(/Créer un graphique|Courbe|Barres/)
     expect(render(query, true, output)).toContain('Aperçu automatique')
     const report = renderToStaticMarkup(

@@ -18,6 +18,8 @@ const RenderedOutput = memo(
     before.output.stale === true &&
     before.output === after.output &&
     before.reading === after.reading &&
+    before.application === after.application &&
+    before.onQuality === after.onQuality &&
     before.cell.name === after.cell.name &&
     before.cell.type === after.cell.type &&
     before.cell.view === after.cell.view &&
@@ -39,7 +41,7 @@ export function CellOutput({
   visual?: boolean
   children?: ReactNode
 }) {
-  const { cell, reading, hasData, editing, out, ready, running, actions } = view
+  const { cell, reading, application, hasData, editing, out, ready, running, actions } = view
   const { replace, updateTable, onSql, onChart } = actions
   const isData = cell.type === 'data'
   const isChart = cell.type === 'chart'
@@ -74,6 +76,12 @@ export function CellOutput({
           cell={cell}
           output={out}
           sourceName={view.inputs}
+          key={String(out.revision) + '/' + application}
+          loadAnomalies={
+            ready && !running
+              ? (signal) => view.session.inspectAnomalies(cell.id, out, signal)
+              : undefined
+          }
           onInspect={reading || !ready || running ? undefined : actions.inspectQuality}
         />
       )
@@ -98,7 +106,7 @@ export function CellOutput({
     }
     return (
       <>
-        {out.lake && ready && (
+        {!application && out.lake && ready && (
           <p className={ui.muted + ' px-4 py-2 tabular-nums'}>
             <span className="font-medium text-heading">
               {isData ? 'Table versionnée' : 'Source du calcul'} v{out.lake.version}
@@ -107,7 +115,7 @@ export function CellOutput({
             table
           </p>
         )}
-        {format && ready && !out.lake && (
+        {!application && format && ready && !out.lake && (
           <p className={ui.muted + ' px-4 py-2'}>
             <span className="font-medium text-heading">Fichier lié.</span> Les calculs utilisent tout le
             fichier.{' '}
@@ -117,7 +125,12 @@ export function CellOutput({
                 : 'Reliez-le à chaque réouverture du carnet.')}
           </p>
         )}
-        {(out.view || (cell.view && ready)) && (
+        {application && (out.view || cell.view) && (
+          <p className="px-4 py-2 text-xs text-subtle">
+            Aperçu du tableau. Les calculs utilisent toutes les lignes.
+          </p>
+        )}
+        {!application && (out.view || (cell.view && ready)) && (
           <p className="border-t px-4 py-2 text-cell wrap-anywhere text-subtle">
             <span className="font-medium text-heading">
               {!cell.view && ready ? 'Aperçu automatique.' : 'Aperçu de la vue.'}
@@ -131,6 +144,7 @@ export function CellOutput({
         <RenderedOutput
           output={out}
           reading={reading}
+          application={application}
           renderHeader={
             visual
               ? (modes, dimensions) => (
@@ -143,6 +157,7 @@ export function CellOutput({
           }
           cell={cell}
           onEdit={isData && !format && !modified && ready && !reading ? updateTable : undefined}
+          onQuality={reading || !ready || running ? undefined : actions.onQuality}
           onSql={reading || !ready || running ? undefined : onSql}
           onChart={reading || !ready || format || cell.view || out.view ? undefined : onChart}
         />
@@ -191,7 +206,7 @@ export function CellOutput({
 
 export function PublishedFunctions({ view }: { view: CellViewState }) {
   const { out, ready, reading, actions } = view
-  if (!ready || !out) return null
+  if (view.application || !ready || !out) return null
   if (
     !reading &&
     view.cell.type === 'python' &&

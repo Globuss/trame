@@ -13,15 +13,15 @@ export const ruleLabels = {
 } satisfies Record<QualityRule['kind'], string>
 
 const numericHint =
-  'Les valeurs non numériques comptent comme des anomalies. Les valeurs NULL sont ignorées.'
+  'Les valeurs non numériques comptent comme des anomalies. Les champs non renseignés sont ignorés.'
 export const ruleHints = {
   required:
-    'Seules les valeurs manquantes (NULL) sont signalées. Un texte vide est considéré comme renseigné.',
+    'Seuls les champs non renseignés sont signalés. Un texte vide ou des espaces comptent comme une valeur.',
   unique:
-    'Chaque répétition après la première compte pour une anomalie. Les valeurs NULL sont ignorées.',
+    'Chaque répétition après la première compte pour une anomalie. Les champs non renseignés sont ignorés.',
   minimum: numericHint,
   maximum: numericHint,
-  allowed: 'Les majuscules et les espaces comptent. Les valeurs NULL sont ignorées.',
+  allowed: 'Les majuscules et les espaces comptent. Les champs non renseignés sont ignorés.',
   variation:
     'La somme de la colonne est comparée à celle de la version précédente, à la hausse comme à la baisse.',
 } satisfies Record<QualityRule['kind'], string>

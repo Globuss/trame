@@ -91,7 +91,7 @@ function Tree({
       {entries.slice(0, 100).map(([k, v]) => (
         <Tree key={k} label={k} value={v} depth={depth + 1} />
       ))}
-      {entries.length > 100 && <p>100 premières entrées. Consultez le JSON pour la suite.</p>}
+      {entries.length > 100 && <p>Seules les 100 premières entrées sont affichées.</p>}
     </details>
   )
 }
@@ -121,17 +121,21 @@ export function OutputView({
   output,
   cell,
   reading = false,
+  application = false,
   renderHeader,
   onSql,
   onChart,
+  onQuality,
   onEdit,
 }: {
   output: Output
   reading?: boolean
+  application?: boolean
   renderHeader?: (modes?: React.ReactNode, dimensions?: string) => React.ReactNode
   cell: Cell
   onSql?: () => void
   onChart?: () => void
+  onQuality?: () => void
   onEdit?: (source: string) => void
 }) {
   const [selected, select] = useState('')
@@ -161,7 +165,7 @@ export function OutputView({
       : cell.lakeId
         ? 'de la table'
         : linkedLabel(cell)
-  const small = rows && rows.length <= 1000 && !output.stale && !format ? rows : null
+  const small = !application && rows && rows.length <= 1000 && !output.stale && !format ? rows : null
   const graph = suggestChart(small)
   const fields = Object.keys(small?.[0] ?? {})
   const lat = fields.find((k) => /^(lat|latitude)$/i.test(k)),
@@ -193,9 +197,9 @@ export function OutputView({
     options.push('Position')
   if (text && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(value))
     options.unshift('Image')
-  if (options.length) options.push('JSON')
-  const view = options.includes(selected) ? selected : options[0]
-  const modes = view && (
+  if (!application && options.length) options.push('JSON')
+  const view = !application && options.includes(selected) ? selected : options[0]
+  const modes = !application && view && (
     <div
       className="flex flex-wrap items-center gap-0.5 rounded-lg bg-paper p-0.5 text-caption font-medium text-subtle"
       role="group"
@@ -217,11 +221,11 @@ export function OutputView({
   const dimensions = rows?.length ? tableSize(rows.length, columns.length) : undefined
   return (
     <div className="text-ui [&_pre]:max-h-88 [&_pre]:overflow-auto [&_pre]:px-4 [&_pre]:py-3.5 [&_pre]:font-mono [&_pre]:leading-relaxed [&_pre]:wrap-anywhere [&_pre]:whitespace-pre-wrap">
-      {output.stdout && <pre>{output.stdout}</pre>}
+      {output.stdout && (!application || value == null) && <pre>{output.stdout}</pre>}
       {renderHeader
         ? renderHeader(modes, dimensions)
-        : view && (
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 text-xs text-muted-foreground group-data-[application]/doc:hidden">
+        : modes && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2 text-xs text-muted-foreground">
               {modes}
               {dimensions && (
                 <span className="px-0.5 tabular-nums">
@@ -235,9 +239,10 @@ export function OutputView({
           rows={rows}
           columns={columns}
           displayNames={reading || !!renderHeader}
-          preview={format}
+          preview={application && format ? 'du tableau' : format}
           name={format ? cell.name + '_apercu' : cell.name}
           onSql={onSql}
+          onQuality={onQuality}
           onChart={format ? undefined : onChart}
           onEdit={onEdit}
         />
