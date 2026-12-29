@@ -12,6 +12,7 @@ export const types: Record<CellType, string> = {
   javascript: 'JavaScript',
   typescript: 'TypeScript',
   chart: 'Graphique',
+  quality: 'Contrôle qualité',
 }
 
 export function makeCell(type: CellType, name: string, source: string, dependsOn: string[] = []): Cell {

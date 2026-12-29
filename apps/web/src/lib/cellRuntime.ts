@@ -102,6 +102,7 @@ export function runCell(
       }),
   )
   if (sql) Object.assign(inputs, sql.values)
+  if (cell.type === 'quality') throw new Error('Le contrôle nécessite une requête DuckDB.')
   if (cell.type === 'markdown') throw new Error('Une note ne contient pas de calcul.')
   if (linkedFormat(cell)) {
     const file = attachments.get(cell.id)

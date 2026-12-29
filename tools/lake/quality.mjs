@@ -1,0 +1,106 @@
+// node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/lake/quality.mjs
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { compareVersions } from '../../apps/web/src/lake/compareVersions.ts'
+import { Session } from '../../apps/web/src/lib/session.ts'
+import { blank, makeCell } from '../../apps/web/src/lib/templates.ts'
+import { withLakeTest } from './test-api.mjs'
+
+const file = 'id,prix\n1,10\n2,\n2,30\n'
+const source = { ...makeCell('data', 'ventes', ''), delimited: 'csv', lakeId: 'c'.repeat(64) }
+const parameter = makeCell(
+  'parameter',
+  'seuil',
+  JSON.stringify({ kind: 'number', label: 'Seuil', value: 15 }),
+)
+const before = {
+  ...makeCell('sql', 'avant', 'SELECT * FROM ventes@v1 WHERE prix >= (SELECT value FROM seuil)', [
+    source.id,
+    parameter.id,
+  ]),
+  engine: 'duckdb',
+  view: true,
+}
+
+function check(input, kind, column, threshold) {
+  return makeCell('quality', kind, JSON.stringify({ kind, column, threshold, severity: 'warning' }), [
+    input.id,
+  ])
+}
+
+await withLakeTest(
+  Buffer.byteLength(file),
+  () => [file],
+  async ({ post, restart }) => {
+    const original = await post({ action: 'import', format: 'csv' })
+    const read = (_key, version, sql) => post({ action: 'read', version, sql })
+    const query = (_key, _identity, version, sql, alias) => post({ action: 'read', version, sql, alias })
+    const controls = [
+      check(source, 'required', 'prix'),
+      check(source, 'unique', 'id'),
+      check(before, 'maximum', 'prix', 25),
+    ]
+    const { id } = source
+    const doc = blank('Qualité', [source, parameter, before, ...controls])
+    const open = (doc) =>
+      new Session(
+        doc,
+        false,
+        {
+          run() {
+            throw new Error('Un aperçu a été transmis au navigateur.')
+          },
+          dispose() {},
+        },
+        'local',
+        { query },
+      )
+    const session = open(doc)
+    await session.run()
+    const verdicts = (session) =>
+      controls.map((cell) => session.snapshot().results[cell.id].value[0].anomalies)
+    assert.deepEqual(verdicts(session), [1, 1, 1])
+    const corrected = await post({
+      action: 'replace',
+      column: 'prix',
+      from: null,
+      to: '20',
+      expected: original.version,
+      operationId: randomUUID(),
+    })
+    session.activateVersionedTable(id, source.lakeId, corrected)
+    assert.equal(session.snapshot().results[controls[0].id].stale, true)
+    assert.ok(!session.snapshot().results[controls[2].id].stale)
+    await session.refresh()
+    assert.deepEqual(verdicts(session), [0, 1, 1])
+    await restart()
+    const version = corrected.version
+    const result = await read('', version)
+    assert.deepEqual(await compareVersions('', source.lakeId, result, { read }), {
+      previous: original.version,
+      count: 1,
+      column: 'prix',
+      before: 'Valeur manquante (NULL)',
+      after: '20',
+    })
+    const variation = check(source, 'variation', 'prix', 20)
+    const reopened = open({ ...doc, cells: [...doc.cells, variation] })
+    await reopened.run()
+    const row = reopened.snapshot().results[variation.id].value[0]
+    assert.deepEqual(row, {
+      total: 1,
+      anomalies: 1,
+      status: 'warning',
+      previousVersion: original.version,
+      version,
+      previous: 40,
+      current: 60,
+      measure: 50,
+    })
+    assert.deepEqual(verdicts(reopened), [0, 1, 1])
+    assert.equal(reopened.snapshot().results[before.id].lake.version, original.version)
+    console.log(
+      'Contrôles avant et après correction NULL, vue paramétrée sur v1, reprise et variation de 40 à 60 vérifiés.',
+    )
+  },
+)

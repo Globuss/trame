@@ -4,6 +4,12 @@ import { makeCell } from './templates'
 import { diagnose } from './cellFailure'
 
 describe('Messages de calcul', () => {
+  it('explique la limite de calcul sans publier le détail de la requête', () => {
+    const cell = makeCell('quality', 'controle', '')
+    const info = diagnose(cell, new Error('Limite de calcul ou de taille atteinte. Valeur privée'))
+    expect(info.title).toMatch(/DuckLake/)
+    expect(JSON.stringify(info)).not.toContain('privée')
+  })
   it('identifie une erreur Python dans un appel mixte sans publier les arguments', () => {
     const cell = makeCell('typescript', 'commande', 'total(finance.prix())')
     cell.bindings = [

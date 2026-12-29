@@ -50,6 +50,7 @@ service-account*.json
 !exemples/commandes.csv
 !exemples/parametres.csv
 !exemples/suivi.csv
+!exemples/controle-commandes.trame.json
 !exemples/livraisons-modele.trame.json
 !exemples/livraisons.app.trame.json
 !exemples/numpy-typescript.trame.json

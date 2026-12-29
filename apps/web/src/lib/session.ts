@@ -22,6 +22,7 @@ import {
   type TableReader,
   type TableSnapshot,
 } from '@/lake/queries'
+import { planQuality, qualityVerdict, readVariation } from './quality'
 import { nativeResult, runCell, previewFile } from './cellRuntime'
 import { linkedFileBlocker } from './linkedSource'
 import { publishOutput } from './resolveFunctions'
@@ -709,12 +710,14 @@ export class Session {
               cells.get(stale)!.name +
               ' ». Relancez cette entrée ou placez sa lecture après l’écriture.',
           )
-        const table = planTableRead(cell, cells, this.state.results)
+        const control = cell.type === 'quality' ? planQuality(cell, cells) : undefined
+        const task = control?.query ?? cell
+        const table = planTableRead(task, cells, this.state.results)
         const sql =
-          !table && cell.type === 'sql'
+          !table && task.type === 'sql'
             ? prepareSql(
-                cell,
-                active.get(id)!,
+                task,
+                control?.query ?? active.get(id)!,
                 cells,
                 this.registry,
                 this.sqlHistory,
@@ -723,9 +726,14 @@ export class Session {
               )
             : undefined
         const pending = table
-          ? this.readTable(table)
+          ? control?.rule.kind === 'variation'
+            ? readVariation(table, control.rule, (plan) => {
+                if (token !== this.token) throw new Error('Calcul interrompu.')
+                return this.readTable(plan)
+              })
+            : this.readTable(table)
           : runCell(
-              sql?.cell ?? cell,
+              sql?.cell ?? task,
               cells,
               this.state.results,
               this.files,
@@ -735,6 +743,15 @@ export class Session {
             )
         const result = 'then' in pending ? await pending : pending
         if (token !== this.token) return
+        if (control) {
+          const verdict = qualityVerdict(result.value)
+          if (
+            result.truncated ||
+            !verdict ||
+            (verdict.anomalies && verdict.status !== control.rule.severity)
+          )
+            throw new Error('Le moteur n’a pas renvoyé un bilan complet du contrôle.')
+        }
         if (result.truncated && !table && !sql?.allowPreview)
           throw new Error('Le moteur a renvoyé un aperçu au lieu du résultat complet.')
         const ms = Math.round(performance.now() - start)

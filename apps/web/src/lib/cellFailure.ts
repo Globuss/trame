@@ -83,6 +83,11 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
       title: 'Table versionnée indisponible',
       hint: 'Ouvrez la sauvegarde locale d’origine dans le même navigateur ou vérifiez l’historique de la table en vue Édition.',
     }
+  if (detail.startsWith('Limite de calcul ou de taille atteinte.'))
+    return {
+      title: 'Limite de calcul DuckLake atteinte',
+      hint: 'Réduisez le nombre de colonnes ou filtrez les lignes avant le tri ou le regroupement. Le contrôle n’a pas pu aboutir sur toutes les données.',
+    }
   if (detail.startsWith('Modifiez la table dans « Historique »'))
     return {
       title: 'Table versionnée en lecture seule dans cette cellule',
@@ -233,6 +238,25 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
         hint: 'Vérifiez les noms des colonnes dans le tableau source.',
       }
   }
+  if (cell.type === 'quality' && detail.startsWith('La colonne doit contenir au moins un nombre'))
+    return {
+      title: 'Variation impossible',
+      hint: 'Vérifiez que les deux versions contiennent des nombres. Les textes non numériques empêchent de comparer les totaux.',
+    }
+  if (cell.type === 'quality')
+    return {
+      title: 'Contrôle qualité impossible',
+      hint: [
+        'La variation nécessite une version précédente de cette table.',
+        'Pour comparer les totaux, choisissez directement une table versionnée.',
+        'Choisissez un tableau ou une vue à contrôler.',
+        'Choisissez la colonne à contrôler.',
+        'Précisez le seuil du contrôle.',
+        'Indiquez les valeurs autorisées.',
+      ].includes(detail)
+        ? detail
+        : 'Vérifiez la source, la colonne et les ressources disponibles pour le calcul.',
+    }
   const language = types[cell.type]
   if (/syntax error|SyntaxError|IndentationError/i.test(detail))
     return {

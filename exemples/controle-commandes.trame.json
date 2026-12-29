@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "exemple-controle-commandes",
+  "title": "Contrôle des commandes",
+  "updatedAt": "2026-12-29T10:48:00.000Z",
+  "cells": [
+    {
+      "id": "guide",
+      "type": "markdown",
+      "name": "guide",
+      "source": "Avant de transmettre les commandes à la facturation, lancez **Tout exécuter**. Une référence doit identifier une seule commande. Vérifiez aussi que chaque montant est renseigné et positif ou nul. En édition, ouvrez le détail de chaque anomalie avec **Interroger les anomalies en SQL**.",
+      "dependsOn": []
+    },
+    {
+      "id": "commandes",
+      "type": "data",
+      "name": "commandes",
+      "source": "[{\"reference\":\"C101\",\"montant\":45},{\"reference\":\"C102\",\"montant\":120},{\"reference\":\"C102\",\"montant\":92},{\"reference\":\"C104\",\"montant\":null},{\"reference\":\"C105\",\"montant\":30}]",
+      "dependsOn": []
+    },
+    {
+      "id": "references",
+      "type": "quality",
+      "name": "unicite_references",
+      "source": "{\"kind\":\"unique\",\"column\":\"reference\",\"severity\":\"error\"}",
+      "dependsOn": ["commandes"]
+    },
+    {
+      "id": "montants",
+      "type": "quality",
+      "name": "montants_renseignes",
+      "source": "{\"kind\":\"required\",\"column\":\"montant\",\"severity\":\"warning\"}",
+      "dependsOn": ["commandes"]
+    },
+    {
+      "id": "minimum",
+      "type": "quality",
+      "name": "montants_non_negatifs",
+      "source": "{\"kind\":\"minimum\",\"column\":\"montant\",\"severity\":\"error\",\"threshold\":0}",
+      "dependsOn": ["commandes"]
+    }
+  ]
+}

@@ -20,7 +20,7 @@ export const labels: Record<KernelLanguage, string> = {
 
 function engine(cell: Cell) {
   if (cell.lakeId) return
-  if (linkedFormat(cell) || cell.engine === 'duckdb') return 'duckdb'
+  if (cell.type === 'quality' || linkedFormat(cell) || cell.engine === 'duckdb') return 'duckdb'
   return isKernelLanguage(cell.type) ? cell.type : undefined
 }
 

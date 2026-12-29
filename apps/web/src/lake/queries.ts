@@ -24,6 +24,7 @@ export type TableRead = {
 export type TableSnapshot = {
   tableId: string
   version: number
+  previousVersion?: number
   versions: number[]
   snapshots?: LakeResult['snapshots']
   total: number
