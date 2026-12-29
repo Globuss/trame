@@ -5,6 +5,7 @@ export interface RunnerJob {
   cpus: number
   timeoutMs: number
   files: { path: string; name: string }[]
+  output?: { path: string; maxBytes: number }
 }
 
 export interface KernelChannel {

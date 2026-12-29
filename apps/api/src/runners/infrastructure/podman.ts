@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { KERNEL_LIFETIME_MS } from '@trame/execution-contract'
+import { KERNEL_LIFETIME_MS, MAX_RELATION_BYTES } from '@trame/execution-contract'
 import { basename, dirname, normalize } from 'node:path/posix'
 import type { KernelChannel, RunnerJob, RunnerPort } from '../application/ports'
 import { MiB } from '../domain/profiles'
@@ -10,6 +10,7 @@ import { failure, launchClient, localHost, podmanCommand, type PodmanHost } from
 const stdoutLimit = Math.floor(2.2 * MiB)
 
 function checkedJob(job: RunnerJob, interactive = false): RunnerJob {
+  const { output } = job
   if (
     typeof job.image !== 'string' ||
     !/^sha256:[a-f0-9]{64}$/.test(job.image) ||
@@ -25,24 +26,49 @@ function checkedJob(job: RunnerJob, interactive = false): RunnerJob {
     job.timeoutMs < 1 ||
     job.timeoutMs > 300_000 ||
     !Array.isArray(job.files) ||
-    job.files.length > (interactive ? 0 : maxFiles)
+    job.files.length > (interactive ? 0 : maxFiles) ||
+    (output !== undefined &&
+      (interactive ||
+        !output ||
+        typeof output.path !== 'string' ||
+        !Number.isSafeInteger(output.maxBytes) ||
+        output.maxBytes < 12 ||
+        output.maxBytes > MAX_RELATION_BYTES))
   )
     throw failure()
   // Ne plus relire les arguments CLI de l'appelant après le premier await.
-  return { ...job, files: job.files.map(({ name, path }) => ({ name, path })) }
+  return {
+    ...job,
+    files: job.files.map(({ name, path }) => ({ name, path })),
+    output: output && { path: output.path, maxBytes: output.maxBytes },
+  }
 }
 
-async function volumeArgs(host: PodmanHost, files: RunnerJob['files']): Promise<string[]> {
-  if (!files.length) return []
+async function checkDirectory(host: PodmanHost, directory: string, relation: boolean) {
   const base = (host.platform === 'darwin' ? '/private/tmp/' : '/tmp/') + 'trame-podman-' + host.uid
-  const directory = dirname(files[0].path)
-  if (dirname(directory) !== base || !/^trame-run-[a-zA-Z0-9]{6}$/.test(basename(directory)))
-    throw failure()
+  const pattern = relation ? /^trame-relation-[a-zA-Z0-9]{6}$/ : /^trame-run-[a-zA-Z0-9]{6}$/
+  if (dirname(directory) !== base || !pattern.test(basename(directory))) throw failure()
   // lstat à chaque niveau, depuis la racine temporaire déterminée par le serveur.
   for (const folder of [base, directory]) {
     const stat = await host.stat(folder)
     if (!stat.isDirectory() || stat.uid !== host.uid || (stat.mode & 0o7777) !== 0o700) throw failure()
   }
+}
+
+async function checkFile(host: PodmanHost, path: string) {
+  const file = await host.stat(path)
+  if (!file.isFile() || file.uid !== host.uid || file.nlink !== 1 || (file.mode & 0o7777) !== 0o600)
+    throw failure()
+}
+
+async function volumeArgs(host: PodmanHost, files: RunnerJob['files']): Promise<string[]> {
+  if (!files.length) return []
+  const directory = dirname(files[0].path)
+  const relation =
+    files.length === 1 &&
+    basename(files[0].path) === '0.parquet' &&
+    basename(directory).startsWith('trame-relation-')
+  await checkDirectory(host, directory, relation)
   const names = new Set<string>()
   const paths = new Set<string>()
   const args: string[] = []
@@ -58,9 +84,7 @@ async function volumeArgs(host: PodmanHost, files: RunnerJob['files']): Promise<
       normalize(path) !== path
     )
       throw failure()
-    const file = await host.stat(path)
-    if (!file.isFile() || file.uid !== host.uid || file.nlink !== 1 || (file.mode & 0o7777) !== 0o600)
-      throw failure()
+    await checkFile(host, path)
     names.add(name)
     paths.add(path)
     args.push('--volume=' + path + ':/inputs/' + name + '.' + suffix + ':ro,nodev,nosuid,noexec')
@@ -178,6 +202,23 @@ export class Podman implements RunnerPort {
     // Vérifier de nouveau la cible à chaque création, indépendamment de ready().
     const connection = await runtime(this.host, deadline)
     const volumes = await volumeArgs(this.host, job.files)
+    if (job.output) {
+      const { path, maxBytes } = job.output
+      if (
+        interactive ||
+        storage ||
+        normalize(path) !== path ||
+        basename(path) !== '0.parquet' ||
+        job.files.some((input) => dirname(input.path) === dirname(path))
+      )
+        throw failure()
+      await checkDirectory(this.host, dirname(path), true)
+      await checkFile(this.host, path)
+      volumes.push(
+        '--volume=' + path + ':/tmp/trame-result.parquet:rw,nodev,nosuid,noexec',
+        '--ulimit=fsize=' + maxBytes + ':' + maxBytes,
+      )
+    }
     if (storage) {
       if (interactive || !/^trame-lake-[a-f0-9]{64}$/.test(storage.volume)) throw failure()
       volumes.push(

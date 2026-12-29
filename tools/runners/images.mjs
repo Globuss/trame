@@ -81,6 +81,7 @@ export function buildAnalysisProfile({ noPull = false, rust = true } = {}) {
     id: 'analyse',
     label: 'Analyse',
     csvFiles: true,
+    materializeViews: true,
     pythonFunctions: true,
     ...(rust && { rustFunctions: true }),
     images: {

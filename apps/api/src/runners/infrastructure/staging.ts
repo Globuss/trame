@@ -1,7 +1,7 @@
-import { lstat, mkdir, mkdtemp, open, rm, statfs } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, open, rm, statfs, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { TextDecoder } from 'node:util'
-import { KERNEL_IDLE_MS } from '@trame/execution-contract'
+import { isValidCellName, KERNEL_IDLE_MS, MAX_RELATION_BYTES } from '@trame/execution-contract'
 import type { Frame } from '../application/frame'
 import type { StagingPort } from '../application/execute'
 import type { RunnerJob } from '../application/ports'
@@ -33,6 +33,15 @@ function verifyText(decoder: TextDecoder, chunk?: Buffer) {
   }
 }
 
+async function verifyParquet(file: FileHandle, size: number, problem: 'invalid' | 'relation') {
+  if (size < 12) reject(problem)
+  const magic = Buffer.alloc(4)
+  for (const position of [0, size - 4]) {
+    const { bytesRead } = await file.read(magic, 0, 4, position)
+    if (bytesRead !== 4 || !magic.equals(Buffer.from('PAR1'))) reject(problem)
+  }
+}
+
 async function save(path: string, { size, format }: Attachment, frame: Frame, remaining: number) {
   const file = await open(path, 'wx+', 0o600)
   try {
@@ -54,11 +63,34 @@ async function save(path: string, { size, format }: Attachment, frame: Frame, re
       }
     }
     if (text) return verifyText(text)
-    const magic = Buffer.alloc(4)
-    for (const position of [0, size - 4]) {
-      const { bytesRead } = await file.read(magic, 0, 4, position)
-      if (bytesRead !== 4 || !magic.equals(Buffer.from('PAR1'))) reject('invalid')
-    }
+    await verifyParquet(file, size, 'invalid')
+  } finally {
+    await file.close()
+  }
+}
+
+type Produce = (output: NonNullable<RunnerJob['output']>) => Promise<void>
+
+async function produceParquet(path: string, maxBytes: number, signal: AbortSignal, produce: Produce) {
+  // Garder le descripteur initial ouvert pour détecter un remplacement du fichier.
+  const file = await open(path, 'wx+', 0o600)
+  try {
+    const original = await file.stat({ bigint: true })
+    signal.throwIfAborted()
+    await produce({ path, maxBytes })
+    signal.throwIfAborted()
+    const saved = await lstat(path, { bigint: true }).catch(() => reject('relation'))
+    if (
+      !saved.isFile() ||
+      saved.dev !== original.dev ||
+      saved.ino !== original.ino ||
+      saved.uid !== original.uid ||
+      saved.nlink !== 1n ||
+      (saved.mode & 0o7777n) !== 0o600n ||
+      saved.size > maxBytes
+    )
+      reject('relation')
+    await verifyParquet(file, Number(saved.size), 'relation')
   } finally {
     await file.close()
   }
@@ -143,6 +175,34 @@ export class PrivateStaging implements StagingPort {
   async shutdown() {
     this.stopped = true
     await Promise.all([...this.groups].map(([id, entry]) => this.close(id, entry)))
+  }
+
+  async withRelation<T>(
+    name: string,
+    maxBytes: number,
+    signal: AbortSignal,
+    produce: Produce,
+    consume: (files: RunnerJob['files']) => Promise<T>,
+  ) {
+    if (this.stopped) reject('unavailable')
+    signal.throwIfAborted()
+    if (!isValidCellName(name)) reject('invalid')
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 12 || maxBytes > MAX_RELATION_BYTES)
+      reject('limit')
+    const base = await root()
+    await checkSpace(base, maxBytes)
+    // Jamais de résultat intermédiaire dans un lot réutilisable de fichiers sources.
+    const directory = await mkdtemp(join(base, 'trame-relation-'))
+    try {
+      const path = join(directory, '0.parquet')
+      await produceParquet(path, maxBytes, signal, produce)
+      signal.throwIfAborted()
+      const value = await consume([{ name, path }])
+      signal.throwIfAborted()
+      return value
+    } finally {
+      await remove(directory)
+    }
   }
 
   async withFiles<T>(

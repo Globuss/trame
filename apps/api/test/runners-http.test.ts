@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { once } from 'node:events'
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat, readFile, writeFile } from 'node:fs/promises'
 import { networkInterfaces } from 'node:os'
 import { dirname } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -80,6 +80,123 @@ async function listen(
   }
   return { base, post, jobs, checks: () => checks, catalog: () => fetch(url) }
 }
+
+const transferProfile = {
+  ...configuration,
+  images: { duckdb: image, python: 'sha256:' + 'c'.repeat(64) },
+  materializeViews: true,
+  csvFiles: true,
+}
+const transferEnv = { TRAME_RUNNERS: JSON.stringify([transferProfile]) }
+const view = {
+  name: 'ventes',
+  source: 'SELECT nb FROM brut WHERE nb > (SELECT value FROM seuil)',
+  inputs: { seuil: [{ value: 10 }] },
+}
+const calculation = {
+  version: profiles(transferEnv)[0].version,
+  language: 'python',
+  source: 'ventes.sum("nb").fetchone()[0] * facteur',
+  inputs: { facteur: 2 },
+  relation: view,
+}
+
+test('le producteur et le consommateur ne voient que leurs propres entrées', async (t) => {
+  const csv = Buffer.from('nb,secret\n21,masqué\n')
+  const { post, jobs } = await listen(t, {
+    env: transferEnv,
+    async execute(job) {
+      if (job.output) {
+        assert.equal(job.output.maxBytes, MiB)
+        assert.equal(job.image, image)
+        assert.equal(job.files.length, 1)
+        assert.deepEqual(await readFile(job.files[0].path), csv)
+        assert.deepEqual(JSON.parse(job.stdin.toString()), {
+          language: 'duckdb',
+          source: view.source,
+          inputs: view.inputs,
+          files: ['brut'],
+          fileFormats: { brut: 'csv' },
+          exportRelation: true,
+        })
+        await writeFile(job.output.path, 'PAR1testPAR1')
+        return json({ value: null, stdout: '' })
+      }
+      assert.equal(job.image, transferProfile.images.python)
+      assert.deepEqual(JSON.parse(job.stdin.toString()), {
+        language: 'python',
+        source: calculation.source,
+        inputs: calculation.inputs,
+        files: ['ventes'],
+      })
+      assert.deepEqual(job.files, [{ name: 'ventes', path: jobs[0].output!.path }])
+      return json({ value: 42, stdout: '' })
+    },
+  })
+  const response = await post(
+    frame(
+      {
+        ...calculation,
+        files: [{ name: 'brut', size: csv.length, format: 'csv' }],
+      },
+      [csv],
+    ),
+  )
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { value: 42, stdout: '' })
+  assert.equal(jobs.length, 2)
+  for (const job of jobs) await assert.rejects(lstat(job.files[0].path), { code: 'ENOENT' })
+})
+
+test('un échec SQL ou un reçu inattendu empêche Python de lire le transfert', async (t) => {
+  const replies = [
+    { error: 'donnée privée' },
+    { value: [{ nb: 21 }], stdout: '' },
+    { value: null, stdout: 'privé' },
+  ]
+  const { post, jobs } = await listen(t, {
+    env: transferEnv,
+    async execute() {
+      return json(replies.shift())
+    },
+  })
+  for (let i = 0; i < 3; i++) {
+    const response = await post(frame(calculation))
+    assert.equal(response.status, 422)
+    assert.doesNotMatch(await response.text(), /privé|nb|21/)
+    assert.equal(jobs.length, i + 1)
+    await assert.rejects(lstat(jobs[i].output!.path), { code: 'ENOENT' })
+  }
+})
+
+test('refuse les transferts non déclarés, les options incompatibles et les chemins clients', async (t) => {
+  const { post, jobs } = await listen(t, { env: transferEnv })
+  for (const patch of [
+    { language: 'duckdb' },
+    { inputs: { ventes: [] } },
+    { output: {} },
+    { exportRelation: true },
+    { allowPreview: true },
+    { relation: { ...view, path: 'destination' } },
+    { relation: { ...view, name: 'a/b' } },
+    { relation: { ...view, inputs: [] } },
+    { relation: { ...view, source: ' ' } },
+    { session: { action: 'run' } },
+    { pythonBindings: [] },
+  ])
+    assert.equal((await post(frame({ ...calculation, ...patch }))).status, 400)
+  assert.equal(jobs.length, 0)
+  const old = await listen(t)
+  assert.equal((await old.post(frame({ ...calculation, version: profile.version }))).status, 400)
+  assert.equal(old.jobs.length, 0)
+  for (const patch of [
+    { images: { python: image } },
+    { images: { duckdb: image } },
+    { maxFileMiB: 0 },
+    { materializeViews: false },
+  ])
+    assert.throws(() => profiles({ TRAME_RUNNERS: JSON.stringify([{ ...transferProfile, ...patch }]) }))
+})
 
 test('les runners exigent une écoute locale et un pair local, y compris en IPv4 mappée', () => {
   for (const HOST of ['127.0.0.1', '::1']) {

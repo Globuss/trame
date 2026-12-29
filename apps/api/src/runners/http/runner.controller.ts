@@ -5,6 +5,10 @@ import { RunnerError } from '../domain/errors'
 
 const errors = {
   compilation: [412, 'Le module Rust a expiré. Relancez la cellule Rust puis le calcul.'],
+  relation: [
+    422,
+    'Impossible de préparer la vue complète. Vérifiez le SELECT et la taille du Parquet temporaire (512 Mio au maximum, selon le profil).',
+  ],
   invalid: [
     400,
     'Requête ou fichier invalide. Vérifiez le format et l’encodage UTF-8 des fichiers texte.',

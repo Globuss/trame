@@ -17,6 +17,7 @@ export interface Profile {
   images: Partial<Record<Language, string>>
   capabilities?: Partial<Record<Language, KernelCapabilities>>
   reuseParquet?: true
+  materializeViews?: true
   csvFiles?: true
   rustFunctions?: true
   pythonFunctions?: true
@@ -38,6 +39,7 @@ function profile(raw: unknown): Profile {
     'images',
     'jupyter',
     'reuseParquet',
+    'materializeViews',
     'csvFiles',
     'rustFunctions',
     'pythonFunctions',
@@ -92,6 +94,11 @@ function profile(raw: unknown): Profile {
       }
     }
   }
+  if (p.materializeViews !== undefined) {
+    if (p.materializeViews !== true || !images.duckdb || !images.python || p.maxFileMiB === 0)
+      reject('invalid')
+    capabilities.python ??= { interactive: false, completion: false, inspection: false, parquet: true }
+  }
   if (
     p.pythonSessionFunctions !== undefined &&
     (p.pythonSessionFunctions !== true || !p.pythonFunctions || !capabilities.python?.interactive)
@@ -106,7 +113,8 @@ function profile(raw: unknown): Profile {
     ...(p.rustFunctions === true && { rustFunctions: true as const }),
     ...(p.pythonFunctions === true && { pythonFunctions: true as const }),
     ...(p.pythonSessionFunctions === true && { pythonSessionFunctions: true as const }),
-    ...(p.jupyter && { capabilities }),
+    ...(p.materializeViews && { materializeViews: true as const }),
+    ...((p.jupyter || p.materializeViews) && { capabilities }),
     cpus: bounded(p.cpus ?? 1, 1, 8),
     memoryMiB: bounded(p.memoryMiB ?? 512, 128, 8192),
     timeoutMs: bounded(p.timeoutMs ?? 30000, 1000, 300000),

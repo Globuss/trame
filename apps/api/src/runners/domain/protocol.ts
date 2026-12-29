@@ -3,6 +3,7 @@ import { resolvePythonBindings, resolvePythonSession } from './python-bindings'
 import { resolveRustModules } from './rust-modules'
 import {
   isKernelLanguage,
+  isValidCellName,
   isDuckDbResult,
   delimitedDiagnostic,
   isCallReport,
@@ -14,6 +15,7 @@ import {
   MAX_LOG,
   MAX_METADATA as maxMetadata,
   MAX_RESULT,
+  MAX_RELATION_BYTES,
   MAX_SOURCE,
   MiB,
 } from '@trame/execution-contract'
@@ -38,6 +40,62 @@ function validName(name: string) {
 }
 
 export function plan(raw: unknown, profiles: Profile[]) {
+  const request = record(raw)
+  if (request.relation === undefined) return { ...planJob(request, profiles), relation: undefined }
+
+  // Les entrées du SELECT et celles du consommateur restent disjointes.
+  // Aucun chemin, montage ou nom d'image n'est accepté dans le contrat HTTP.
+  const { profile, version, language, source, inputs, files, parquet, relation } = exact(request, [
+    'profile',
+    'version',
+    'language',
+    'source',
+    'inputs',
+    'files',
+    'parquet',
+    'relation',
+  ])
+  const env = profiles.find((p) => p.id === profile)
+  if (!env || env.version !== version) reject('conflict')
+  const view = exact(relation, ['name', 'source', 'inputs'])
+  const { name } = view
+  if (
+    !env.materializeViews ||
+    language !== 'python' ||
+    !isValidCellName(name) ||
+    Object.hasOwn(record(inputs), name) ||
+    typeof view.source !== 'string' ||
+    !view.source.trim()
+  )
+    reject('invalid')
+  const producer = planJob(
+    {
+      profile,
+      version,
+      language: 'duckdb',
+      source: view.source,
+      inputs: view.inputs,
+      files,
+      parquet,
+    },
+    profiles,
+    { exportRelation: true },
+  )
+  const client = planJob({ profile, version, language, source, inputs, files: [] }, profiles, { name })
+  return {
+    ...client,
+    size: producer.size,
+    attachments: producer.attachments,
+    group: producer.group,
+    relation: { name, job: producer.job, maxBytes: Math.min(MAX_RELATION_BYTES, env.maxFileMiB * MiB) },
+  }
+}
+
+function planJob(
+  raw: unknown,
+  profiles: Profile[],
+  transfer?: { exportRelation: true } | { name: string },
+) {
   const {
     profile,
     version,
@@ -159,7 +217,8 @@ export function plan(raw: unknown, profiles: Profile[]) {
             pythonAliases: live && [...live.targets.keys()],
             publication,
             pythonFunctions,
-            files: attachments.map((a) => a.name),
+            ...(transfer && 'exportRelation' in transfer && { exportRelation: true }),
+            files: transfer && 'name' in transfer ? [transfer.name] : attachments.map((a) => a.name),
             fileFormats: fileFormats.size ? Object.fromEntries(fileFormats) : undefined,
           },
     ),

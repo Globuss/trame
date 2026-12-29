@@ -1,9 +1,9 @@
 import { strict as assert } from 'node:assert'
 import { randomUUID } from 'node:crypto'
-import { lstat, readFile, truncate } from 'node:fs/promises'
+import { chmod, link, lstat, readFile, rename, truncate, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { KERNEL_IDLE_MS } from '@trame/execution-contract'
+import { KERNEL_IDLE_MS, MAX_RELATION_BYTES } from '@trame/execution-contract'
 import { Execution } from '../src/runners/application/execute'
 import { Frame } from '../src/runners/application/frame'
 import type { RunnerJob } from '../src/runners/application/ports'
@@ -47,6 +47,120 @@ test('sans réutilisation, les fichiers disparaissent dès la fin du calcul', as
   const { stage } = setup(t)
   const [file] = await stage.withFiles(items, frame(parts), signal, paths)
   await assert.rejects(lstat(dirname(file)), { code: 'ENOENT' })
+})
+
+test('seul le résultat Parquet est transmis puis supprimé, indépendamment du lot source', async (t) => {
+  const { stage, store, read } = setup(t)
+  const originals = await store()
+  let path = ''
+  const result = await stage.withRelation(
+    'synthese',
+    parts[0].length,
+    signal,
+    async (output) => {
+      path = output.path
+      assert.equal(output.maxBytes, parts[0].length)
+      assert.match(path, /\/trame-relation-[a-zA-Z0-9]{6}\/0\.parquet$/)
+      assert.notEqual(dirname(path), dirname(originals[0]))
+      assert.equal((await lstat(dirname(path))).mode & 0o777, 0o700)
+      const file = await lstat(path)
+      assert.equal(file.mode & 0o777, 0o600)
+      assert.equal(file.size, 0)
+      await writeFile(path, parts[0])
+    },
+    async (files) => {
+      assert.deepEqual(files, [{ path, name: 'synthese' }])
+      return readFile(files[0].path)
+    },
+  )
+  assert.deepEqual(result, parts[0])
+  await assert.rejects(lstat(dirname(path)), { code: 'ENOENT' })
+  assert.deepEqual(await read(), originals)
+})
+
+test('un résultat incomplet, remplacé ou hors quota ne parvient jamais au consommateur', async (t) => {
+  const { stage } = setup(t)
+  const cases: ((path: string) => Promise<void>)[] = [
+    (path) => truncate(path, 0),
+    (path) => writeFile(path, 'PAR1PAR1'),
+    (path) => writeFile(path, 'ABCDtestPAR1'),
+    (path) => writeFile(path, 'PAR1testABCD'),
+    (path) => writeFile(path, 'PAR1montantPAR1'),
+    (path) => chmod(path, 0o644),
+    (path) => link(path, path + '.alias'),
+    (path) => rename(path, path + '.original'),
+    async (path) => {
+      await rename(path, path + '.original')
+      await writeFile(path, parts[0], { mode: 0o600 })
+    },
+  ]
+  for (const change of cases) {
+    let path = ''
+    await assert.rejects(
+      stage.withRelation(
+        'synthese',
+        parts[0].length,
+        signal,
+        async (output) => {
+          path = output.path
+          await writeFile(path, parts[0])
+          await change(path)
+        },
+        async () => assert.fail('Le résultat non vérifié a été publié.'),
+      ),
+      { problem: 'relation' },
+    )
+    await assert.rejects(lstat(dirname(path)), { code: 'ENOENT' })
+  }
+})
+
+test('le fichier intermédiaire disparaît en cas d’erreur ou d’annulation à chaque étape', async (t) => {
+  const { stage } = setup(t)
+  for (const phase of ['production', 'consommation']) {
+    for (const abort of [true, false]) {
+      const controller = new AbortController()
+      let path = ''
+      const stop = () => {
+        if (abort) controller.abort()
+        else throw new Error('test')
+      }
+      await assert.rejects(
+        stage.withRelation(
+          'synthese',
+          1024,
+          controller.signal,
+          async (output) => {
+            path = output.path
+            await writeFile(path, parts[0])
+            if (phase === 'production') stop()
+          },
+          async () => {
+            assert.equal(phase, 'consommation')
+            stop()
+          },
+        ),
+        abort ? { name: 'AbortError' } : { message: 'test' },
+      )
+      await assert.rejects(lstat(dirname(path)), { code: 'ENOENT' })
+    }
+  }
+})
+
+test('les paramètres du fichier intermédiaire sont validés avant la production', async (t) => {
+  const { stage } = setup(t)
+  const produce = async () => assert.fail('La production ne doit pas démarrer.')
+  for (const quota of [0, -1, 11, 99.5, Number.NaN, Infinity, MAX_RELATION_BYTES + 1])
+    await assert.rejects(stage.withRelation('vue', quota, signal, produce, paths), { problem: 'limit' })
+  await assert.rejects(stage.withRelation('../vue', 1024, signal, produce, paths), {
+    problem: 'invalid',
+  })
+  await assert.rejects(stage.withRelation('vue', 1024, AbortSignal.abort(), produce, paths), {
+    name: 'AbortError',
+  })
+  await stage.shutdown()
+  await assert.rejects(stage.withRelation('vue', 1024, signal, produce, paths), {
+    problem: 'unavailable',
+  })
 })
 
 test('la relecture autorise un autre alias et conserve le format, même à taille égale', async (t) => {

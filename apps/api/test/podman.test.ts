@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
+import { MAX_RELATION_BYTES } from '@trame/execution-contract'
 import type { RunnerJob } from '../src/runners/application/ports'
 import { Podman } from '../src/runners/infrastructure/podman'
 import type { PodmanHost } from '../src/runners/infrastructure/podman-cli'
@@ -11,6 +12,10 @@ const container = 'a'.repeat(64)
 const profile = '/usr/share/containers/seccomp.json'
 const folder = '/tmp/trame-podman-501/trame-run-Ab12de'
 const file = { path: folder + '/0.parquet', name: 'ventes_2026' }
+const output = {
+  path: '/tmp/trame-podman-501/trame-relation-DEF456/0.parquet',
+  maxBytes: MAX_RELATION_BYTES,
+}
 const stdin = Buffer.from('{"source":"données confidentielles"}')
 const job: RunnerJob = { image, stdin, memoryMiB: 512, cpus: 0.5, timeoutMs: 5001, files: [file] }
 const signal = new AbortController().signal
@@ -150,6 +155,65 @@ test('les montages CSV et TSV utilisent le suffixe du stockage privé et les mê
       '--volume=' + files[1].path + ':/inputs/prix.tsv:ro,nodev,nosuid,noexec',
     ],
   )
+})
+
+test('le producteur a un seul fichier inscriptible borné en octets, le lecteur le reçoit en lecture seule', async () => {
+  const host = new Simulator()
+  const runner = new Podman(host)
+  const request = { ...job, output: { ...output } }
+  const running = runner.execute(request, signal)
+  request.output.path = '/tmp/autre'
+  request.output.maxBytes = Infinity
+  await running
+  const flags = (client: Client) =>
+    client.args.filter((arg) => arg.startsWith('--volume=') || arg.startsWith('--ulimit=fsize='))
+  assert.deepEqual(flags(host.clients[1]), [
+    '--volume=' + file.path + ':/inputs/ventes_2026.parquet:ro,nodev,nosuid,noexec',
+    '--volume=' + output.path + ':/tmp/trame-result.parquet:rw,nodev,nosuid,noexec',
+    '--ulimit=fsize=536870912:536870912',
+  ])
+  await runner.execute({ ...job, files: [{ name: 'vue', path: output.path }] }, signal)
+  assert.deepEqual(flags(host.clients[5]), [
+    '--volume=' + output.path + ':/inputs/vue.parquet:ro,nodev,nosuid,noexec',
+  ])
+})
+
+test('pas de sortie temporaire pour les sessions, DuckLake ou les entrées en lecture seule', async () => {
+  const host = new Simulator()
+  const runner = new Podman(host)
+  const request = { ...job, output, files: [] }
+  await assert.rejects(runner.open(request, signal), error)
+  await assert.rejects(runner.open(request, signal, 'caller'), error)
+  await assert.rejects(
+    runner.executeLake(request, signal, { volume: 'trame-lake-' + 'b'.repeat(64), readOnly: true }),
+    error,
+  )
+  await assert.rejects(
+    runner.execute({ ...request, files: [{ ...file, path: output.path }] }, signal),
+    error,
+  )
+  for (const maxBytes of [0, -1, 11, 12.5, Number.NaN, Infinity, MAX_RELATION_BYTES + 1])
+    await assert.rejects(runner.execute({ ...job, output: { ...output, maxBytes } }, signal), error)
+  for (const path of [
+    file.path,
+    '/tmp/0.parquet',
+    output.path.replace('501', '502'),
+    output.path.replace('0.parquet', '1.parquet'),
+    output.path.replace('0.parquet', '0.csv'),
+    output.path.replace('0.parquet', './0.parquet'),
+    output.path + ':rw',
+  ])
+    await assert.rejects(runner.execute({ ...job, output: { ...output, path } }, signal), error)
+  assert.equal(host.steps.includes('create'), false)
+})
+
+test('le montage inscriptible exige un fichier ordinaire privé sans lien supplémentaire', async () => {
+  for (const invalid of [{ mode: 0o644 }, { uid: 0 }, { isFile: () => false }, { nlink: 2 }]) {
+    const host = new Simulator()
+    host.statOverride[output.path] = invalid
+    await assert.rejects(new Podman(host).execute({ ...job, output }, signal), error)
+    assert.equal(host.steps.includes('create'), false)
+  }
 })
 
 test('macOS, uniquement le socket Unix local de la machine dédiée, sans réétiquetage', async () => {

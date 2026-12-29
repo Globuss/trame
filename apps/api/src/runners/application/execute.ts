@@ -6,6 +6,13 @@ import { Frame } from './frame'
 import { KernelSessions } from './kernel-sessions'
 
 export interface StagingPort {
+  withRelation?<T>(
+    name: string,
+    maxBytes: number,
+    signal: AbortSignal,
+    produce: (output: NonNullable<RunnerJob['output']>) => Promise<void>,
+    consume: (files: RunnerJob['files']) => Promise<T>,
+  ): Promise<T>
   withFiles<T>(
     files: Attachment[],
     frame: Frame,
@@ -45,6 +52,46 @@ export class Execution {
       enabled,
       available: enabled && (await this.ready()),
       profiles: this.profiles.map(publicProfile),
+    }
+  }
+  private async compute(
+    request: ReturnType<typeof plan>,
+    files: RunnerJob['files'],
+    signal: AbortSignal,
+  ) {
+    const { job, relation } = request
+    // Un délai commun, y compris pour le second conteneur. Ne pas lancer le
+    // consommateur si le producteur a échoué ou si le client a annulé.
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(job.timeoutMs)])
+    const consume = async (mounts: RunnerJob['files']) => {
+      deadline.throwIfAborted()
+      const output = await this.runner.execute({ ...job, files: mounts }, deadline)
+      deadline.throwIfAborted()
+      return result(output, relation ? { pythonFunctions: request.pythonFunctions } : request)
+    }
+    try {
+      if (!relation) return await consume(files)
+      if (!this.staging.withRelation) reject('unavailable')
+      return await this.staging.withRelation(
+        relation.name,
+        relation.maxBytes,
+        deadline,
+        async (output) => {
+          try {
+            const bytes = await this.runner.execute({ ...relation.job, files, output }, deadline)
+            const receipt = result(bytes)
+            if ('error' in receipt || receipt.value !== null || receipt.stdout !== '') reject('relation')
+          } catch {
+            // Le diagnostic SQL peut contenir des valeurs privées des sources.
+            reject('relation')
+          }
+        },
+        consume,
+      )
+    } catch (error) {
+      if (deadline.aborted) reject('timeout')
+      if (error instanceof RunnerError) throw error
+      return reject('failure')
     }
   }
   async run(body: AsyncIterable<Buffer>, length: number, signal: AbortSignal) {
@@ -91,14 +138,7 @@ export class Execution {
         signal,
         async (files) => {
           await frame.end()
-          const deadline = AbortSignal.any([signal, AbortSignal.timeout(job.timeoutMs)])
-          try {
-            const output = await this.runner.execute({ ...job, files }, deadline)
-            deadline.throwIfAborted()
-            return result(output, request)
-          } catch {
-            return reject(deadline.aborted ? 'timeout' : 'failure')
-          }
+          return this.compute(request, files, signal)
         },
         group,
       )

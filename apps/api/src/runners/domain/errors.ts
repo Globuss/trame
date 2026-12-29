@@ -1,5 +1,6 @@
 export type Problem =
   | 'compilation'
+  | 'relation'
   | 'invalid'
   | 'limit'
   | 'conflict'
