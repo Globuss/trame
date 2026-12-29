@@ -121,12 +121,17 @@ describe('Cycle de vie de KernelSession', () => {
     try {
       const session = new KernelSession()
       const first = session.run('python', '', {})
+      const close = new AbortController()
+      const detail = session.run('duckdb', 'SELECT 1', {}, false, undefined, {}, false, close.signal)
+      close.abort()
+      await expect(detail).rejects.toThrow(/annulée/)
+      expect(terminate).toHaveBeenCalledTimes(1)
       session.dispose()
       await expect(first).rejects.toThrow(/annulée/)
       const second = session.run('sql', '', {})
       vi.advanceTimersByTime(30_000)
       await expect(second).rejects.toThrow(/30 s/)
-      expect(terminate).toHaveBeenCalledTimes(2)
+      expect(terminate).toHaveBeenCalledTimes(3)
     } finally {
       vi.unstubAllGlobals()
       vi.useRealTimers()

@@ -36,8 +36,10 @@ export class KernelSession {
     bindings?: FunctionBinding[],
     files?: Record<string, File>,
     allowPreview = false,
+    signal?: AbortSignal,
   ): Promise<KernelResult> {
     return new Promise((resolve, reject) => {
+      signal?.throwIfAborted()
       if (!supportsBrowser(language))
         throw new Error('Choisissez un environnement Podman compatible pour exécuter cette cellule.')
       const analytical = language === 'duckdb'
@@ -63,6 +65,7 @@ export class KernelSession {
       if (interactive) this.interactiveWorkers.set(key, worker)
       const finish = (response: KernelResponse) => {
         if (!this.pending.delete(cancel)) return
+        signal?.removeEventListener('abort', cancel)
         clearTimeout(timeout)
         worker.onmessage = null
         worker.onerror = null
@@ -82,6 +85,7 @@ export class KernelSession {
       const cancel = () => finish({ error: 'Exécution annulée.' })
       const timeout = setTimeout(() => finish({ error: 'Durée maximale dépassée (30 s).' }), 30_000)
       this.pending.add(cancel)
+      signal?.addEventListener('abort', cancel, { once: true })
 
       worker.onmessage = (event: MessageEvent<KernelResponse>) => finish(event.data)
       worker.onerror = (event) =>

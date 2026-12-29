@@ -58,6 +58,7 @@ export interface ExecutionPort {
     bindings?: FunctionBinding[],
     files?: Record<string, File>,
     allowPreview?: boolean,
+    signal?: AbortSignal,
   ): Promise<KernelResult>
   dispose(): void
 }
@@ -114,7 +115,9 @@ export class IsolatedExecution implements ProfileExecution {
     bindings?: FunctionBinding[],
     files: Record<string, File> = {},
     allowPreview = false,
+    signal?: AbortSignal,
   ) {
+    signal?.throwIfAborted()
     if (this.pending) throw new Error('Un calcul isolé est déjà en cours.')
     if (!this.profile.languages.includes(language))
       throw new Error('Moteur absent du profil Podman sélectionné (' + language + ').')
@@ -143,6 +146,11 @@ export class IsolatedExecution implements ProfileExecution {
       )
     const controller = new AbortController()
     this.pending = controller
+    const cancel = () => {
+      controller.abort()
+      if (this.pending === controller) this.pending = undefined
+    }
+    signal?.addEventListener('abort', cancel, { once: true })
     try {
       if (interactive)
         return await this.interactive.run({ language, source, inputs, files }, controller.signal)
@@ -171,6 +179,7 @@ export class IsolatedExecution implements ProfileExecution {
       if (language === 'rust' && compiled) this.builds.save(source, compiled)
       return result
     } finally {
+      signal?.removeEventListener('abort', cancel)
       if (this.pending === controller) this.pending = undefined
     }
   }

@@ -47,7 +47,7 @@ describe('Comparaison de deux versions adjacentes', () => {
   it('distingue le texte vide et les codes contenant des zéros initiaux', async () => {
     read.mockResolvedValue({ ...table, rows: [{ ...row, avant: '', apres: '00042' }] })
     await expect(compareVersions('x', 'id', table)).resolves.toMatchObject({
-      before: 'Chaîne vide',
+      before: 'Texte vide',
       after: '00042',
     })
   })
@@ -55,7 +55,7 @@ describe('Comparaison de deux versions adjacentes', () => {
   it('distingue un NULL SQL du texte null', async () => {
     read.mockResolvedValue({ ...table, rows: [{ ...row, avant: null, apres: 'null' }] })
     await expect(compareVersions('x', 'id', table)).resolves.toMatchObject({
-      before: 'Valeur manquante (NULL)',
+      before: 'Non renseigné',
       after: 'null',
     })
   })

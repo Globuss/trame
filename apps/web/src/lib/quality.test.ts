@@ -131,6 +131,12 @@ describe('Contrôles dans le plan de calcul', () => {
       { total: 80, anomalies: 2, measure: 78, status: 'error' },
     ])
     expect(results[query.id].value).toEqual(Array(3).fill({ code: 77 }))
+    const before = session.snapshot()
+    const registry = exportRegistry(session.registry)
+    const verdict = results[control.id]
+    expect(await session.inspectAnomalies(control.id, verdict)).toEqual(results[query.id].value)
+    expect(session.snapshot()).toBe(before)
+    expect(exportRegistry(session.registry)).toBe(registry)
     expect(session.registry.get(control.id, 1)).toMatchObject({
       type: 'quality',
       engine: 'duckdb',
@@ -138,7 +144,11 @@ describe('Contrôles dans le plan de calcul', () => {
     })
     session.dispatch({ type: 'update', id: source.id, patch: { source: '[{"code":4}]' } })
     expect(session.snapshot().results[control.id].stale).toBe(true)
+    await expect(session.inspectAnomalies(control.id, verdict)).rejects.toThrow('Actualisez')
     await session.run(control.id)
+    await expect(
+      session.inspectAnomalies(control.id, session.snapshot().results[control.id]),
+    ).rejects.toThrow('Actualisez')
     expect(session.snapshot().results[control.id].value).toEqual([
       { total: 1, anomalies: 0, measure: 1, status: 'ok' },
     ])
@@ -192,6 +202,26 @@ describe('Contrôles dans le plan de calcul', () => {
     )
   }, 15000)
 
+  it('limite les lignes visibles à 20, même si toutes sont en anomalie', async () => {
+    vi.stubGlobal('Worker', DuckWorker)
+    const source = makeCell(
+      'data',
+      'ventes',
+      JSON.stringify(Array.from({ length: 60 }, (_, code) => ({ code }))),
+    )
+    const control = check(source, {
+      kind: 'minimum',
+      column: 'code',
+      threshold: 100,
+      severity: 'warning',
+    })
+    const session = new Session(blank('Test', [source, control]), false, engine)
+    await session.run()
+    const verdict = session.snapshot().results[control.id]
+    expect(qualityVerdict(verdict.value)?.anomalies).toBe(60)
+    expect(await session.inspectAnomalies(control.id, verdict)).toHaveLength(20)
+  }, 15000)
+
   it('refuse les statuts incohérents et les résultats tronqués', async () => {
     expect(qualityVerdict([{ total: 2, anomalies: 1, status: 'ok', measure: 1 }])).toBeUndefined()
     expect(qualityVerdict([{ total: 2, anomalies: 3, status: 'warning', measure: 1 }])).toBeUndefined()
@@ -227,6 +257,63 @@ function testSession(
   return { query, session, control }
 }
 
+describe('Détail des contrôles sur table versionnée', () => {
+  function prepare() {
+    const control = check(lake)
+    const summary = { total: 70, anomalies: 1, measure: 69, status: 'error' }
+    const query = vi.fn<TableReader['query']>(async (_key, _id, version = 5, sql) => ({
+      version,
+      versions: [5, 2],
+      columns: ['code'],
+      total: 70,
+      rows: !sql ? [{ code: 1 }] : sql.endsWith('LIMIT 20') ? [{ code: 42 }, { code: 42 }] : [summary],
+    }))
+    return {
+      session: new Session(blank('Test', [lake, control]), false, engine, 'local', { query }),
+      control,
+      query,
+    }
+  }
+
+  it('lit la version contrôlée sans publier de résultat et rejette une autre version', async () => {
+    const { session, control, query } = prepare()
+    await session.run()
+    const snapshot = session.snapshot()
+    const verdict = snapshot.results[control.id]
+    expect(query).toHaveBeenCalledTimes(2)
+    expect(await session.inspectAnomalies(control.id, verdict)).toEqual([{ code: 42 }, { code: 42 }])
+    expect(query.mock.calls[2].slice(1, 5)).toEqual([
+      identity,
+      5,
+      expect.stringMatching(/LIMIT 20$/),
+      'ventes',
+    ])
+    query.mockResolvedValueOnce({
+      version: 6,
+      versions: [6, 5],
+      columns: ['code'],
+      total: 70,
+      rows: [{ code: 17 }],
+    })
+    await expect(session.inspectAnomalies(control.id, verdict)).rejects.toThrow('Version')
+    expect(session.snapshot()).toBe(snapshot)
+  })
+
+  it('écarte une lecture fermée ou devenue obsolète en vol', async () => {
+    const { session, control, query } = prepare()
+    await session.run()
+    const verdict = session.snapshot().results[control.id]
+    const abort = new AbortController()
+    const pending = session.inspectAnomalies(control.id, verdict, abort.signal)
+    abort.abort()
+    expect(query.mock.calls[2][5]?.aborted).toBe(true)
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    const late = session.inspectAnomalies(control.id, verdict)
+    session.lostVersionedTable(lake.id)
+    await expect(late).rejects.toThrow('contrôle')
+  })
+})
+
 describe('Variation de somme DuckLake', () => {
   it.each([
     [110, 100, 10, 'ok'],
@@ -248,6 +335,8 @@ describe('Variation de somme DuckLake', () => {
       previousVersion: 2,
       version: 5,
     })
+    if (verdict.anomalies)
+      await expect(session.inspectAnomalies(control.id, result)).rejects.toThrow('variation')
     if (measure === null) expect(verdict.measure).toBeNull()
     else expect(verdict.measure).toBeCloseTo(measure)
     expect(query.mock.calls.slice(1).map((call) => call[2])).toEqual([5, 2])

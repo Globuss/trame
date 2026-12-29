@@ -50,6 +50,35 @@ function deferred<T>() {
 }
 
 describe('Exécution isolée dans une session', () => {
+  it('annule une inspection DuckDB sans interrompre le calcul suivant du profil', async () => {
+    const table = makeCell('data', 'ventes', '[{"montant":null}]')
+    const control = makeCell(
+      'quality',
+      'controle',
+      JSON.stringify({ kind: 'required', column: 'montant', severity: 'warning' }),
+      [table.id],
+    )
+    const { session, execute, runner, browser } = setup([table, control])
+    const verdict = { value: [{ total: 1, anomalies: 1, measure: 0, status: 'warning' }], stdout: '' }
+    const waiting = deferred<KernelResult>()
+    execute
+      .mockResolvedValueOnce(verdict)
+      .mockReturnValueOnce(waiting.promise)
+      .mockResolvedValueOnce(verdict)
+    session.setEnvironment(runner)
+    await session.run()
+    const result = session.snapshot().results[control.id]
+    const pending = session.inspectAnomalies(control.id, result)
+    expect(execute.mock.calls[1][1].source).toMatch(/LIMIT 20$/)
+    const next = session.run(control.id)
+    expect(execute.mock.calls[1][2].aborted).toBe(true)
+    waiting.resolve({ value: [{ montant: null }], stdout: '' })
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await next
+    expect(session.snapshot().results[control.id].revision).toBe(2)
+    expect(browser.run).not.toHaveBeenCalled()
+  })
+
   it('réinitialise les sorties au changement de version et conserve la provenance des calculs', async () => {
     const table = makeCell('data', 'ventes', '[{"montant":42}]')
     const code = makeCell('python', 'total', 'ventes[0]["montant"]', [table.id])

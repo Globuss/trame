@@ -28,13 +28,23 @@ function check(input, kind, column, threshold) {
   ])
 }
 
+function openTestNotebook(doc, post) {
+  const query = (_key, _identity, version, sql, alias) => post({ action: 'read', version, sql, alias })
+  const browser = {
+    run() {
+      throw new Error('Un aperçu a été transmis au navigateur.')
+    },
+    dispose() {},
+  }
+  return new Session(doc, false, browser, 'local', { query })
+}
+
 await withLakeTest(
   Buffer.byteLength(file),
   () => [file],
   async ({ post, restart }) => {
     const original = await post({ action: 'import', format: 'csv' })
     const read = (_key, version, sql) => post({ action: 'read', version, sql })
-    const query = (_key, _identity, version, sql, alias) => post({ action: 'read', version, sql, alias })
     const controls = [
       check(source, 'required', 'prix'),
       check(source, 'unique', 'id'),
@@ -42,24 +52,21 @@ await withLakeTest(
     ]
     const { id } = source
     const doc = blank('Qualité', [source, parameter, before, ...controls])
-    const open = (doc) =>
-      new Session(
-        doc,
-        false,
-        {
-          run() {
-            throw new Error('Un aperçu a été transmis au navigateur.')
-          },
-          dispose() {},
-        },
-        'local',
-        { query },
-      )
+    const open = (doc) => openTestNotebook(doc, post)
     const session = open(doc)
     await session.run()
     const verdicts = (session) =>
       controls.map((cell) => session.snapshot().results[cell.id].value[0].anomalies)
     assert.deepEqual(verdicts(session), [1, 1, 1])
+    const snapshot = session.snapshot()
+    const anomalies = (index) =>
+      session.inspectAnomalies(controls[index].id, snapshot.results[controls[index].id])
+    assert.deepEqual(await anomalies(0), [{ id: 2, prix: null }])
+    assert.deepEqual(await anomalies(1), [
+      { id: 2, prix: null },
+      { id: 2, prix: 30 },
+    ])
+    assert.equal(session.snapshot(), snapshot)
     const corrected = await post({
       action: 'replace',
       column: 'prix',
@@ -71,6 +78,8 @@ await withLakeTest(
     session.activateVersionedTable(id, source.lakeId, corrected)
     assert.equal(session.snapshot().results[controls[0].id].stale, true)
     assert.ok(!session.snapshot().results[controls[2].id].stale)
+    await assert.rejects(() => anomalies(0))
+    assert.deepEqual(await anomalies(2), [{ id: 2, prix: 30 }])
     await session.refresh()
     assert.deepEqual(verdicts(session), [0, 1, 1])
     await restart()
@@ -80,7 +89,7 @@ await withLakeTest(
       previous: original.version,
       count: 1,
       column: 'prix',
-      before: 'Valeur manquante (NULL)',
+      before: 'Non renseigné',
       after: '20',
     })
     const variation = check(source, 'variation', 'prix', 20)
@@ -114,6 +123,19 @@ if (process.argv.includes('--large')) {
     async ({ post, restart }) => {
       const imported = await post({ action: 'import', format: 'csv' })
       assert.equal(imported.total, total)
+      const control = check(source, 'maximum', 'montant', 11000)
+      const session = openTestNotebook(blank('Ventes', [source, control]), post)
+      await session.run()
+      const snapshot = session.snapshot()
+      const verdict = snapshot.results[control.id]
+      assert.equal(verdict.value[0].total, total)
+      assert.equal(verdict.value[0].anomalies, total - 1)
+      const rows = await session.inspectAnomalies(control.id, verdict)
+      assert.equal(rows.length, 20)
+      assert.ok(rows.every((row) => row.montant === 12000))
+      assert.equal(session.snapshot(), snapshot)
+      console.log(total, 'lignes contrôlées, 20 lignes consultées sans nouvelle cellule.')
+
       const write = {
         action: 'replace',
         column: 'nature',

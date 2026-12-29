@@ -49,8 +49,8 @@ function changeQuery(version: number) {
 
 // Ne pas arrondir un décimal ni un identifiant numérique long dans JavaScript.
 function display(value: string | null): string {
-  if (value === null) return 'Valeur manquante (NULL)'
-  return value || 'Chaîne vide'
+  if (value === null) return 'Non renseigné'
+  return value || 'Texte vide'
 }
 
 export async function compareVersions(

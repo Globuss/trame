@@ -22,7 +22,7 @@ import {
   type TableReader,
   type TableSnapshot,
 } from '@/lake/queries'
-import { planQuality, qualityVerdict, readVariation } from './quality'
+import { planAnomalies, planQuality, qualityVerdict, readVariation } from './quality'
 import { nativeResult, runCell, previewFile } from './cellRuntime'
 import { linkedFileBlocker } from './linkedSource'
 import { publishOutput } from './resolveFunctions'
@@ -95,6 +95,7 @@ export class Session {
   private mergeAt = 0
   private token = 0
   private tableRead?: AbortController
+  private inspection?: AbortController
 
   constructor(
     doc: Notebook,
@@ -130,6 +131,7 @@ export class Session {
     if (this.state.running)
       throw new Error('Arrêtez le calcul en cours avant de changer d’environnement.')
     if (this.isolated?.profile.version === next?.profile.version) return
+    this.inspection?.abort()
     this.kernels.dispose()
     this.isolated = next
     this.set(
@@ -401,11 +403,11 @@ export class Session {
   markSaved(doc: Notebook, id: string) {
     if (this.state.doc !== doc) return
     this.mergeKey = ''
-    this.set({ localVersion: id }, this.record('Version locale enregistrée'))
+    this.set({ localVersion: id }, this.record('Sauvegarde du carnet créée'))
   }
   versionDeleted(id: string) {
     if (this.state.localVersion === id)
-      this.set({ localVersion: undefined }, this.record('Version locale supprimée'))
+      this.set({ localVersion: undefined }, this.record('Sauvegarde du carnet supprimée'))
   }
   logAction(label: string, id?: string) {
     this.set({}, this.record(label, id))
@@ -561,6 +563,7 @@ export class Session {
     )
   }
   stop() {
+    this.inspection?.abort()
     if (!this.state.running) return
     this.token++
     this.tableRead?.abort()
@@ -646,26 +649,61 @@ export class Session {
     }
     return rebuild
   }
-  private async readTable({ source, version, sql }: TableRead) {
+  private async queryTable({ source, version, sql }: TableRead, signal: AbortSignal) {
+    const result = await this.tables.query(
+      this.localNotebookId + '/' + source.id,
+      source.lakeId,
+      version,
+      sql,
+      sql ? source.name : undefined,
+      signal,
+    )
+    return tableResult(source.lakeId, result)
+  }
+  private async readTable(plan: TableRead) {
     const controller = new AbortController()
     this.tableRead = controller
     try {
-      const result = await this.tables.query(
-        this.localNotebookId + '/' + source.id,
-        source.lakeId,
-        version,
-        sql,
-        sql ? source.name : undefined,
-        controller.signal,
-      )
-      return tableResult(source.lakeId, result)
+      return await this.queryTable(plan, controller.signal)
     } finally {
       if (this.tableRead === controller) this.tableRead = undefined
+    }
+  }
+  // Lecture à la demande. Ne jamais relancer les cellules amont ni publier ces lignes.
+  async inspectAnomalies(id: string, expected: Output, cancel?: AbortSignal) {
+    const { doc, results, running } = this.state
+    if (running || (this.inspection && !this.inspection.signal.aborted))
+      throw new Error('Un calcul est en cours.')
+    const cells = new Map(doc.cells.map((c) => [c.id, c]))
+    const { query, table } = planAnomalies(cells.get(id), expected, cells, results)
+    const controller = new AbortController()
+    const signal = cancel ? AbortSignal.any([controller.signal, cancel]) : controller.signal
+    signal.throwIfAborted()
+    this.inspection = controller
+    try {
+      let result: KernelResult
+      if (table) {
+        const snapshot = await this.queryTable(table, signal)
+        if (snapshot.lake.version !== table.version) throw new Error('Version inattendue.')
+        result = snapshot
+      } else {
+        const active = new Map(liveNotebook(doc).cells.map((c) => [c.id, c]))
+        const sql = prepareSql(query, query, cells, this.registry, this.sqlHistory, results, active)
+        result = await runCell(sql.cell, cells, results, this.files, this.kernels, false, sql, signal)
+      }
+      signal.throwIfAborted()
+      const rows = asTable(result.value)
+      if (this.state.results[id] !== expected || !rows?.length || rows.length > 20 || result.truncated)
+        throw new Error('Le détail ne correspond plus au contrôle.')
+      return rows
+    } finally {
+      if (this.inspection === controller) this.inspection = undefined
     }
   }
   private async execute(target: string | undefined, mode: 'run' | 'preview' | 'refresh') {
     const { doc } = this.state
     if (this.state.running) return
+    this.inspection?.abort()
     const selective = mode === 'refresh' && target !== undefined
     const token = ++this.token
     const { live, plan } = selective ? prepareSourceRefresh(doc, target) : prepareExecution(doc, target)

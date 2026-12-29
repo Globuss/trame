@@ -1,5 +1,13 @@
-import { isQualitySource, parseQuality, qualitySql, type Cell, type QualityRule } from '@trame/domain'
-import type { TableRead, tableResult } from '@/lake/queries'
+import {
+  anomaliesSql,
+  isQualitySource,
+  parseQuality,
+  qualitySql,
+  type Cell,
+  type QualityRule,
+} from '@trame/domain'
+import { planTableRead, type TableRead, type tableResult } from '@/lake/queries'
+import type { Output } from './session'
 
 export type QualityVerdict = {
   status: 'ok' | 'warning' | 'error'
@@ -50,15 +58,44 @@ export function qualityVerdict(value: unknown): QualityVerdict | undefined {
 }
 
 // Le carnet et le registre conservent la règle. Seul le moteur voit le SELECT.
-export function planQuality(cell: Cell, cells: ReadonlyMap<string, Cell>) {
+export function planQuality(cell: Cell, cells: ReadonlyMap<string, Cell>, compile = qualitySql) {
   const input = cells.get(cell.dependsOn[0])
   if (!input || !isQualitySource(input) || cell.dependsOn.length !== 1)
     throw new Error('Choisissez un tableau ou une vue à contrôler.')
   const rule = parseQuality(cell.source)
   if (rule.kind === 'variation' && !input.lakeId)
     throw new Error('Pour comparer les totaux, choisissez directement une table versionnée.')
-  const query: Cell = { ...cell, type: 'sql', engine: 'duckdb', source: qualitySql(rule, input.name) }
+  const query: Cell = { ...cell, type: 'sql', engine: 'duckdb', source: compile(rule, input.name) }
   return { query, rule }
+}
+
+// Le détail est une lecture du contrôle courant et de la même version de sa source.
+// Une règle de variation compare des totaux et n'a pas de lignes individuelles.
+export function planAnomalies(
+  cell: Cell | undefined,
+  expected: Output,
+  cells: ReadonlyMap<string, Cell>,
+  results: Record<string, Output>,
+) {
+  const input = cell && results[cell.dependsOn[0]]
+  if (
+    cell?.type !== 'quality' ||
+    cell.disabled ||
+    expected !== results[cell.id] ||
+    !expected.revision ||
+    expected.stale ||
+    expected.error ||
+    !qualityVerdict(expected.value)?.anomalies ||
+    !input?.revision ||
+    input.stale ||
+    input.error
+  )
+    throw new Error('Actualisez le contrôle avant de consulter les anomalies.')
+  const { query } = planQuality(cell, cells, anomaliesSql)
+  const table = planTableRead(query, cells, results)
+  if (table?.source.lakeId !== expected.lake?.tableId || table?.version !== expected.lake?.version)
+    throw new Error('La version contrôlée a changé.')
+  return { query, table }
 }
 
 type Aggregate = ReturnType<typeof tableResult>

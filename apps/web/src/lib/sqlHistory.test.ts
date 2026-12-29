@@ -75,6 +75,7 @@ describe('Versions SQL du registre de session', () => {
       undefined,
       {},
       true,
+      undefined,
     )
     expect(inputs()).toEqual([{ cellId: sales.id, revision: 1 }])
     expect(session.snapshot().doc.cells[1].source).toBe(sql)

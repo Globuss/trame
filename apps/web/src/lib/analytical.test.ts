@@ -48,6 +48,7 @@ describe('Analyses locales avec DuckDB', () => {
       undefined,
       { source_p: file },
       true,
+      undefined,
     )
     expect(run.mock.calls.at(-1)?.[5]?.source_p).toBe(file)
     expect(session.registry.latest(query.id)).toMatchObject({

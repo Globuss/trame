@@ -72,6 +72,7 @@ export function runCell(
   kernels: ExecutionPort,
   interactive: boolean,
   sql?: Pick<ReturnType<typeof prepareSql>, 'values' | 'allowPreview'>,
+  signal?: AbortSignal,
 ): KernelResult | Promise<KernelResult> {
   const bindings = resolveFunctions(cell, cells, results)
   // Une liaison de fonction ne donne pas accès à la valeur de sortie du producteur.
@@ -110,7 +111,7 @@ export function runCell(
     return previewFile(kernels, file)
   }
   if (cell.engine === 'duckdb')
-    return kernels.run('duckdb', cell.source, inputs, false, undefined, files, sql?.allowPreview)
+    return kernels.run('duckdb', cell.source, inputs, false, undefined, files, sql?.allowPreview, signal)
   if (cell.type === 'python' && Object.keys(files).length)
     return kernels.run('python', cell.source, inputs, false, undefined, files)
   if (cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter')

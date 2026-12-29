@@ -77,6 +77,7 @@ it('garde la table et ses résultats si le fichier échoue, puis relie la lectur
       [data.name]: file,
     },
     true,
+    undefined,
   )
 })
 
@@ -147,6 +148,7 @@ it.each(['csv', 'tsv'] as const)(
         [cell.name]: file,
       },
       true,
+      undefined,
     )
     expect(book.snapshot().results[sql.id].value).toEqual([{ total: 1200000 }])
     expect(book.registry.latest(sql.id)?.inputs).toEqual([{ cellId: cell.id, revision: 1 }])
@@ -184,6 +186,7 @@ it.each(['csv', 'tsv'] as const)(
         [cell.name]: small,
       },
       true,
+      undefined,
     )
     expect(book.registry.latest(sql.id)?.inputs).toEqual([{ cellId: cell.id, revision: 2 }])
   },
