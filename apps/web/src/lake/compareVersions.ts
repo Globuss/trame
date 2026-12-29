@@ -9,34 +9,40 @@ export type Comparison = {
   after: string
 }
 
-// Le formulaire valide un seul UPDATE par instantané. Le flux est inclusif,
-// donc pour comparer deux versions consécutives on ne lit que la seconde.
-// Compter les images après écriture, puis apparier un exemple par rowid.
-// Les valeurs inchangées restent dans DuckLake, même pour une table très large.
+// Le flux est inclusif. Agréger la seule version modifiée, sans jointure de
+// millions de lignes. La signature tient compte de l'identifiant de chaque
+// ligne pour détecter aussi les permutations sur une autre colonne.
 function changeQuery(version: number) {
   if (!Number.isSafeInteger(version) || version <= 0) throw new Error('Version invalide.')
-  const changes = `lac.table_changes('donnees', ${version}, ${version})`
-  return `WITH bilan AS (
-    SELECT count(*) FILTER (WHERE change_type = 'update_postimage') AS nb,
-           min(rowid) FILTER (WHERE change_type = 'update_postimage') AS exemple
-    FROM ${changes}
-  ), images AS (
-    SELECT b.nb, trame_image.change_type AS op, to_json(trame_image) AS ligne
-    FROM bilan b JOIN ${changes} trame_image ON b.exemple = trame_image.rowid
+  const field = 'COLUMNS(* EXCLUDE (rowid, change_type, snapshot_id))'
+  return String.raw`WITH bilan AS (
+    SELECT change_type AS op, count(*) AS nb, bit_xor(hash(rowid)) AS lignes,
+           bool_and(snapshot_id IS NOT DISTINCT FROM ${version} AND rowid IS NOT NULL) AS valide,
+           struct_pack(
+             bas := min(${field})::VARCHAR,
+             haut := max(${field})::VARCHAR,
+             presents := count(${field}),
+             empreinte := bit_xor(hash(hash(rowid, ${field})))
+           ) AS "c_\0"
+    FROM lac.table_changes('donnees', ${version}, ${version})
+    GROUP BY change_type
+  ), champs AS (
+    UNPIVOT bilan ON COLUMNS('^c_') INTO NAME cle VALUE infos
   )
-  SELECT nb, j.key AS champ,
-    max(j.value::VARCHAR) FILTER (WHERE op = 'update_preimage') AS avant,
-    max(j.value::VARCHAR) FILTER (WHERE op = 'update_postimage') AS apres
-  FROM images i, json_each(i.ligne) j
-  WHERE j.key NOT IN ('rowid', 'change_type', 'snapshot_id')
-  GROUP BY nb, champ
-  HAVING avant IS DISTINCT FROM apres`
+  SELECT a.nb, substr(a.cle, 3) AS champ, a.infos.bas AS avant, b.infos.bas AS apres
+  FROM champs a JOIN champs b USING (cle, nb, lignes)
+  WHERE a.op = 'update_preimage' AND b.op = 'update_postimage'
+    AND a.valide AND b.valide AND (SELECT count(*) FROM bilan) = 2
+    AND a.infos IS DISTINCT FROM b.infos
+  QUALIFY count(*) OVER () = 1 AND avant IS DISTINCT FROM apres
+    AND a.infos.bas IS NOT DISTINCT FROM a.infos.haut AND a.infos.presents IN (0, a.nb)
+    AND b.infos.bas IS NOT DISTINCT FROM b.infos.haut AND b.infos.presents = b.nb`
 }
 
 // Ne pas arrondir un décimal ni un identifiant numérique long dans JavaScript.
-function display(value: string): string {
-  if (!value.startsWith('"')) return value
-  return JSON.parse(value) || 'Chaîne vide'
+function display(value: string | null): string {
+  if (value === null) return 'Valeur manquante (NULL)'
+  return value || 'Chaîne vide'
 }
 
 export async function compareVersions(
@@ -47,20 +53,29 @@ export async function compareVersions(
   const index = table.versions.indexOf(table.version)
   const previous = table.versions[index + 1]
   if (index < 0 || !previous) throw new Error('Cette version est la première de la table.')
-  const result = await lake.read(binding, table.version, changeQuery(table.version), identity)
+  const sql = changeQuery(table.version)
+  // Seul le reçu d'un remplacement unitaire de Trame atteste la nature de
+  // l'opération. Les agrégats du flux ne suffisent pas à eux seuls.
+  const changed = table.snapshots?.[index]?.changed
+  if (!changed || changed > table.total)
+    throw new Error('La comparaison nécessite une version créée par « Remplacer une valeur ».')
+  if (table.columns.some((column) => /^(rowid|change_type|snapshot_id)$/i.test(column)))
+    throw new Error('Une colonne porte un nom réservé à la comparaison des versions.')
+  const result = await lake.read(binding, table.version, sql, identity)
+  const selected = result.versions.indexOf(table.version)
   const row = result.rows[0]
   if (
     result.version !== table.version ||
-    result.versions[result.versions.indexOf(result.version) + 1] !== previous ||
+    result.versions[selected + 1] !== previous ||
+    result.snapshots?.[selected]?.changed !== changed ||
+    result.total !== table.total ||
     result.rows.length !== 1 ||
-    typeof row.nb !== 'number' ||
-    !Number.isSafeInteger(row.nb) ||
-    row.nb < 1 ||
-    row.nb > table.total ||
+    row.nb !== changed ||
     typeof row.champ !== 'string' ||
     !table.columns.includes(row.champ) ||
-    typeof row.avant !== 'string' ||
-    typeof row.apres !== 'string'
+    (row.avant !== null && typeof row.avant !== 'string') ||
+    typeof row.apres !== 'string' ||
+    row.avant === row.apres
   )
     throw new Error('Impossible de vérifier le détail de cette modification.')
   return {

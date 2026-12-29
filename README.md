@@ -165,7 +165,7 @@ GROUP BY "Nature culture"
 ORDER BY nb DESC;
 ```
 
-5. Dans **Historique**, choisir **Remplacer une valeur**. Sélectionner la colonne, saisir `L` puis `LOL` et choisir **Créer une version**. La correction s’applique aux correspondances exactes dans la table versionnée. Pour remplacer un NULL SQL, cocher **Valeurs manquantes (NULL)**. Saisir le mot `NULL` cible le texte et laisser le champ vide cible une chaîne vide. Le fichier d’origine reste intact. **Comparer à la v1** indique le nombre de lignes modifiées et les valeurs avant et après sur une ligne exemple.
+5. Dans **Historique**, choisir **Remplacer une valeur**. Sélectionner la colonne, saisir `L` puis `LOL` et choisir **Créer une version**. La correction s’applique aux correspondances exactes dans la table versionnée. Pour remplacer un NULL SQL, cocher **Valeurs manquantes (NULL)**. Saisir le mot `NULL` cible le texte et laisser le champ vide cible une chaîne vide. Le fichier d’origine reste intact. **Comparer à la v1** indique le nombre de lignes modifiées et les valeurs avant et après pour ce remplacement.
 6. Relancer la requête pour lire la table corrigée. Pour relire l’original, écrire `FROM table_csv@v1` ou choisir la version dans **Versions des sources**. Après lecture de la table, la saisie de `table_csv@` propose les instantanés connus avec leur date et le nombre de lignes corrigées. La version consultée dans **Historique** ne modifie pas les requêtes. Enregistrer à nouveau le carnet pour retrouver les modifications du SQL.
 
 Pour piloter la requête depuis la vue Application, ajouter un paramètre numérique `seuil`. Dans une cellule DuckDB, lier la table `ventes` et le paramètre dans **Entrées**. La requête suivante relit la première version à chaque changement du seuil.
