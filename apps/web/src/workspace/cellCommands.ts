@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { Cell, CellType } from '@trame/domain'
+import { anomaliesSql, parseQuality, type Cell, type CellType } from '@trame/domain'
 import type { InsertType } from '@/features/Common'
 import { functionAliases } from '@/lib/functionAliases'
 import { freshName, makeCell, types } from '@/lib/templates'
@@ -59,6 +59,19 @@ export function cellCommands(
     insert(cell, doc.cells.findIndex((c) => c.id === table.id) + 1)
     close()
     if (execute) run(cell.id)
+  }
+
+  function inspectQuality(control: Cell, index: number) {
+    if (running || control.type !== 'quality') return
+    safe(() => {
+      const table = doc.cells.find((cell) => cell.id === control.dependsOn[0])
+      if (!table) throw new Error('Choisissez un tableau à contrôler.')
+      const source = anomaliesSql(parseQuality(control.source), table.name)
+      const query = makeCell('sql', freshName(doc, 'anomalies_' + table.name), source, [table.id])
+      query.engine = 'duckdb'
+      insert(query, index)
+      run(query.id)
+    })
   }
 
   function add(type: InsertType, index: number, from?: Cell) {
@@ -126,5 +139,15 @@ export function cellCommands(
     })
   }
 
-  return { add, convert, insertCall, queryTable, createQuery, copyRows, duplicate, remove }
+  return {
+    add,
+    convert,
+    insertCall,
+    queryTable,
+    createQuery,
+    inspectQuality,
+    copyRows,
+    duplicate,
+    remove,
+  }
 }

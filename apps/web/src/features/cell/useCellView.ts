@@ -46,6 +46,7 @@ export type CellViewProps = CellViewInput & {
   remove: () => void
   replace: () => void
   onChart: () => void
+  inspectQuality?: () => void
   onSql: () => void
   copyRows: (name: string, rows: Record<string, unknown>[]) => void
   explore: (id: string) => void

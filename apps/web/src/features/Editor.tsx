@@ -94,6 +94,7 @@ const langs = {
   data: javascript(),
   chart: javascript(),
   parameter: javascript(),
+  quality: javascript(),
 }
 
 type Props = {
@@ -317,7 +318,7 @@ function members(type: CellType, current: Current): CompletionSource {
 export function editorCompletions(current: () => Props): CompletionSource[] {
   const type = current().cell.type
   const notebook = notebookCompletions(current)
-  if (['markdown', 'data', 'parameter', 'chart'].includes(type)) return [notebook]
+  if (['markdown', 'data', 'parameter', 'chart', 'quality'].includes(type)) return [notebook]
   const state = EditorState.create({ extensions: [langs[type]] })
   const native = [...state.languageDataAt<CompletionSource>('autocomplete', 0)]
   if (type !== 'sql' && type !== 'r') native.push(members(type, current))

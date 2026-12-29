@@ -51,7 +51,7 @@ export function exportMarkdown(doc: Notebook) {
       return [
         status + '## ' + c.name,
         inputs.length ? 'Utilise ' + inputs.join(', ') : '',
-        codeFence + (['data', 'chart'].includes(c.type) ? 'json' : c.type),
+        codeFence + (['data', 'chart', 'quality'].includes(c.type) ? 'json' : c.type),
         c.source,
         codeFence,
       ].join('\n')

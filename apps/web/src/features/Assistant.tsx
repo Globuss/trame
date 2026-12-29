@@ -27,7 +27,7 @@ import { PanelFrame } from './PanelFrame'
 
 type Provider = 'ollama' | 'openrouter'
 type Capabilities = { providers: Provider[]; models: Partial<Record<Provider, string>> }
-type Editable = Cell & { type: Exclude<Cell['type'], 'data' | 'chart' | 'parameter'> }
+type Editable = Cell & { type: Exclude<Cell['type'], 'data' | 'chart' | 'parameter' | 'quality'> }
 type CellLanguage = Editable['type'] | 'duckdb'
 type RequestBody =
   | { language: CellLanguage; instruction: string; source?: string }
@@ -102,7 +102,7 @@ function prompt(request: RequestBody) {
 export function Assistant({ session, initialId, onClose, onCreate }: Props) {
   const { doc } = useSyncExternalStore(session.subscribe, session.snapshot)
   const cells = doc.cells.filter(
-    (cell): cell is Editable => !['chart', 'data', 'parameter'].includes(cell.type),
+    (cell): cell is Editable => !['chart', 'data', 'parameter', 'quality'].includes(cell.type),
   )
   const [whole, setWhole] = useState(!initialId)
   const [id, setId] = useState(initialId)

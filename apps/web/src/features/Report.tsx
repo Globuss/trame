@@ -12,6 +12,7 @@ import { asTable } from '@/lib/tabular'
 import { Note } from './OutputView'
 import { Plot } from './Plot'
 import { SqlMutationSummary } from './SqlMutationSummary'
+import { QualityResult, QualitySummary } from './quality/QualityResult'
 
 function reportable(cell: Cell, results: Outputs) {
   if (cell.type === 'data') return false
@@ -39,6 +40,19 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
       </p>
     )
   }
+  if (cell.type === 'quality')
+    return (
+      <div className="break-inside-avoid">
+        <h2 className="mb-2 font-semibold">{readable(cell.name)}</h2>
+        <div className="rounded-lg border">
+          <QualityResult
+            cell={cell}
+            output={results[cell.id]}
+            sourceName={doc.cells.find((c) => c.id === cell.dependsOn[0])?.name}
+          />
+        </div>
+      </div>
+    )
   const { value, mutation } = results[cell.id]
   const preview = isSqlPreview(cell, results[cell.id])
   const rows = asTable(value)
@@ -137,6 +151,10 @@ export function Report({ doc, results, close }: { doc: Notebook; results: Output
         <p className="border-b pb-4 font-semibold text-3xl tracking-tight">
           {doc.title || 'Sans titre'}
         </p>
+        <QualitySummary
+          cells={doc.cells.filter((c) => !blocks.has(c.id) && !excluded.has(c.id))}
+          results={results}
+        />
         {cells.map((c) => (
           <section key={c.id} className={excluded.has(c.id) ? 'print:hidden' : ''}>
             <label className="mb-2 flex w-fit cursor-pointer items-center gap-2 font-mono text-xs text-muted-foreground print:hidden">

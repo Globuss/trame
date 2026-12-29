@@ -120,6 +120,7 @@ export const commands: SlashCommand[] = [
   { label: '/ts', detail: 'TypeScript', action: 'typescript' },
   { label: '/rust', detail: 'Rust avec Podman', action: 'rust' },
   { label: '/r', detail: 'R avec Podman', action: 'r' },
+  { label: '/qualite', detail: 'Contrôle qualité', action: 'quality' },
   { label: '/chart', detail: 'Graphique', action: 'chart' },
   { label: '/data', detail: 'Table de données', action: 'data' },
   { label: '/param', detail: 'Paramètre', action: 'parameter' },
@@ -143,7 +144,7 @@ export function matchingCommands(prefix: string, type: CellType, hasTextAfter: b
 }
 
 export function referenceCandidates(doc: Notebook, cell: Cell) {
-  if (['data', 'parameter', 'chart'].includes(cell.type)) return []
+  if (['data', 'parameter', 'chart', 'quality'].includes(cell.type)) return []
   const excluded = new Set(affectedCells(doc, cell.id))
   return doc.cells.filter(
     (candidate) =>

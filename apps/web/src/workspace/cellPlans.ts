@@ -1,6 +1,8 @@
 import {
   affectedCells,
   defaultParameter,
+  defaultQuality,
+  isQualitySource,
   sqlMutationTarget,
   type Cell,
   type CellType,
@@ -21,16 +23,23 @@ function precedingTable(
   index: number,
   excluded?: Set<string>,
 ) {
-  if (type !== 'chart' && type !== 'sql') return
+  if (type !== 'chart' && type !== 'sql' && type !== 'quality') return
   for (let i = index - 1; i >= 0; i--) {
     const cell = doc.cells[i]
     if (
       cell.disabled ||
       excluded?.has(cell.id) ||
+      (type === 'quality' && !isQualitySource(cell)) ||
       (type === 'chart' && isSqlPreview(cell, results[cell.id]))
     )
       continue
-    if (cell.type === 'data' || cell.view || asTable(results[cell.id]?.value)) return cell
+    if (
+      cell.type === 'data' ||
+      cell.view ||
+      (type === 'quality' && cell.type === 'sql') ||
+      asTable(results[cell.id]?.value)
+    )
+      return cell
   }
 }
 
@@ -48,6 +57,7 @@ const outputName = (type: CellType) =>
       data: 'donnees',
       parameter: 'parametre',
       chart: 'graphique',
+      quality: 'controle',
       sql: 'requete',
     }) as Partial<Record<CellType, string>>
   )[type] ?? type
@@ -75,6 +85,7 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
   const sources = {
     markdown: '',
     parameter: JSON.stringify(defaultParameter()),
+    quality: JSON.stringify(defaultQuality),
     data: JSON.stringify(
       [
         { produit: 'A', ventes: 10 },
@@ -96,7 +107,7 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
     type,
     name,
     sources[type],
-    sourceDoc && ['chart', 'sql'].includes(type) ? [sourceDoc.id] : [],
+    sourceDoc && ['chart', 'sql', 'quality'].includes(type) ? [sourceDoc.id] : [],
   )
   if (duckdb) cell.engine = 'duckdb'
   return { cell, preview: type === 'chart' && !!graph.x && !!graph.y }
@@ -106,7 +117,7 @@ export function requiresConfirmation(cell: Cell, to: CellType, text: string) {
   return (
     !!cell.source.trim() &&
     !!text.trim() &&
-    (to === 'chart' || to === 'parameter' || (to === 'data' && !isJsonTable(text)))
+    (to === 'chart' || to === 'quality' || to === 'parameter' || (to === 'data' && !isJsonTable(text)))
   )
 }
 
@@ -128,6 +139,7 @@ export function planConversion(
   let dependsOn = cell.dependsOn.filter(
     (dep) =>
       to === 'sql' ||
+      to === 'quality' ||
       !isSqlPreview(
         current.doc.cells.find((c) => c.id === dep),
         current.results[dep],
@@ -135,7 +147,12 @@ export function planConversion(
   )
   let source = text
   let preview = false
-  if (to === 'chart') {
+  if (to === 'quality') {
+    const candidate =
+      current.doc.cells.find((c) => dependsOn.includes(c.id) && isQualitySource(c)) ?? previous()
+    dependsOn = candidate ? [candidate.id] : []
+    source = JSON.stringify(defaultQuality)
+  } else if (to === 'chart') {
     const candidate = dependsOn.find((dep) => asTable(current.results[dep]?.value)) ?? previous()?.id
     dependsOn = candidate ? [candidate] : []
     const output = candidate ? current.results[candidate] : undefined

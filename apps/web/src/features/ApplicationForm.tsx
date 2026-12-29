@@ -4,6 +4,9 @@ import { linkedLabel, type Cell } from '@trame/domain'
 import type { Session } from '@/lib/session'
 import { FileButton } from '@/components/ui/file-button'
 import { ParameterField } from './Parameter'
+import { QualitySummary } from './quality/QualityResult'
+import { executionBlocks } from '@/lib/executionPlan'
+import { useMemo } from 'react'
 
 type Props = {
   session: Session
@@ -19,6 +22,12 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
   const attached = (cell: Cell) => !!cell.lakeId || !!cell.source.trim() || session.hasFile(cell.id)
   const missing = files.filter((c) => !attached(c)).length
   const stale = doc.cells.some((c) => results[c.id]?.stale)
+  const checks = useMemo(() => {
+    const active = doc.cells.filter((c) => c.type === 'quality' && !c.disabled)
+    if (!active.length) return active
+    const blocks = executionBlocks(doc)
+    return active.filter((c) => !blocks.has(c.id))
+  }, [doc])
   return (
     <div className="mt-4 mb-6 space-y-3 animate-in fade-in duration-200 ease-paper">
       {untrusted && (
@@ -26,6 +35,7 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
           Aucun code exécuté à l’ouverture. Vérifiez le code en vue Édition avant le premier calcul.
         </p>
       )}
+      <QualitySummary cells={checks} results={results} />
       {!!(fields.length + files.length) && (
         <section
           className="overflow-hidden rounded-lg border bg-background shadow-cell"

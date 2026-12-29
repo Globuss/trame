@@ -48,6 +48,8 @@ uv run --script tools/lake/test_engine.py
 
 Les deux premières commandes démarrent une API sur un port local temporaire et utilisent le [worker réel](../../runners/lake/runner.py). Sur macOS ARM, les cas de 5 et 200 Mio ont validé l’import, une correction, le redémarrage de l’API, la répétition de la commande, le refus d’une écriture périmée, les lectures historiques et la suppression du volume de test. Le CSV de 200 Mio contient 5 242 879 lignes synthétiques. Le dernier test exerce le moteur Python séparément, sans Podman.
 
+Pour vérifier les contrôles du carnet sur le moteur natif, exécuter `node_modules/.bin/tsx --tsconfig apps/web/tsconfig.json tools/lake/quality.mjs`. L’essai utilise trois lignes fictives, une vue paramétrée sur la première version et une correction de NULL. Il vérifie l’actualisation sélective, la reprise après redémarrage de l’API et une variation de 40 à 60, soit +50 %.
+
 ### Unicité sur 200 Mio
 
 Lancer `node tools/lake/uniqueness.mjs` après la préparation de Trame avec `--lake`. Le script génère 5 242 879 lignes avec 5 242 878 clés non nulles distinctes, en ordre permuté. Deux lignes ont la même clé, soit une occurrence en trop. L’essai passe par l’API et le conteneur réels, puis supprime son volume. Chaque durée ci-dessous correspond à une seule requête sur macOS ARM, démarrage du conteneur compris, avec DuckDB 1.5.4, 192 MB de mémoire et 48 MB temporaires. L’import a pris 2,68 s.

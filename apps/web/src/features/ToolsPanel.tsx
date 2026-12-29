@@ -49,7 +49,7 @@ export function ToolsPanel({ type, session, close, jump }: Props) {
   const shared = environment && interactiveLabels(environment)
   const found = doc.cells.filter((c) => c.name.includes(query) || c.source.includes(query))
   const changed = found.filter(
-    (c) => !['data', 'chart', 'parameter'].includes(c.type) && c.source.includes(query),
+    (c) => !['data', 'chart', 'parameter', 'quality'].includes(c.type) && c.source.includes(query),
   )
   const act = (fn: () => void) => {
     try {

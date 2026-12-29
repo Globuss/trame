@@ -122,7 +122,7 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
             Voir les dépendances
           </DropdownMenuItem>
         )}
-        {cell.type !== 'parameter' && cell.type !== 'data' && cell.type !== 'chart' && (
+        {!['parameter', 'data', 'chart', 'quality'].includes(cell.type) && (
           <DropdownMenuItem onSelect={assist}>
             <MessageSquareText />
             Demander à l’assistant

@@ -115,7 +115,8 @@ export function buildReplacements(doc: Notebook, needle: string, substitution: s
   if (!needle) return []
   let length = 0
   return doc.cells.flatMap((c) => {
-    if (['parameter', 'data', 'chart'].includes(c.type) || !c.source.includes(needle)) return []
+    if (['parameter', 'data', 'chart', 'quality'].includes(c.type) || !c.source.includes(needle))
+      return []
     const count = c.source.split(needle).length - 1
     length += c.source.length + count * (substitution.length - needle.length)
     if (length > 8 * 1024 * 1024) throw new Error('Résultat trop volumineux.')

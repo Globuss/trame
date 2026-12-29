@@ -175,7 +175,13 @@ export function Explorer({
             />
           )}
           {version?.lake && (
-            <p className="mt-2 text-xs text-subtle">Table versionnée, source v{version.lake.version}</p>
+            <p className="mt-2 text-xs text-subtle">
+              Table versionnée,{' '}
+              {version.lake.previousVersion
+                ? 'sources v' + version.lake.previousVersion + ' et v'
+                : 'source v'}
+              {version.lake.version}
+            </p>
           )}
           {!version ? (
             <p>

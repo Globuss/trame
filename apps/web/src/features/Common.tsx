@@ -4,6 +4,7 @@ import { type ReactNode } from 'react'
 import {
   SlidersHorizontal,
   ChartNoAxesCombined,
+  ListChecks,
   Code2,
   Database,
   Heading,
@@ -32,6 +33,7 @@ export const glyphs: Record<CellType, LucideIcon> = {
   parameter: SlidersHorizontal,
   sql: Database,
   chart: ChartNoAxesCombined,
+  quality: ListChecks,
   javascript: Code2,
   typescript: Code2,
   rust: Code2,
@@ -43,6 +45,7 @@ const glyphTones: Record<CellType, readonly [string, string]> = {
   markdown: ['text-muted-foreground!', 'text-sidebar-label!'],
   data: ['text-chart!', 'text-sidebar-accent!'],
   chart: ['text-chart!', 'text-sidebar-accent!'],
+  quality: ['text-chart!', 'text-sidebar-accent!'],
   parameter: ['text-warning!', 'text-sidebar-warning!'],
   python: ['text-identifier!', 'text-sidebar-code!'],
   sql: ['text-keyword!', 'text-sidebar-query!'],
@@ -161,6 +164,7 @@ export function AddBlock({
         {choice('markdown')}
         {choice('chart')}
         {choice('parameter')}
+        {choice('quality')}
         <DropdownMenuSeparator />
         {choice('sql')}
         {choice('python')}

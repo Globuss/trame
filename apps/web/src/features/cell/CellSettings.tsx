@@ -102,7 +102,7 @@ export function CellSettings({
           </span>
         </label>
       )}
-      {!chart && cell.type !== 'data' && !note && (
+      {!chart && cell.type !== 'data' && cell.type !== 'quality' && !note && (
         <InputChoices cell={cell} options={options} deps={deps} setDeps={setDeps} />
       )}
     </SettingsForm>

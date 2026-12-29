@@ -4,6 +4,7 @@ import * as ui from '@/components/ui/notebook'
 import { FunctionSquare, History, Settings2, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
+import { QualityResult } from '../quality/QualityResult'
 import { VisualToolbar } from './VisualToolbar'
 import { OutputView } from '../OutputView'
 import { SqlMutationSummary } from '../SqlMutationSummary'
@@ -67,6 +68,15 @@ export function CellOutput({
   }
   if (out) {
     if (out.error || cell.type === 'markdown' || (isData && editing && !reading)) return null
+    if (cell.type === 'quality')
+      return (
+        <QualityResult
+          cell={cell}
+          output={out}
+          sourceName={view.inputs}
+          onInspect={reading || !ready || running ? undefined : actions.inspectQuality}
+        />
+      )
     const { mutation } = out
     const modified = mutation?.tableId === cell.id
     if (mutation?.writerId === cell.id) {

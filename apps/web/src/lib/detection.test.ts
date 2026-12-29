@@ -163,6 +163,7 @@ describe('Choisir une commande dans l’éditeur', () => {
       '/ts',
       '/rust',
       '/r',
+      '/qualite',
       '/chart',
       '/data',
       '/param',

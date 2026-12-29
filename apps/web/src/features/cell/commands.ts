@@ -147,6 +147,11 @@ export function cellCommands(
     reference,
     unlink,
     saveSettings,
+    saveQuality(patch: Pick<Cell, 'source' | 'dependsOn'>) {
+      if (cell.type !== 'quality') return
+      if (patch.dependsOn[0] === cell.dependsOn[0]) update(patch.source)
+      else send({ type: 'update', id: cell.id, patch }, true)
+    },
     enableView,
     chooseChartKind,
   }

@@ -101,7 +101,14 @@ export function Inspector({
           </span>
         </small>
         {version?.lake && version.lake.tableId === c.lakeId ? (
-          <small>Dernier calcul sur la table en version {version.lake.version}</small>
+          <small>
+            {version.lake.previousVersion
+              ? 'Dernier calcul sur les versions ' +
+                version.lake.previousVersion +
+                ' et ' +
+                version.lake.version
+              : 'Dernier calcul sur la table en version ' + version.lake.version}
+          </small>
         ) : recorded.length > 1 ? (
           <small>Dernier calcul avec les versions {recorded.map((n) => 'v' + n).join(', ')}</small>
         ) : (

@@ -9,6 +9,7 @@ import { CellMenu } from './cell/CellMenu'
 import { CellToolbar } from './cell/CellToolbar'
 import { CalculationError } from './cell/CalculationError'
 import { CellOutput, PublishedFunctions } from './cell/CellOutput'
+import { QualityEditor } from './quality/QualityEditor'
 import { LakeTable } from './lake/LakeTable'
 import { LinkedFunctions, DependencySummary } from './cell/CellConnections'
 import { CellSettings } from './cell/CellSettings'
@@ -76,7 +77,17 @@ export function CellView(props: CellViewProps) {
         ) : (
           <>
             {!reading && <LinkedFunctions view={view} />}
-            {!reading && !isChart && (cell.type !== 'data' || editing) && <CellEditor view={view} />}
+            {!reading && cell.type === 'quality' && (
+              <QualityEditor
+                cell={cell}
+                cells={props.doc.cells}
+                results={props.results}
+                onUpdate={actions.saveQuality}
+              />
+            )}
+            {!reading && !isChart && cell.type !== 'quality' && (cell.type !== 'data' || editing) && (
+              <CellEditor view={view} />
+            )}
             {!view.blocker && (
               <CellOutput view={view} visual={visual}>
                 {visual && settings}

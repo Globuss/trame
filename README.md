@@ -228,6 +228,26 @@ Pour un fichier lié, cette analyse porte sur l’aperçu. Utiliser une requête
 
 Dans **… → Comparer les résultats**, prendre une référence, remplacer les données ou changer un paramètre puis actualiser. La clé de comparaison identifie une ligne même si sa position a changé. Vérifier le choix proposé, par exemple `id` pour une commande. Les clés absentes ou dupliquées sont signalées. Les compteurs portent sur les résultats disponibles et l’aperçu détaille trois lignes par catégorie et trois colonnes par ligne.
 
+### Contrôler la qualité des données
+
+Ouvrir le [carnet de démonstration](./exemples/controle-commandes.trame.json) et lancer **Tout exécuter**. Le résultat attendu est un contrôle conforme, une alerte pour un montant absent et une erreur pour la référence C102 en double. Corriger la seconde référence C102 en C103 et saisir un montant pour C104, puis relancer les contrôles.
+
+Insérer **Contrôle qualité** avec le bouton **+** ou la commande `/qualite`. Choisir un tableau, la colonne, la règle et le niveau **Alerte** ou **Erreur**, puis exécuter la cellule. La règle est enregistrée dans le carnet. Le verdict se périme quand sa source change. **Erreur** signale un écart jugé critique par l’auteur du carnet. Les autres calculs continuent. Une erreur d’exécution du moteur, elle, arrête le calcul.
+
+| Règle | Interprétation |
+| --- | --- |
+| Valeurs obligatoires | Seuls les NULL SQL sont manquants. Le texte vide compte comme une valeur. |
+| Valeurs uniques | Compter les occurrences en trop, hors NULL. Trois lignes avec la même valeur donnent deux répétitions. |
+| Minimum ou maximum autorisé | La borne est incluse. Une valeur non numérique ou non finie est une anomalie. Les NULL sont ignorés. |
+| Valeurs autorisées | Une valeur par ligne, avec respect des espaces et des majuscules. Le texte vide a sa propre option. Les NULL sont ignorés. |
+| Variation du total | Sur une table DuckLake sélectionnée directement, comparer la somme de la colonne à celle de la version précédente. Le seuil en pourcentage s’applique aux hausses et aux baisses. |
+
+DuckDB lit la source complète, y compris derrière une vue ou un fichier lié. Pour un tableau issu de Python, TypeScript ou Rust, le contrôle porte sur les lignes effectivement renvoyées par la cellule. Le verdict contient une seule ligne agrégée. En cas d’écart, **Interroger les anomalies en SQL** crée et exécute une requête éditable limitée à 20 lignes. Pour les doublons, elle montre les membres des groupes concernés, y compris la première occurrence. Le contrôle continue de suivre sa source après une correction. La requête d’inspection reste celle de la règle au moment de sa création.
+
+La variation lit deux agrégats sur des versions précises et conserve les deux numéros dans le registre. Elle nécessite des valeurs numériques dans les deux versions. Les sommes utilisent la double précision et ignorent les NULL. Deux totaux nuls donnent 0 %. Si seul le total de départ est nul, Trame signale l’écart sans inventer de pourcentage. Une variation porte sur des totaux et n’a donc pas de liste de lignes fautives.
+
+La vue Application et le rapport PDF récapitulent les contrôles actifs, en distinguant les résultats à actualiser, les tables vides et les calculs en échec. Les règles et les valeurs autorisées figurent dans le fichier de travail partagé. Vérifier leur contenu avant de diffuser le carnet.
+
 ## Versions des résultats et fonctions partagées
 
 Le bouton **Variables** ouvre le panneau **Variables et fonctions**. Il affiche les résultats nommés du carnet et les fonctions Python et Rust publiées. La recherche porte sur les noms, langages et signatures. Les variables internes aux moteurs restent en dehors de cet explorateur. Cliquer sur **v1**, **v2** ou une autre version pour consulter son heure, sa valeur et les versions exactes des entrées déclarées. Une erreur laisse la dernière réussite consultable. Consulter une ancienne version ne change pas le résultat actif. **Copier dans le carnet** transforme un ancien tableau en données intégrées et exportables.

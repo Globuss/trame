@@ -9,6 +9,17 @@ const table = makeCell('data', 'ventes', JSON.stringify(rows))
 const parquet = { ...makeCell('data', 'archive', ''), parquet: true as const }
 
 describe('Préparation des cellules dans le carnet', () => {
+  it('relie un contrôle au dernier tableau utilisable, même un fichier lié', () => {
+    const chart = makeCell('chart', 'graphique', '{}', [table.id])
+    const state = { doc: blank('Analyse', [table, parquet, chart]), results: { [chart.id]: output } }
+    const { cell, preview } = planInsertion(state, 'quality', 3)
+    expect(cell).toMatchObject({ name: 'controle', type: 'quality', dependsOn: [parquet.id] })
+    expect(JSON.parse(cell.source)).toEqual({ kind: 'required', column: '', severity: 'warning' })
+    expect(preview).toBe(false)
+    expect(planConversion(state, chart, 'quality', '').command.dependsOn).toEqual([table.id])
+    expect(requiresConfirmation(table, 'quality', table.source)).toBe(true)
+  })
+
   it('réserve la vue automatique aux cellules SQL lors de l’ajout et de la conversion', () => {
     const source = makeCell('sql', 'source', 'SELECT * FROM range(10001)')
     source.engine = 'duckdb'
