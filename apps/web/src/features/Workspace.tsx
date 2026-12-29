@@ -3,6 +3,7 @@ import { activeTrigger } from '@/lib/utils'
 import { Presence } from '@radix-ui/react-presence'
 import { AppWindow, Check, ChevronDown, Eye, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -11,9 +12,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 
 const views = {
-  edit: { title: 'Édition', icon: Pencil },
-  read: { title: 'Lecture', icon: Eye },
-  app: { title: 'Application', icon: AppWindow },
+  edit: { title: 'Édition', icon: Pencil, hint: 'Modifier le texte, les données et les calculs.' },
+  read: { title: 'Lecture', icon: Eye, hint: 'Lire les notes et les résultats sans le code.' },
+  app: {
+    title: 'Application',
+    icon: AppWindow,
+    hint: 'Remplir le formulaire et actualiser les résultats.',
+  },
 }
 export type Mode = keyof typeof views
 const modes = Object.keys(views) as Mode[]
@@ -28,19 +33,24 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
         className="flex items-center gap-1 max-[1100px]:hidden"
       >
         {modes.map((k) => {
-          const { icon: Icon, title } = views[k]
+          const { icon: Icon, title, hint } = views[k]
           return (
-            <Button
-              key={k}
-              size="sm"
-              variant="ghost"
-              aria-pressed={mode === k}
-              className="h-9 gap-2 rounded-lg text-cell text-subtle aria-pressed:bg-active aria-pressed:font-semibold aria-pressed:text-primary"
-              onClick={() => change(k)}
-            >
-              <Icon />
-              {title}
-            </Button>
+            <Tooltip key={k}>
+              <TooltipTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={mode === k}
+                  aria-description={hint}
+                  className="h-9 gap-2 rounded-lg text-cell text-subtle aria-pressed:bg-active aria-pressed:font-semibold aria-pressed:text-primary"
+                  onClick={() => change(k)}
+                >
+                  <Icon />
+                  {title}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{hint}</TooltipContent>
+            </Tooltip>
           )
         })}
       </div>
@@ -58,13 +68,20 @@ export function ViewSwitcher({ mode, change }: { mode: Mode; change: (mode: Mode
             <ChevronDown className="size-3!" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-48">
+        <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-1rem)]">
           {modes.map((k) => {
-            const { icon: Icon, title } = views[k]
+            const { icon: Icon, title, hint } = views[k]
             return (
-              <DropdownMenuItem key={k} onSelect={() => change(k)}>
+              <DropdownMenuItem
+                key={k}
+                className="items-start py-2.5 [&>svg]:mt-0.5"
+                onSelect={() => change(k)}
+              >
                 <Icon />
-                {title}
+                <span className="flex-1 font-medium">
+                  {title}
+                  <span className="mt-0.5 block text-xs font-normal text-subtle">{hint}</span>
+                </span>
                 {mode === k && <Check className="ml-auto" />}
               </DropdownMenuItem>
             )

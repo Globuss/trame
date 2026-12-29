@@ -4,6 +4,8 @@ import { paletteIndex, searchPalette, type PaletteProps } from './palette'
 function setup(appMode = false) {
   const createNotebook = vi.fn()
   const jump = vi.fn()
+  const setOverlay = vi.fn()
+  const switchView = vi.fn()
   const run = vi.fn()
   const add = vi.fn()
   const cells = Array.from({ length: 500 }, (_, i) => ({
@@ -15,7 +17,7 @@ function setup(appMode = false) {
     },
   }))
   const props = {
-    navigation: { jump, mode: appMode ? 'app' : 'edit', appMode },
+    navigation: { jump, setOverlay, switchView, mode: appMode ? 'app' : 'edit', appMode },
     workspace: {
       createNotebook,
       run,
@@ -31,6 +33,8 @@ function setup(appMode = false) {
   return {
     createNotebook,
     jump,
+    setOverlay,
+    switchView,
     run,
     add,
     search: (q: string) => searchPalette(index, q).flatMap((group) => group.items),
@@ -66,10 +70,23 @@ describe('Palette de commandes', () => {
   })
 
   it('ne propose pas le contenu du carnet en mode Application', () => {
-    const { search } = setup(true)
+    const { search, setOverlay, switchView, run } = setup(true)
     expect(search('ventes')).toEqual([])
     expect(search('variables')).toEqual([])
     expect(search('importer')).toEqual([])
-    expect(search('rapport PDF')[0]?.id).toBe('report')
+    expect(search('partager')).toEqual([])
+    search('rapport PDF')[0].perform()
+    expect(setOverlay).toHaveBeenCalledWith('report')
+    search('actualiser')[0].perform()
+    expect(run).toHaveBeenCalledWith(undefined, true)
+    search('retour au carnet')[0].perform()
+    expect(switchView).toHaveBeenCalledWith('edit')
+  })
+
+  it('conserve le partage et la recherche des anciennes versions en édition', () => {
+    const { search, setOverlay } = setup()
+    search('partager')[0].perform()
+    expect(setOverlay).toHaveBeenCalledWith('export')
+    expect(search('versions locales')[0]?.title).toBe('Historique du carnet')
   })
 })

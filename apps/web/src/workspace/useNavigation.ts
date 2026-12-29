@@ -22,7 +22,6 @@ export const mobile = () => window.matchMedia('(max-width: 860px)').matches
 
 export function useNavigation() {
   const [side, toggleSide] = useState(() => !mobile())
-  const sideBeforeApp = useRef(side)
   const [mode, setMode] = useState<Mode>('edit')
   const reading = mode !== 'edit'
   const appMode = mode === 'app'
@@ -56,7 +55,7 @@ export function useNavigation() {
     setFocus(undefined)
     setMode(application ? 'app' : 'edit')
     close()
-    if (mobile() || application) toggleSide(false)
+    if (mobile()) toggleSide(false)
     if (notebook.current) notebook.current.scrollTop = 0
   }
 
@@ -77,13 +76,8 @@ export function useNavigation() {
     setRenaming(false)
     setFocus(undefined)
     setPanel(undefined)
-    if (next === 'app') {
-      sideBeforeApp.current = side
-      if (notebook.current) notebook.current.scrollTop = 0
-      toggleSide(false)
-    } else if (mode === 'app' && !mobile()) {
-      toggleSide(sideBeforeApp.current)
-    }
+    if (next === 'app' && notebook.current) notebook.current.scrollTop = 0
+    if (mobile()) toggleSide(false)
     setMode(next)
   }
   function openPanel(type: Drawer['type']) {
@@ -109,7 +103,7 @@ export function useNavigation() {
     setRenaming,
     focus,
     setFocus,
-    side,
+    side: side && !appMode,
     toggleSide,
     notebook,
     mode,

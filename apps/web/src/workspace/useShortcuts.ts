@@ -58,7 +58,9 @@ export function useShortcuts({ state: { running }, run, session }: Workspace, na
       case 'find':
         return openPanel('find')
       case 'share':
-        return setOverlay('export')
+        if (!appMode) return setOverlay('export')
+        if (!running) setOverlay('report')
+        return
       case 'run':
       case 'refresh':
         if (!running) run(undefined, action === 'refresh' || appMode)

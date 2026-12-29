@@ -1,7 +1,8 @@
 import { readable } from './labels'
-import { FileSpreadsheet, SlidersHorizontal } from 'lucide-react'
+import { FileSpreadsheet, ShieldAlert, SlidersHorizontal } from 'lucide-react'
 import { linkedLabel, type Cell } from '@trame/domain'
-import type { Session } from '@/lib/session'
+import type { Output, Session } from '@/lib/session'
+import { missingKernel } from '@/runners/application/capabilities'
 import { FileButton } from '@/components/ui/file-button'
 import { ParameterField } from './Parameter'
 import { QualitySummary } from './quality/QualityResult'
@@ -15,26 +16,47 @@ type Props = {
   upload: (cell: Cell) => void
 }
 
+function sourceStatus(cell: Cell, ready: boolean, result?: Output) {
+  if (result?.error) return result.diagnostic?.title ?? 'Lecture du fichier impossible'
+  if (cell.lakeId) return 'Table enregistrée sur le serveur local'
+  const format = linkedLabel(cell)
+  if (!ready) return format ? 'Fichier ' + format + ' attendu' : 'Fichier à choisir'
+  if (format) return 'Fichier ' + format + ' chargé'
+  if (result?.stale) return 'Données modifiées'
+  if (!Array.isArray(result?.value)) return 'Données incluses'
+  const count = result.value.length
+  return count.toLocaleString('fr-FR') + (count === 1 ? ' ligne' : ' lignes')
+}
+
+function formStatus({ running, results }: Props['state'], cells: Cell[], missing: number) {
+  if (running) return 'Calcul en cours…'
+  if (missing) return missing === 1 ? 'Un fichier à fournir' : missing + ' fichiers à fournir'
+  if (cells.some((c) => results[c.id]?.error && !results[c.id].stale))
+    return 'Un calcul a échoué. Vérifiez les résultats ci-dessous.'
+  if (cells.some((c) => results[c.id]?.stale))
+    return 'Les valeurs ont changé. Cliquez sur « Actualiser ».'
+  return cells.every((c) => results[c.id])
+    ? 'Résultats à jour.'
+    : 'Cliquez sur « Actualiser » pour calculer les résultats.'
+}
+
 export function ApplicationForm({ session, state, untrusted, upload }: Props) {
-  const { doc, results, running } = state
-  const fields = doc.cells.filter((c) => c.type === 'parameter' && !c.disabled)
-  const files = doc.cells.filter((c) => c.type === 'data' && !c.disabled)
+  const { doc, results, running, environment, interactive } = state
+  const { fields, files, checks, calculations, requiresServer } = useMemo(() => {
+    const blocks = executionBlocks(doc)
+    const active = doc.cells.filter((cell) => !blocks.has(cell.id))
+    return {
+      fields: active.filter((cell) => cell.type === 'parameter'),
+      files: active.filter((cell) => cell.type === 'data'),
+      calculations: active.filter((cell) => cell.type !== 'markdown'),
+      checks: active.filter((cell) => cell.type === 'quality'),
+      requiresServer: active.some((cell) => missingKernel(cell, environment)),
+    }
+  }, [doc, environment])
   const attached = (cell: Cell) => !!cell.lakeId || !!cell.source.trim() || session.hasFile(cell.id)
   const missing = files.filter((c) => !attached(c)).length
-  const stale = doc.cells.some((c) => results[c.id]?.stale)
-  const checks = useMemo(() => {
-    const active = doc.cells.filter((c) => c.type === 'quality' && !c.disabled)
-    if (!active.length) return active
-    const blocks = executionBlocks(doc)
-    return active.filter((c) => !blocks.has(c.id))
-  }, [doc])
   return (
-    <div className="mt-4 mb-6 space-y-3 animate-in fade-in duration-200 ease-paper">
-      {untrusted && (
-        <p className="rounded-lg border border-warning/25 bg-warning/5 px-4 py-3 text-ui text-warning">
-          Aucun code exécuté à l’ouverture. Vérifiez le code en vue Édition avant le premier calcul.
-        </p>
-      )}
+    <div className="mt-4 mb-6 space-y-3 motion-safe:animate-in motion-safe:fade-in duration-200 ease-paper">
       <QualitySummary cells={checks} results={results} />
       {!!(fields.length + files.length) && (
         <section
@@ -47,15 +69,7 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
               Entrées
             </h2>
             <p role="status" className="text-xs text-subtle">
-              {running
-                ? 'Calcul en cours…'
-                : missing === 1
-                  ? 'Un fichier à fournir'
-                  : missing
-                    ? missing + ' fichiers à fournir'
-                    : stale
-                      ? 'Les valeurs ont changé. Cliquez sur « Actualiser ».'
-                      : 'Modifiez les entrées, puis actualisez les résultats.'}
+              {formStatus(state, calculations, missing)}
             </p>
           </div>
           <div className="divide-y">
@@ -67,38 +81,23 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
             {files.map((cell) => {
               const result = results[cell.id]
               const ready = attached(cell)
-              const format = linkedLabel(cell)
-              const label = cell.lakeId
-                ? 'Table versionnée locale'
-                : !ready
-                  ? format
-                    ? format + ' attendu'
-                    : 'CSV, TSV, Excel, JSON, GeoJSON ou SQLite'
-                  : format
-                    ? format + ' lié'
-                    : result?.stale
-                      ? 'Données modifiées'
-                      : Array.isArray(result?.value)
-                        ? result.value.length.toLocaleString('fr-FR') +
-                          (result.value.length === 1 ? ' ligne' : ' lignes')
-                        : 'Données incluses'
+              const label = readable(cell.name)
               return (
                 <div
                   key={cell.id}
                   id={'cell-' + cell.id}
+                  tabIndex={-1}
                   className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-ui @max-[370px]:grid-cols-[auto_minmax(0,1fr)] @max-[370px]:px-3"
                 >
                   <FileSpreadsheet aria-hidden="true" className="size-4 text-muted-foreground" />
                   <div className="min-w-0 wrap-anywhere">
-                    <strong className="font-medium text-heading">{readable(cell.name)}</strong>
+                    <strong className="font-medium text-heading">{label}</strong>
                     <p
                       className={
                         result?.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
                       }
                     >
-                      {result?.error
-                        ? (result.diagnostic?.title ?? 'Lecture du fichier impossible')
-                        : label}
+                      {sourceStatus(cell, ready, result)}
                     </p>
                   </div>
                   {!cell.lakeId && (
@@ -107,7 +106,7 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
                       replace={ready}
                       variant={ready ? 'outline' : 'default'}
                       disabled={!!running}
-                      aria-label={(ready ? 'Remplacer ' : 'Charger ') + cell.name}
+                      aria-label={(ready ? 'Remplacer ' : 'Charger ') + label}
                       onClick={() => upload(cell)}
                     >
                       {ready ? 'Remplacer' : 'Charger'}
@@ -118,6 +117,29 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
             })}
           </div>
         </section>
+      )}
+      {untrusted && (
+        <p className="flex items-start gap-2 text-ui text-subtle">
+          <ShieldAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
+          Trame demandera votre accord avant le premier calcul. Continuez uniquement si vous faites
+          confiance à la personne qui a créé ce carnet.
+        </p>
+      )}
+      {requiresServer && (
+        <p className="text-ui text-warning">
+          {environment
+            ? 'Certains calculs sont indisponibles. Revenez au carnet pour changer le mode de calcul.'
+            : 'Certains calculs nécessitent votre autorisation pour envoyer les données au serveur local.'}
+        </p>
+      )}
+      {environment && (
+        <p className="text-xs text-subtle">
+          Le serveur local reçoit les instructions de calcul et leurs données, y compris les fichiers
+          liés.
+        </p>
+      )}
+      {interactive && (
+        <p className="text-xs text-subtle">Chaque actualisation relance tous les calculs.</p>
       )}
     </div>
   )

@@ -40,9 +40,9 @@ export function ToolsMenu({ workspace: { state, run }, togglePanel }: Props) {
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => togglePanel('versions')}>
           <History />
-          Versions locales
+          Historique du carnet
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => togglePanel('explore')}>
+        <DropdownMenuItem className="min-[350px]:hidden" onSelect={() => togglePanel('explore')}>
           <Database /> Variables et fonctions
         </DropdownMenuItem>
         <DropdownMenuItem className="min-[420px]:hidden" onSelect={() => togglePanel('ai')}>

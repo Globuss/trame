@@ -91,4 +91,21 @@ describe('Navigation du carnet', () => {
     expect(disabled('redo')).toBe(false)
     expect(draw(true)).not.toContain('Historique des modifications')
   })
+
+  it('réserve la barre de l’application au retour au carnet, au PDF et aux calculs', () => {
+    const workspace = notebook()
+    const navigation = { mode: 'app', appMode: true } as Navigation
+    const draw = () => render(createElement(Toolbar, { workspace, navigation }))
+    const html = draw()
+    expect(html).toContain('Retour au carnet')
+    expect(html).toContain('Rapport PDF')
+    expect(html).toContain('Actualiser')
+    expect(html).not.toMatch(
+      /Vue du carnet|Partager|Variables|Assistant|Outils du carnet|Afficher la navigation/,
+    )
+    workspace.state = { ...workspace.state, interactive: true }
+    expect(draw()).toContain('Actualiser')
+    workspace.state = { ...workspace.state, running: 'calcul' }
+    expect(draw()).toContain('Arrêter')
+  })
 })

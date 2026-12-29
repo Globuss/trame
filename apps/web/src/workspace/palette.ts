@@ -75,19 +75,23 @@ function actions({ navigation, workspace, files }: PaletteProps) {
         icon: FileUp,
         perform: () => files.askImport(),
       })
-  }
-  items.push({
-    id: 'share',
-    title: 'Partager et exporter',
-    shortcut: 'share',
-    keywords: 'sauvegarder enregistrer json pdf',
-    icon: Share2,
-    perform: () => setOverlay('export'),
-  })
-  if (!appMode) {
     items.push(
+      {
+        id: 'share',
+        title: 'Partager et exporter',
+        shortcut: 'share',
+        keywords: 'sauvegarder enregistrer json pdf',
+        icon: Share2,
+        perform: () => setOverlay('export'),
+      },
       { id: 'new', title: 'Nouveau carnet', icon: Plus, perform: () => workspace.createNotebook() },
-      { id: 'versions', title: 'Versions locales', icon: History, perform: () => openPanel('versions') },
+      {
+        id: 'versions',
+        title: 'Historique du carnet',
+        keywords: 'versions locales sauvegardes',
+        icon: History,
+        perform: () => openPanel('versions'),
+      },
       {
         id: 'compare',
         title: 'Comparer les résultats',
@@ -112,13 +116,20 @@ function actions({ navigation, workspace, files }: PaletteProps) {
     items.push({
       id: 'report',
       title: 'Rapport PDF',
+      shortcut: 'share',
       icon: Printer,
       perform: () => setOverlay('report'),
     })
   }
   if (mode !== 'edit')
-    items.push({ id: 'edit', title: 'Mode Édition', icon: Pencil, perform: () => switchView('edit') })
-  if (mode !== 'read')
+    items.push({
+      id: 'edit',
+      title: appMode ? 'Retour au carnet' : 'Mode Édition',
+      keywords: 'édition modifier',
+      icon: Pencil,
+      perform: () => switchView('edit'),
+    })
+  if (!appMode && mode !== 'read')
     items.push({ id: 'read', title: 'Mode Lecture', icon: Eye, perform: () => switchView('read') })
   if (!appMode)
     items.push({
@@ -138,7 +149,7 @@ function actions({ navigation, workspace, files }: PaletteProps) {
       })
     items.push({
       id: 'refresh',
-      title: interactive ? 'Relancer tous les calculs' : 'Actualiser les résultats',
+      title: interactive && !appMode ? 'Relancer tous les calculs' : 'Actualiser les résultats',
       shortcut: appMode ? 'run' : 'refresh',
       icon: RefreshCw,
       perform: () => run(undefined, true),

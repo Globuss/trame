@@ -83,7 +83,7 @@ describe('Transmettre une analyse', () => {
         }),
       )
     await session.attachFile(data, new File(['ville\nSECRÈTE'], 'privé.tsv'), 0)
-    expect(render(session)).toContain('TSV lié')
+    expect(render(session)).toContain('TSV chargé')
     const text = serializeApplication(session.snapshot().doc, true)
     expect(text).not.toMatch(/SECRÈTE|privé/)
     const copy = new Session(openNotebook(text).notebook)
@@ -124,8 +124,9 @@ describe('Transmettre une analyse', () => {
     )
     expect(form).toContain('Retard maximal accepté')
     expect(form).toContain('2 fichiers à fournir')
-    expect(form).toContain('Charger commandes')
-    expect(form).not.toContain('SELECT')
+    expect(form).toContain('Charger Commandes')
+    expect(form).toContain('votre accord avant le premier calcul')
+    expect(form).not.toMatch(/SELECT|Vérifiez le code|GeoJSON|SQLite/)
   })
   it('inclut les données sur demande et ne confère aucun droit au fichier', () => {
     const doc = examples()[1]
@@ -149,6 +150,24 @@ describe('Transmettre une analyse', () => {
         JSON.stringify({ ...doc, openIn: 'application', cells: [doc.cells[1], doc.cells[1]] }),
       ),
     ).toThrow()
+  })
+  it('signale un envoi au serveur uniquement pour les calculs actifs qui le nécessitent', () => {
+    const render = (disabled: boolean) => {
+      const rust = makeCell('rust', 'calcul', 'fn main() {}')
+      if (disabled) rust.disabled = true
+      const session = new Session(blank('Calcul', [rust]))
+      return renderToStaticMarkup(
+        createElement(ApplicationForm, {
+          session,
+          state: session.snapshot(),
+          untrusted: false,
+          upload() {},
+        }),
+      )
+    }
+    expect(render(false)).toContain('autorisation pour envoyer les données au serveur local')
+    expect(render(false)).not.toMatch(/Rust|Podman|fn main|premier calcul/)
+    expect(render(true)).not.toContain('serveur local')
   })
   it('exclut sources, tableaux bruts, diagnostics, sorties périmées, erreurs et journaux du rapport', () => {
     const data = makeCell('data', 'origine', '[{"brut":"DONNEE_PRIVEE"}]')
