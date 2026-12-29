@@ -19,6 +19,8 @@ export interface Cell {
   /** Placeholder only. File handles belong to a live session. */
   parquet?: true
   delimited?: 'csv' | 'tsv'
+  /** Empreinte publique de la table versionnée. La clé d'accès reste hors du carnet. */
+  lakeId?: string
   bindings?: FunctionReference[]
 }
 
@@ -55,7 +57,15 @@ export type Command =
       patch: Partial<
         Pick<
           Cell,
-          'source' | 'name' | 'dependsOn' | 'bindings' | 'engine' | 'view' | 'images' | 'disabled'
+          | 'source'
+          | 'name'
+          | 'dependsOn'
+          | 'bindings'
+          | 'engine'
+          | 'view'
+          | 'images'
+          | 'disabled'
+          | 'lakeId'
         >
       >
     }
@@ -71,6 +81,10 @@ export interface DomainEvent {
 }
 
 type SourceFields = Pick<Cell, 'parquet' | 'delimited'>
+
+export function isLakeId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+}
 
 export function linkedFormat(cell?: SourceFields) {
   return cell?.parquet ? 'parquet' : cell?.delimited

@@ -6,6 +6,12 @@ Chaque instance de `RevisionRegistry` suit les calculs réussis d’un carnet. E
 - `history(cellId)` présente les révisions d’une cellule de la plus récente à la plus ancienne. `history()` inclut toutes les cellules du registre, y compris les cellules supprimées. `latest` et `get` sélectionnent la dernière exécution et un numéro précis. `at` sélectionne la date la plus récente antérieure ou égale à l’instant ISO demandé. En cas d’égalité, la dernière exécution l’emporte.
 - Une révision absente renvoie `undefined`. Si sa fiche existe encore, vérifier `available` avant d’utiliser `value`. Une valeur `null`, `false` ou `0` peut être disponible. Le registre ne substitue jamais une ancienne valeur à une révision indisponible.
 
+## Lectures d’une table versionnée
+
+Une cellule de données liée peut conserver une empreinte publique `lakeId` dans le carnet. Elle identifie la table, sans donner accès à son contenu. La clé locale reste hors du document et du registre.
+
+Lors d’une lecture DuckLake, la fiche de la source ou de la requête SQL conserve dans `lake` l’empreinte `tableId` et le numéro `version` de l’instantané lu. Par exemple, la première exécution de la session peut lire la version 7 de la table. Le numéro de révision de la cellule est alors 1. Vider le registre efface cette fiche sans supprimer les instantanés DuckLake.
+
 ## Écritures SQL
 
 `recordMutation` vérifie la version courante de la table et prépare deux révisions avant de publier l’une ou l’autre. La cible reçoit le tableau complet, la cellule SQL reçoit un reçu léger. Elles partagent la date, les entrées et le champ `mutation` qui relie l’opération, la version précédente, la nouvelle version, la cellule d’écriture et son numéro de révision. `rows` indique le nombre total de lignes après écriture. Si la dernière ligne est supprimée, `emptySchema` conserve les noms et types de colonnes pour DuckDB.

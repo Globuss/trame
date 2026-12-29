@@ -1,6 +1,6 @@
 import { readCover, readRevision } from './document'
 import { affectedCells } from './graph'
-import type { Cell, Command, DomainEvent, Notebook } from './types'
+import { linkedFormat, type Cell, type Command, type DomainEvent, type Notebook } from './types'
 
 function position(cells: Cell[], id: string): number {
   const index = cells.findIndex((cell) => cell.id === id)
@@ -73,6 +73,7 @@ export function applyCommand(
         view: command.view,
         parquet: command.parquet,
         delimited: command.delimited,
+        lakeId: linkedFormat(current) === linkedFormat(command) ? current.lakeId : undefined,
         images: command.to === 'markdown' ? current.images : undefined,
         bindings: keepFunctions
           ? current.bindings?.filter((b) => command.dependsOn.includes(b.cellId))
@@ -127,6 +128,7 @@ export function applyCommand(
               'view',
               'images',
               'disabled',
+              'lakeId',
             ].includes(key),
         )
       ) {

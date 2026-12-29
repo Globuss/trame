@@ -10,7 +10,7 @@ import {
 import { planExecution } from './graph'
 import { imageFieldBytes, readImages } from './images'
 import { parseParameter } from './parameter'
-import { coverColors, type Cell, type CellType, type Notebook } from './types'
+import { coverColors, isLakeId, type Cell, type CellType, type Notebook } from './types'
 
 const MAX_FILE = 8 * MiB
 const MAX_CELLS = 500
@@ -97,6 +97,7 @@ function readCell(input: unknown): Cell {
     view,
     parquet,
     delimited,
+    lakeId,
     images,
     disabled,
   } = record(input)
@@ -116,6 +117,8 @@ function readCell(input: unknown): Cell {
       source !== '')
   )
     throw new Error('Une source CSV ou TSV liée doit rester vide dans le document.')
+  if (lakeId !== undefined && (!isLakeId(lakeId) || (!parquet && !delimited)))
+    throw new Error('Référence de table versionnée invalide. Vérifiez la source liée.')
   if (typeof type !== 'string' || !cellTypes.has(type)) {
     throw new Error('Type de cellule inconnu.')
   }
@@ -147,6 +150,7 @@ function readCell(input: unknown): Cell {
     ...(view && { view }),
     ...(parquet ? { parquet: true } : {}),
     ...(delimited && { delimited }),
+    ...(lakeId && { lakeId }),
     ...(attached && { images: attached }),
     ...(functions.length ? { bindings: functions } : {}),
   }

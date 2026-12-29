@@ -1,7 +1,7 @@
 import { callProvenance, declaredTypes, type RevisionCall } from './calls'
 import type { CallSummary, PublishedFunction } from '../../execution-contract/src/functions'
 import type { SqlMutation } from './sqlTables'
-import { linkedFormat, type Cell, type CellType } from './types'
+import { isLakeId, linkedFormat, type Cell, type CellType } from './types'
 
 export type RevisionInput = { cellId: string; revision: number }
 export type RevisionFunction = PublishedFunction
@@ -15,7 +15,8 @@ type Output = {
   functions?: readonly RevisionFunction[]
   calls?: readonly CallSummary[]
 }
-type Options = { interactive?: boolean; runner?: Runner }
+type LakeSnapshot = { tableId: string; version: number }
+type Options = { interactive?: boolean; runner?: Runner; lake?: LakeSnapshot }
 type Mutation = {
   operation: SqlMutation['operation']
   tableId: string
@@ -29,6 +30,7 @@ type Mutation = {
 }
 type Details = {
   runner?: Runner
+  lake?: LakeSnapshot
   mutation?: Mutation
   emptySchema?: EmptySchema
   cellId: string
@@ -118,6 +120,18 @@ function identity(id: string) {
     throw new Error('Identifiant de cellule invalide.')
   }
   return id
+}
+
+function lakeSnapshot(cell: Cell, { tableId, version }: LakeSnapshot): LakeSnapshot {
+  const linked = cell.type === 'data' && linkedFormat(cell) && cell.lakeId === tableId
+  if (
+    (!linked && cell.type !== 'sql') ||
+    !isLakeId(tableId) ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  )
+    throw new Error('Référence de version DuckLake invalide.')
+  return { tableId, version }
 }
 
 function provenance(inputs: readonly RevisionInput[]) {
@@ -285,6 +299,7 @@ export class RevisionRegistry {
       throw new Error('Profil de calcul invalide.')
     const info: Details = {
       mutation,
+      lake: options.lake === undefined ? undefined : lakeSnapshot(cell, options.lake),
       emptySchema: mutation?.tableId === cellId ? change?.emptySchema : undefined,
       ...(options.runner ? { runner: { id: options.runner.id, version: options.runner.version } } : {}),
       cellId,
