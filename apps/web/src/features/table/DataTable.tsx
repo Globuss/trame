@@ -82,7 +82,7 @@ export function DataTable({
                 >
                   <button
                     type="button"
-                    title={k}
+                    title={preview ? 'Trier l’aperçu par « ' + k + ' »' : k}
                     className={cn(
                       'flex min-h-7 w-full items-center gap-1.5 rounded-sm -outline-offset-1',
                       kind === 'Nombre' && 'flex-row-reverse',
@@ -202,6 +202,7 @@ export function DataTable({
               <span className="mr-2 whitespace-nowrap" aria-live="polite">
                 {tableNumber(start + 1)} à {tableNumber(start + show.length)} sur{' '}
                 {tableNumber(rows.length)}
+                {preview && ' dans l’aperçu'}
               </span>
               <IconButton
                 label="Page précédente"

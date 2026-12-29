@@ -55,7 +55,7 @@ export function cellCommands(
     engine: NonNullable<Cell['engine']>,
   ) {
     const cell = makeCell('sql', freshName(doc, 'requete_' + table.name), source, [table.id])
-    cell.engine = isSqlPreview(table) ? 'duckdb' : engine
+    cell.engine = isSqlPreview(table, state.results[table.id]) ? 'duckdb' : engine
     insert(cell, doc.cells.findIndex((c) => c.id === table.id) + 1)
     close()
     if (execute) run(cell.id)

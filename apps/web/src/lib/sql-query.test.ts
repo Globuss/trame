@@ -58,6 +58,11 @@ describe('Construire une cellule SQL depuis un tableau', () => {
   it('génère un aperçu limité et calcule les groupes et moyennes sur la table complète', async () => {
     const many = Array.from({ length: 124 }, (_, i) => ({ a: i }))
     const fields = columnsOf(many)
+    const groups = { calculation: 'count', group: 'a' } as const
+    const grouped = makeQuery('t', fields, { ...groups, engine: 'duckdb' })
+    expect(grouped).not.toContain('LIMIT')
+    expect(makeQuery('t', fields, { ...groups, engine: 'sqlite' })).toContain('LIMIT 100')
+    expect(makeQuery('t', fields, { calculation: 'rows', engine: 'duckdb' })).not.toContain('LIMIT')
     expect(
       (await runSql(makeQuery('t', fields, { calculation: 'rows' }), { t: many }, wasm)).value,
     ).toHaveLength(100)

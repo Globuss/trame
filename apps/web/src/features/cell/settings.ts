@@ -1,5 +1,5 @@
 import { linkedFormat, affectedCells, type Cell, type Notebook } from '@trame/domain'
-import { chartConfig } from '@/lib/session'
+import { chartConfig, type Output } from '@/lib/session'
 import { asTable } from '@/lib/tabular'
 
 export type ChartConfig = ReturnType<typeof chartConfig>
@@ -20,15 +20,17 @@ export function readConfig(c: Cell): ChartConfig {
   }
 }
 
-export function eligibleSources(doc: Notebook, cell: Cell) {
+export function eligibleSources(doc: Notebook, cell: Cell, results: Record<string, Output> = {}) {
   const desc = new Set(affectedCells(doc, cell.id))
-  return doc.cells.filter(
-    (c) =>
-      c.type !== 'markdown' &&
-      !desc.has(c.id) &&
-      (!c.view || cell.type === 'sql' || (cell.type !== 'chart' && cell.dependsOn.includes(c.id))) &&
-      (!linkedFormat(c) || cell.type === 'sql' || cell.type === 'python'),
-  )
+  return doc.cells
+    .map((c): Cell => (results[c.id]?.view && !c.view ? { ...c, view: true } : c))
+    .filter(
+      (c) =>
+        c.type !== 'markdown' &&
+        !desc.has(c.id) &&
+        (!c.view || cell.type === 'sql' || (cell.type !== 'chart' && cell.dependsOn.includes(c.id))) &&
+        (!linkedFormat(c) || cell.type === 'sql' || cell.type === 'python'),
+    )
 }
 
 export function chartRows(source: Cell | undefined, result: unknown) {

@@ -406,7 +406,11 @@ function Comparison({
   const ready = !!after && !after.stale && !after.error
   const a = before?.value,
     b = after?.value
-  const table = useMemo(() => (ready ? compareTables(a, b, selected) : null), [a, b, ready, selected])
+  const mixed = !!before && ready && !!before.view !== !!after.view
+  const table = useMemo(
+    () => (ready && !mixed ? compareTables(a, b, selected) : null),
+    [a, b, ready, mixed, selected],
+  )
   const delta =
     typeof a === 'number' && typeof b === 'number'
       ? b - a
@@ -417,10 +421,11 @@ function Comparison({
     <>
       <Tile c={c} click={() => jump(c.id)}>
         <small>
-          {before ? describeValue(a) : 'Nouveau'} →{' '}
+          {before?.view && 'Aperçu de '}
+          {before ? describeValue(a) : 'Nouveau'} → {ready && after.view && 'Aperçu de '}
           {ready ? describeValue(b) : after?.error ? 'Erreur' : 'À relancer'}
         </small>
-        {ready && before && !table && (
+        {ready && before && !table && !mixed && (
           <small>
             {JSON.stringify(a) === JSON.stringify(b) && before.stdout === after.stdout
               ? 'Identique'
@@ -435,8 +440,10 @@ function Comparison({
         )}
         {table && before?.stdout !== after?.stdout && <small>Texte affiché modifié</small>}
         {linkedLabel(c) && <small>Aperçu {linkedLabel(c)} limité aux 50 premières lignes.</small>}
-        {(c.view || before?.view || after?.view) && (
-          <small>Comparaison des aperçus de la vue, limités à 50 lignes.</small>
+        {mixed ? (
+          <small>Impossible de comparer un aperçu à un résultat complet.</small>
+        ) : (
+          before?.view && ready && <small>La comparaison porte uniquement sur les deux aperçus.</small>
         )}
       </Tile>
       {table && <TableComparison diff={table} name={c.name} choose={choose} />}

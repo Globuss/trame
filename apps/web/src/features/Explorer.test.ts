@@ -33,26 +33,33 @@ function renderExplorer(openDetail = false, session = dataSession(), index = 0) 
 }
 
 describe('Navigation dans les variables', () => {
-  it('interroge la vue DuckDB active et limite les statistiques et les copies à l’aperçu', async () => {
-    const view = makeCell('sql', 'ventes', 'SELECT 10 AS montant')
-    view.engine = 'duckdb'
-    view.view = true
-    const session = new Session(blank('Carnet', [view]), false, {
-      run: async () => ({ value: [{ montant: 10 }], stdout: '' }),
-      dispose: vi.fn(),
-    })
-    await session.run(view.id)
-    expect(renderExplorer(false, session).body).toContain('Vue DuckDB')
-    const { body } = renderExplorer(true, session)
-    expect(body).toContain('Interroger en SQL')
-    expect(body).toContain('DuckDB interroge la vue entière.')
-    expect(body).toContain('dans l’aperçu de la vue DuckDB uniquement')
-    expect(body).toContain('Télécharger le tableau CSV (aperçu de la vue DuckDB)')
-    session.dispatch({ type: 'update', id: view.id, patch: { source: 'SELECT 20 AS montant' } })
-    const previous = renderExplorer(true, session).body
-    expect(previous).toContain('Copier l’aperçu')
-    expect(previous).not.toContain('Interroger en SQL')
-  })
+  it.each(['automatique', 'explicite'])(
+    'interroge la vue DuckDB %s et limite les statistiques et les copies à l’aperçu',
+    async (mode) => {
+      const view = makeCell('sql', 'ventes', 'SELECT 10 AS montant')
+      view.engine = 'duckdb'
+      if (mode === 'explicite') view.view = true
+      const session = new Session(blank('Carnet', [view]), false, {
+        run: async () => ({
+          value: [{ montant: 10 }],
+          stdout: '',
+          ...(mode === 'automatique' && { truncated: true as const }),
+        }),
+        dispose: vi.fn(),
+      })
+      await session.run(view.id)
+      expect(renderExplorer(false, session).body).toContain('Vue DuckDB')
+      const { body } = renderExplorer(true, session)
+      expect(body).toContain('Interroger en SQL')
+      expect(body).toContain('DuckDB interroge la vue entière.')
+      expect(body).toContain('dans l’aperçu de la vue DuckDB uniquement')
+      expect(body).toContain('Télécharger le tableau CSV (aperçu de la vue DuckDB)')
+      session.dispatch({ type: 'update', id: view.id, patch: { source: 'SELECT 20 AS montant' } })
+      const previous = renderExplorer(true, session).body
+      expect(previous).toContain('Copier l’aperçu')
+      expect(previous).not.toContain('Interroger en SQL')
+    },
+  )
 
   it('relie la table modifiée à la version précise de la cellule qui l’a écrite', () => {
     const table = makeCell('data', 'ventes', '[{"montant":30}]')

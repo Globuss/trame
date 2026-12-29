@@ -141,7 +141,7 @@ Le formatage s’effectue dans le navigateur, sans exécuter le code. Une modifi
 ## Du fichier à la requête
 
 1. Importer [ventes.csv](./exemples/ventes.csv) dans un nouveau carnet. On peut aussi déposer un classeur `.xlsx` et choisir une feuille. La première ligne fournit les titres de colonnes. Trame donne au tableau un nom unique utilisable dans les autres cellules.
-2. Sous le tableau, ouvrir **Interroger en SQL**, choisir **Somme**, puis **ca_2026**. Vérifier la requête et cliquer sur **Créer et exécuter**. Le résultat vaut 120 000. Le calcul porte sur toutes les lignes qui satisfont le filtre. L’aperçu et les regroupements affichent au plus 100 lignes par défaut.
+2. Sous le tableau, ouvrir **Interroger en SQL**, choisir **Somme**, puis **ca_2026**. Vérifier la requête et cliquer sur **Créer et exécuter**. Le résultat vaut 120 000. Le calcul porte sur toutes les lignes qui satisfont le filtre. Avec SQLite, le formulaire ajoute `LIMIT 100` aux aperçus et aux regroupements. Avec DuckDB, il conserve toutes les lignes et tous les groupes.
 3. La nouvelle cellule SQL peut être modifiée ou reliée à un graphique. Pour croiser deux fichiers, importer les deux puis sélectionner le second tableau après `JOIN` avec `@`. Pour deux feuilles d’un même classeur, l’importer deux fois. La sélection lie la source par son identifiant et l’éditeur suggère les colonnes disponibles. Pour une requête collée, vérifier les **Entrées liées** dans **Configurer**.
 4. Remplacer le fichier source pour réutiliser l’analyse. Les changements de colonnes ou de types détectés sur les tables liées demandent confirmation. L’actualisation recalcule les résultats marqués **À relancer**.
 
@@ -178,7 +178,7 @@ Les cellules SQL ordinaires liées au fichier continuent d’interroger l’orig
 2. Vérifier les titres et les premières valeurs dans l’aperçu de 50 lignes au maximum. Pour les fichiers texte, utiliser de l’UTF-8 sans compression, avec les noms de colonnes en première ligne. DuckDB détecte le séparateur des CSV et utilise la tabulation pour les TSV. Les types sont déduits d’un échantillon.
    Une cellule Données remplacée garde son nom et sa position. Si une cellule a besoin du tableau intégré, par exemple pour le modifier ou lire une version précise, Trame propose en mode Édition de lier le fichier juste en dessous en conservant le tableau et ses calculs.
 3. Sous l’aperçu, choisir **Interroger en SQL**, puis **Nombre de lignes** et **Créer et exécuter**. DuckDB interroge le fichier entier. Pour une source nommée `table_csv`, la requête est `SELECT COUNT(*) AS lignes FROM table_csv`.
-4. Pour croiser ce fichier avec un autre tableau, saisir `@` après `JOIN` et préciser la clé de jointure. Utiliser une somme, un regroupement, un filtre ou `LIMIT` pour contenir le résultat dans les 2 Mio d’une cellule. Le résultat peut alimenter un graphique ou un autre calcul.
+4. Pour croiser ce fichier avec un autre tableau, saisir `@` après `JOIN` et préciser la clé de jointure. Pour alimenter un graphique ou un autre langage, calculer une somme ou un regroupement qui tient dans le carnet.
 
 Dans le navigateur, DuckDB accède au fichier dans l’onglet. Avec Podman, le serveur reçoit le fichier entier dès l’aperçu. Le profil Analyse transfère le fichier entier à chaque lecture. Le profil Jupyter réutilise le dernier lot de fichiers envoyé au serveur local pour DuckDB et Python en mode reproductible. Il le libère à la fermeture du carnet ou après 10 minutes d’inactivité. Trame conserve le nom de la cellule et les liens dans le document. Le nom du fichier, son contenu et son aperçu ne sont pas inclus automatiquement dans les sauvegardes. **Copier l’aperçu** crée des données intégrées qui seront exportées, comme pour les tableaux CSV et Excel. Après réouverture du carnet ou effacement des résultats, cliquer sur **Relier un fichier** dans la cellule source et sélectionner le fichier du même format. L’historique des aperçus ne permet pas de retrouver une ancienne version du fichier.
 
@@ -193,7 +193,9 @@ SELECT "Date mutation" AS date_mutation,
 FROM table_csv;
 ```
 
-Dans **Configurer**, cocher **Utiliser comme vue**, enregistrer puis exécuter. Le même bouton apparaît directement si le résultat dépasse la limite de restitution. Garder un seul `SELECT`, éventuellement précédé de `WITH`. Tout `LIMIT` écrit ici restreint aussi les calculs suivants.
+Exécuter la cellule directement. Pour un seul `SELECT`, éventuellement précédé de `WITH`, Trame garde le résultat complet jusqu’à 10 000 lignes et 2 Mio de JSON. Dès que l’un des deux plafonds est dépassé, **Aperçu automatique** affiche les 50 premières lignes au maximum. Le SQL du carnet reste inchangé. Un `LIMIT` écrit dans le SQL restreint aussi les calculs suivants.
+
+Le tri, la pagination et l’export du tableau portent sur les lignes affichées. Pour trier l’ensemble, utiliser `ORDER BY` dans le SQL. Pour connaître le total, choisir **Interroger en SQL** puis **Nombre de lignes**. Aucun comptage supplémentaire n’est lancé lors de l’aperçu. Si une seule ligne dépasse 2 Mio, réduire les valeurs ou sélectionner moins de colonnes.
 
 Sous la vue, choisir **Interroger en SQL**. Pour écrire soi-même la requête dans une autre cellule DuckDB, taper `@` après `FROM` puis sélectionner `requete`. La sélection crée le lien. Le texte final contient le nom seul.
 
@@ -204,9 +206,9 @@ GROUP BY nature_mutation
 ORDER BY nb_lignes DESC;
 ```
 
-DuckDB recrée les vues liées dans la connexion de chaque calcul. L’aperçu de 50 lignes sert à la consultation. Les requêtes suivantes lisent la vue entière, y compris si plusieurs vues se suivent. Les résultats renvoyés au carnet restent soumis à la limite de 2 Mio. Pour alimenter un graphique ou une cellule dans un autre langage, utiliser la cellule de regroupement.
+DuckDB recrée les vues liées dans la connexion de chaque calcul. Même si plusieurs vues se suivent, la requête finale utilise toutes leurs lignes. Une expression comme `random()` peut donc donner des valeurs différentes à chaque lecture. Pour conserver ce fonctionnement même avec un petit résultat, cocher **Configurer** puis **Utiliser comme vue**. Sans cette option, une prochaine exécution qui tient dans les deux plafonds fournira à nouveau une table complète.
 
-La vue est en lecture seule. La sauvegarde du carnet conserve le SELECT et ses liens. Après réouverture, relier le CSV. Le registre conserve la provenance et les aperçus. Les références comme `requete@v1` nécessitent un résultat complet et sont indisponibles pour une vue. Les fichiers sources sont accessibles au moteur qui exécute la requête, y compris via Podman si ce profil est choisi. Renommer ou masquer une colonne dans une vue ne limite pas les droits de lecture du fichier.
+La vue est en lecture seule. La sauvegarde du carnet conserve le SELECT et ses liens. Après réouverture, relier le CSV. Le registre conserve la provenance et les aperçus. Les références comme `requete@v1` nécessitent une révision complète. Une ancienne révision complète reste accessible si une exécution ultérieure produit un aperçu automatique. Les fichiers sources sont accessibles au moteur qui exécute la requête, y compris via Podman si ce profil est choisi. Renommer ou masquer une colonne dans une vue ne limite pas les droits de lecture du fichier.
 
 ## Analyser un tableau sans code
 

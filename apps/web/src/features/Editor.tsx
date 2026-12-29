@@ -134,19 +134,17 @@ function referencePrefix(ctx: CompletionContext, type: CellType) {
 type Current = () => Props
 
 function referenceOption(current: Current, target: Cell, explicit: boolean): Completion {
-  const { cell } = current()
-  const format = target.view ? 'Vue DuckDB' : linkedLabel(target)
+  const { cell, outputs } = current()
+  const output = outputs?.[target.id]
+  const view = target.view || output?.view
+  const format = view ? 'Vue DuckDB' : linkedLabel(target)
   return {
     label: (explicit ? '@' : '') + target.name,
     detail:
       format && cell.type === 'python'
         ? format + ' avec Python Jupyter'
         : (format ?? types[target.type]) +
-          (target.disabled
-            ? ' (désactivée)'
-            : target.view
-              ? ''
-              : revision(current().outputs?.[target.id])),
+          (target.disabled ? ' (désactivée)' : view ? '' : revision(output)),
     type: 'variable',
     boost: 15,
     apply(view, completion, from, to) {
@@ -199,7 +197,8 @@ function sqlCompletions(
       .filter((target) => {
         if (!target.name.startsWith(query)) return false
         const receipt = outputs?.[target.id]?.mutation?.writerId === target.id
-        if (writing) return writableTable(target) && !target.disabled && !receipt
+        if (writing)
+          return writableTable(target) && !outputs?.[target.id]?.view && !target.disabled && !receipt
         return (
           !receipt &&
           (['data', 'sql', 'chart'].includes(target.type) || tableColumns(outputs?.[target.id]) !== null)
@@ -241,9 +240,10 @@ function sqlCompletions(
     const prefix = ambiguous && !qualifier ? sqlIdentifier(alias) + '.' : ''
     return {
       label: name,
-      detail: table.view
-        ? 'Colonne de la vue ' + table.name
-        : 'Colonne de ' + table.name + revision(outputs?.[table.id]),
+      detail:
+        table.view || outputs?.[table.id]?.view
+          ? 'Colonne de la vue ' + table.name
+          : 'Colonne de ' + table.name + revision(outputs?.[table.id]),
       type: 'property',
       apply: prefix + sqlIdentifier(name),
     }
@@ -334,7 +334,7 @@ export function editorCompletions(current: () => Props): CompletionSource[] {
 
 function notebookCompletions(current: () => Props): CompletionSource {
   return (ctx) => {
-    const { cell, doc } = current()
+    const { cell, doc, outputs } = current()
     if (commandPrefix(ctx)) {
       const prefix = ctx.state.sliceDoc(0, ctx.pos)
       const commands = matchingCommands(prefix, cell.type, ctx.pos < ctx.state.doc.length)
@@ -380,6 +380,7 @@ function notebookCompletions(current: () => Props): CompletionSource {
         .filter(
           (target) =>
             !functionInputs.has(target.id) &&
+            (cell.type === 'sql' || !outputs?.[target.id]?.view) &&
             !namespaces.has(target.name) &&
             target.name.startsWith(ref.query),
         )
@@ -394,7 +395,11 @@ function notebookCompletions(current: () => Props): CompletionSource {
     if (!word && !ctx.explicit) return null
     const options = doc.cells
       .filter(
-        (target) => !target.view && !functionInputs.has(target.id) && cell.dependsOn.includes(target.id),
+        (target) =>
+          !target.view &&
+          !outputs?.[target.id]?.view &&
+          !functionInputs.has(target.id) &&
+          cell.dependsOn.includes(target.id),
       )
       .map((target) => referenceOption(current, target, false))
     options.push(...functionCompletions(current, { kind: 'word', query: word?.text ?? '' }))

@@ -53,6 +53,7 @@ export function referenceInfo(
     if (source.disabled) return 'désactivée'
     if (output?.error) return 'calcul en erreur'
     if (output?.stale) return 'à relancer'
+    if (source.view || output?.view) return 'vue DuckDB'
     if (binding && output && !fn) return 'fonction indisponible'
     if (output?.revision) return 'v' + output.revision
     if (!output && source.type !== 'parameter') return 'non calculée'

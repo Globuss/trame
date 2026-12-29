@@ -9,6 +9,25 @@ const table = makeCell('data', 'ventes', JSON.stringify(rows))
 const parquet = { ...makeCell('data', 'archive', ''), parquet: true as const }
 
 describe('Préparation des cellules dans le carnet', () => {
+  it('réserve la vue automatique aux cellules SQL lors de l’ajout et de la conversion', () => {
+    const source = makeCell('sql', 'source', 'SELECT * FROM range(10001)')
+    source.engine = 'duckdb'
+    const query = makeCell('sql', 'total', 'SELECT COUNT(*) FROM source', [source.id])
+    const state = {
+      doc: blank('Analyse', [source, query]),
+      results: { [source.id]: { ...output, view: true as const } },
+    }
+    expect(planInsertion(state, 'sql', 1).cell).toMatchObject({
+      engine: 'duckdb',
+      dependsOn: [source.id],
+      source: 'SELECT * FROM "source";',
+    })
+    expect(planInsertion(state, 'chart', 1).cell.dependsOn).toEqual([])
+    expect(planInsertion(state, 'chart', 1, source).cell.dependsOn).toEqual([])
+    expect(planConversion(state, query, 'chart', '').command.dependsOn).toEqual([])
+    expect(planConversion(state, query, 'typescript', '').command.dependsOn).toEqual([])
+  })
+
   it('lie directement une vue en DuckDB et ne trace jamais son aperçu', () => {
     const view = makeCell('sql', 'archive', 'SELECT * FROM ventes')
     view.view = true
@@ -18,7 +37,7 @@ describe('Préparation des cellules dans le carnet', () => {
     expect(planInsertion(state, 'sql', 1).cell).toMatchObject({
       engine: 'duckdb',
       dependsOn: [view.id],
-      source: 'SELECT * FROM "archive" LIMIT 10;',
+      source: 'SELECT * FROM "archive";',
     })
     expect(planInsertion(state, 'chart', 1).cell.dependsOn).toEqual([])
     expect(planInsertion(state, 'chart', 1, view).preview).toBe(false)
@@ -60,8 +79,9 @@ describe('Préparation des cellules dans le carnet', () => {
     expect(query.cell).toMatchObject({
       engine: 'duckdb',
       dependsOn: [parquet.id],
-      source: 'SELECT * FROM "archive" LIMIT 10;',
+      source: 'SELECT * FROM "archive";',
     })
+    expect(planInsertion(state, 'sql', 1).cell.source).toBe('SELECT * FROM "ventes" LIMIT 10;')
     const chart = planInsertion(state, 'chart', 2)
     expect(chart.preview).toBe(true)
     expect(chart.cell.dependsOn).toEqual([table.id])

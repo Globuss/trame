@@ -9,8 +9,11 @@ export const sqlVersionDate = new Intl.DateTimeFormat('fr-FR', {
 })
 
 // Le résultat affiché de ces sources ne contient pas la relation entière.
-export function isSqlPreview(source?: Pick<Cell, 'view' | 'parquet' | 'delimited'>) {
-  return !!(source?.view || linkedFormat(source))
+export function isSqlPreview(
+  source?: Pick<Cell, 'view' | 'parquet' | 'delimited'>,
+  output?: { view?: true },
+) {
+  return !!(source?.view || output?.view || linkedFormat(source))
 }
 
 export function isQueryVersion(entry?: Revision): entry is Revision & {
@@ -151,6 +154,6 @@ export function makeQuery(table: string, columns: Column[], query: Query): strin
   }
   if (calculation !== 'rows' && group)
     lines.push('GROUP BY ' + reference(group), 'ORDER BY 2 DESC, 1 ASC')
-  if (calculation === 'rows' || group) lines.push('LIMIT 100')
+  if (query.engine !== 'duckdb' && (calculation === 'rows' || group)) lines.push('LIMIT 100')
   return lines.join('\n') + ';'
 }

@@ -35,9 +35,11 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
       .map((fn) => ({ fn, c }))
   })
   const matches = cells.filter((c) =>
-    [c.name, types[c.type], c.view ? 'Vue DuckDB' : (c.engine ?? linkedFormat(c) ?? '')].some((v) =>
-      v.toLowerCase().includes(term),
-    ),
+    [
+      c.name,
+      types[c.type],
+      c.view || results[c.id]?.view ? 'Vue DuckDB' : (c.engine ?? linkedFormat(c) ?? ''),
+    ].some((v) => v.toLowerCase().includes(term)),
   )
   return (
     <>
@@ -97,7 +99,7 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
               <small>
                 {format
                   ? 'Aperçu ' + format
-                  : c.view
+                  : c.view || result?.view
                     ? 'Vue DuckDB'
                     : c.engine === 'duckdb'
                       ? 'DuckDB'

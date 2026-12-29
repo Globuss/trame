@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Session, type Output } from '@/lib/session'
 import { blank, makeCell } from '@/lib/templates'
 import { CellView } from '../CellView'
+import { Report } from '../Report'
 import { CellSettings } from './CellSettings'
 import { versionedInputs } from './SqlSources'
 import { indexCells } from './useCellView'
@@ -73,6 +74,37 @@ it('propose le formatage en édition sur les cellules de code uniquement', () =>
 describe('Vues DuckDB', () => {
   const query: Cell = { ...makeCell('sql', 'mutations', 'SELECT 1'), engine: 'duckdb' }
   const view: Cell = { ...query, view: true }
+
+  it('distingue l’aperçu automatique du résultat complet dans la cellule et le rapport', () => {
+    const value = Array.from({ length: 50 }, (_, i) => ({ id: i, montant: i * 10 }))
+    const output: Output = { value, view: true, ms: 14, stdout: '' }
+    const html = render(query, false, output)
+    expect(html).toContain('Aperçu automatique')
+    expect(html).toContain('DuckDB recalcule la requête à la demande sur toutes les lignes.')
+    expect(html).toContain('Interroger en SQL')
+    expect(html).toContain('Trier l’aperçu')
+    expect(html).toContain('1 à 6 sur 50 dans l’aperçu')
+    expect(html).not.toMatch(/Créer un graphique|Courbe|Barres/)
+    expect(render(query, true, output)).toContain('Aperçu automatique')
+    const report = renderToStaticMarkup(
+      createElement(Report, {
+        doc: blank('Analyse', [query]),
+        results: { [query.id]: output },
+        close: vi.fn(),
+      }),
+    )
+    expect(report).toContain('Aperçu de la vue DuckDB (50 lignes, 2 colonnes)')
+    expect(report).not.toContain('50 lignes sur 50')
+  })
+
+  it('ne propose pas de figer un aperçu automatique mais garde les versions déjà choisies', () => {
+    const reader = makeCell('sql', 'total', 'SELECT count(*) FROM mutations', [query.id])
+    const results = { [query.id]: { value: [{ a: 10 }], view: true as const, ms: 14, stdout: '' } }
+    expect(versionedInputs(reader, [query], results).refs).toEqual([])
+    expect(
+      versionedInputs({ ...reader, source: reader.source + '@v1' }, [query], results).refs,
+    ).toMatchObject([{ id: query.id, revision: 1 }])
+  })
 
   it('propose la conversion dans le diagnostic en édition uniquement', () => {
     const failure: Output = {

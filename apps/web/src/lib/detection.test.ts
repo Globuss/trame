@@ -447,6 +447,21 @@ function salesVersions({ doc, sqlVersions }: ReturnType<typeof fixture>) {
 }
 
 describe('Choisir une version SQL après le nom de la table', () => {
+  it('propose une vue automatique pour une lecture DuckDB uniquement', async () => {
+    const preview = (props: ReturnType<typeof fixture>) => {
+      const sales = props.doc.cells[1]
+      sales.type = 'sql'
+      sales.engine = 'duckdb'
+      linkedTable(props)
+      props.outputs.prices.view = true
+    }
+    const sql = await complete('sql', 'SELECT * FROM @ven', undefined, preview)
+    expect(sql.choose('@ventes', 'Vue DuckDB')).toBe('SELECT * FROM ventes')
+    for (const source of ['UPDATE @ven', 'INSERT INTO @ven', 'DELETE FROM @ven'])
+      expect((await complete('sql', source, undefined, preview)).labels).toEqual([])
+    expect((await complete('python', '@ven', undefined, preview)).labels).not.toContain('@ventes')
+  })
+
   it('propose la vue et ses colonnes en lecture, sans proposer de figer ou de modifier son aperçu', async () => {
     const asView = (props: ReturnType<typeof fixture>) => {
       salesVersions(props)

@@ -96,18 +96,25 @@ export function CellOutput({
               : 'Le fichier reste lié à cet onglet.'}
           </p>
         )}
-        {(out.view || (cell.view && ready)) && (
+        {out.view && !cell.view && ready ? (
           <p className="border-t px-4 py-2 text-cell wrap-anywhere text-subtle">
-            Aperçu de la vue limité à 50 lignes.
-            {!reading && ready && (
-              <>
-                {' '}
-                Pour compter toutes les lignes dans une autre cellule SQL, tapez{' '}
-                <code className="text-heading">SELECT COUNT(*) FROM</code> puis choisissez{' '}
-                <code className="text-heading">@{cell.name}</code> dans les suggestions.
-              </>
-            )}
+            <span className="font-medium text-heading">Aperçu automatique.</span> DuckDB recalcule la
+            requête à la demande sur toutes les lignes.
           </p>
+        ) : (
+          (out.view || (cell.view && ready)) && (
+            <p className="border-t px-4 py-2 text-cell wrap-anywhere text-subtle">
+              Aperçu de la vue limité à 50 lignes.
+              {!reading && ready && (
+                <>
+                  {' '}
+                  Pour compter toutes les lignes dans une autre cellule SQL, tapez{' '}
+                  <code className="text-heading">SELECT COUNT(*) FROM</code> puis choisissez{' '}
+                  <code className="text-heading">@{cell.name}</code> dans les suggestions.
+                </>
+              )}
+            </p>
+          )
         )}
         <RenderedOutput
           output={out}

@@ -53,7 +53,7 @@ export function cellCommands(
 
   function reference(id: string, name?: string, alias?: string) {
     // Une complétion peut suivre une autre saisie avant le prochain rendu.
-    const { doc } = session.snapshot()
+    const { doc, results } = session.snapshot()
     const current = doc.cells.find((c) => c.id === cell.id)!
     const dependsOn = current.dependsOn.includes(id) ? current.dependsOn : [...current.dependsOn, id]
     if (name && !current.bindings?.some((b) => b.cellId === id && b.name === name)) {
@@ -65,7 +65,7 @@ export function cellCommands(
         current.type === 'sql' &&
         current.engine !== 'duckdb' &&
         input &&
-        (isSqlPreview(input) || sqlMutationTarget(current.source)?.name === input.name)
+        (isSqlPreview(input, results[id]) || sqlMutationTarget(current.source)?.name === input.name)
       if (!duckdb && dependsOn === current.dependsOn) return
       send({
         type: 'update',

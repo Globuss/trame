@@ -28,6 +28,23 @@ it('annule le formatage indépendamment des frappes voisines et sans lancer de c
 })
 
 describe('Relier les entrées du carnet', () => {
+  it('bascule sur DuckDB pour une vue automatique sans proposer l’extrait aux autres langages', async () => {
+    const table: Cell = { ...makeCell('sql', 'ventes', 'SELECT * FROM range(10001)'), engine: 'duckdb' }
+    const { cell, commands, kernel, session } = setup(
+      makeCell('sql', 'total', 'SELECT count(*) FROM'),
+      table,
+    )
+    kernel.run.mockResolvedValue({ value: [{ id: 1 }], stdout: '', truncated: true })
+    await session.run(table.id)
+    const { doc, results } = session.snapshot()
+    expect(eligibleSources(doc, cell(), results)).toEqual([{ ...table, view: true }])
+    expect(eligibleSources(doc, { ...cell(), type: 'python' }, results)).toEqual([])
+    expect(eligibleSources(doc, { ...cell(), type: 'chart' }, results)).toEqual([])
+    commands().reference(table.id)
+    expect(cell()).toMatchObject({ dependsOn: [table.id], engine: 'duckdb' })
+    expect(session.snapshot().doc.cells[1].view).toBeUndefined()
+  })
+
   it('choisit DuckDB quand une complétion lie la vue entière', () => {
     const view: Cell = { ...makeCell('sql', 'mutations', 'SELECT 1'), engine: 'duckdb', view: true }
     const { cell, commands, kernel } = setup(makeCell('sql', 'total', 'SELECT count(*) FROM'), view)

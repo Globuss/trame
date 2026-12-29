@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import * as ui from '@/components/ui/notebook'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
-import { asError } from '@/lib/session'
+import { asError, type Output } from '@/lib/session'
 import { isQueryVersion, isSqlPreview } from '@/lib/sql-query'
-import { rewriteTables } from '@/lib/sqlHistory'
+import { rewriteTables, versionedSources } from '@/lib/sqlHistory'
 import { Modal } from '../Panels'
 import { SqlVersionField } from '../SqlVersionField'
 import type { CellViewState } from './useCellView'
@@ -17,7 +17,7 @@ export function SqlSources({ view }: { view: CellViewState }) {
   if (
     !view.cell.dependsOn.some((id) => {
       const source = view.links.byId.get(id)
-      return source && hasVersions(source)
+      return source && hasVersions(source, view.results[id], view.cell)
     })
   )
     return null
@@ -39,20 +39,33 @@ export function SqlSources({ view }: { view: CellViewState }) {
   )
 }
 
-function hasVersions(cell: Cell) {
-  return !isSqlPreview(cell) && cell.type !== 'parameter'
+function hasVersions(cell: Cell, output: Output | undefined, reader: Cell) {
+  // La saisie d’une ancienne référence doit permettre de la retirer même si
+  // le résultat le plus récent est devenu une vue automatique.
+  return (
+    cell.type !== 'parameter' &&
+    !isSqlPreview(cell) &&
+    (!output?.view ||
+      versionedSources(reader).some((t) => t.name === cell.name && t.revision !== undefined))
+  )
 }
 
-export function versionedInputs(cell: Cell, cells: readonly Cell[]) {
+export function versionedInputs(
+  cell: Cell,
+  cells: readonly Cell[],
+  results: Record<string, Output> = {},
+) {
   const target = sqlMutationTarget(cell.source)
   const linked = new Map(
-    cells.filter((c) => cell.dependsOn.includes(c.id) && hasVersions(c)).map((c) => [c.name, c.id]),
+    cells
+      .filter((c) => cell.dependsOn.includes(c.id) && hasVersions(c, results[c.id], cell))
+      .map((c) => [c.name, c.id]),
   )
   const refs = sqlTables(cell.source).flatMap((t) => {
     // DELETE FROM nomme la cible. Une sous-requête peut relire la même table à une autre version.
     if (t.from === target?.from) return []
     const id = linked.get(t.name)
-    return id ? [{ ...t, id }] : []
+    return id && (!results[id]?.view || t.revision !== undefined) ? [{ ...t, id }] : []
   })
   return { refs, target }
 }
@@ -61,7 +74,7 @@ export function versionedInputs(cell: Cell, cells: readonly Cell[]) {
 function SourcePicker({ view, close }: { view: CellViewState; close: () => void }) {
   const { session, cell, results, doc } = view
   const { registry, sqlHistory } = session
-  const [{ refs, target }] = useState(() => versionedInputs(cell, doc.cells))
+  const [{ refs, target }] = useState(() => versionedInputs(cell, doc.cells, results))
   const [index, choose] = useState(0)
   const [choices, setChoices] = useState(() => refs.map((r) => r.revision))
   const [error, setError] = useState('')
@@ -141,7 +154,9 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
             label={'Version de ' + selected.name}
             history={history}
             revision={choices[index]}
-            latest={current?.error || current?.stale ? null : (current?.revision ?? null)}
+            latest={
+              current?.error || current?.stale || current?.view ? null : (current?.revision ?? null)
+            }
             onChange={(revision) => {
               setChoices((list) => list.with(index, revision))
               setError('')

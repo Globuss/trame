@@ -12,8 +12,8 @@ type Props = {
   label?: string
 }
 
-export function versionChoice({ revision, at, mutation }: Revision) {
-  const operation = mutation ? ' (' + mutation.operation + ')' : ''
+export function versionChoice({ revision, at, mutation, view }: Revision) {
+  const operation = view ? ' (aperçu)' : mutation ? ' (' + mutation.operation + ')' : ''
   return {
     value: String(revision),
     label: 'Version ' + revision + operation + ' du ' + sqlVersionDate.format(new Date(at)),

@@ -82,7 +82,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
           <button
             className="mr-1 min-h-7 rounded-md px-1.5 font-mono text-caption text-muted-foreground hover:bg-active hover:text-primary focus-visible:bg-active @max-[545px]:mr-0 @max-[545px]:px-1"
             aria-label={'Voir les versions de ' + cell.name + ', version ' + out.revision}
-            title="Historique du résultat"
+            title={out.view ? 'Historique des aperçus' : 'Historique du résultat'}
             onClick={() => explore(cell.id)}
           >
             v{out.revision}

@@ -24,7 +24,12 @@ function precedingTable(
   if (type !== 'chart' && type !== 'sql') return
   for (let i = index - 1; i >= 0; i--) {
     const cell = doc.cells[i]
-    if (cell.disabled || excluded?.has(cell.id) || (type === 'chart' && isSqlPreview(cell))) continue
+    if (
+      cell.disabled ||
+      excluded?.has(cell.id) ||
+      (type === 'chart' && isSqlPreview(cell, results[cell.id]))
+    )
+      continue
     if (cell.type === 'data' || cell.view || asTable(results[cell.id]?.value)) return cell
   }
 }
@@ -57,9 +62,14 @@ export function emptyNote(doc: Notebook) {
 export function planInsertion(state: Context, type: CellType, index: number, from?: Cell) {
   const { doc } = state
   const sourceDoc =
-    type === 'chart' && isSqlPreview(from) ? undefined : (from ?? precedingTable(state, type, index))
+    type === 'chart' && from && isSqlPreview(from, state.results[from.id])
+      ? undefined
+      : (from ?? precedingTable(state, type, index))
   const key = sourceDoc?.name
   const output = sourceDoc && state.results[sourceDoc.id]
+  const duckdb =
+    type === 'sql' &&
+    (isSqlPreview(sourceDoc, output) || sourceDoc?.engine === 'duckdb' || !!output?.emptySchema)
   const rows = type === 'chart' && output && !output.stale ? asTable(output.value) : null
   const graph = suggestChart(rows && rows.length <= 1000 ? rows : null)
   const sources = {
@@ -73,7 +83,7 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
       null,
       2,
     ),
-    sql: key ? 'SELECT * FROM "' + key + '" LIMIT 10;' : 'SELECT 1 AS resultat;',
+    sql: key ? 'SELECT * FROM "' + key + '"' + (duckdb ? ';' : ' LIMIT 10;') : 'SELECT 1 AS resultat;',
     python: 'sum([1, 2, 3])',
     r: 'valeurs <- c(1, 2, 3)\nmean(valeurs)',
     javascript: '[1, 2, 3].map(n => n * 2)',
@@ -88,11 +98,7 @@ export function planInsertion(state: Context, type: CellType, index: number, fro
     sources[type],
     sourceDoc && ['chart', 'sql'].includes(type) ? [sourceDoc.id] : [],
   )
-  if (
-    type === 'sql' &&
-    (isSqlPreview(sourceDoc) || sourceDoc?.engine === 'duckdb' || output?.emptySchema)
-  )
-    cell.engine = 'duckdb'
+  if (duckdb) cell.engine = 'duckdb'
   return { cell, preview: type === 'chart' && !!graph.x && !!graph.y }
 }
 
@@ -120,7 +126,12 @@ export function planConversion(
       new Set(affectedCells(current.doc, id)),
     )
   let dependsOn = cell.dependsOn.filter(
-    (dep) => to === 'sql' || !isSqlPreview(current.doc.cells.find((c) => c.id === dep)),
+    (dep) =>
+      to === 'sql' ||
+      !isSqlPreview(
+        current.doc.cells.find((c) => c.id === dep),
+        current.results[dep],
+      ),
   )
   let source = text
   let preview = false
@@ -147,7 +158,9 @@ export function planConversion(
       current.doc.cells.some(
         (c) =>
           dependsOn.includes(c.id) &&
-          (isSqlPreview(c) || c.engine === 'duckdb' || current.results[c.id]?.emptySchema),
+          (isSqlPreview(c, current.results[c.id]) ||
+            c.engine === 'duckdb' ||
+            current.results[c.id]?.emptySchema),
       ))
       ? 'duckdb'
       : undefined

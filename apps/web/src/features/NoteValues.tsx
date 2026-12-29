@@ -5,6 +5,7 @@ import { Toolbar } from 'radix-ui'
 import type { Cell, Notebook } from '@trame/domain'
 import { displayCellValue, displayValue, type Outputs } from '@/lib/dynamic'
 import { columnReference } from '@/lib/noteValue'
+import { isSqlPreview } from '@/lib/sql-query'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import * as ui from '@/components/ui/notebook'
@@ -32,10 +33,10 @@ function rowsOf(outputs: Outputs, cell: Cell): unknown[] | undefined {
   return out && !out.error && !out.stale && Array.isArray(out.value) ? out.value : undefined
 }
 
-function choices(row: unknown) {
+function choices(row: unknown, preview: boolean) {
   const options = [
     { value: 'auto', label: 'Résultat automatique' },
-    { value: 'count', label: 'Nombre de lignes' },
+    { value: 'count', label: preview ? 'Nombre de lignes de l’aperçu' : 'Nombre de lignes' },
   ]
   if (row && typeof row === 'object' && !Array.isArray(row)) {
     const fields = Object.keys(row).filter((key) => key && key.length <= 256)
@@ -61,7 +62,8 @@ function TableValue({
   const index = multiple ? Number(line) - 1 : 0
   const row = rows?.[index]
   // La saisie du numéro de ligne ne parcourt jamais l'ensemble du tableau.
-  const options = useMemo(() => choices(row), [row])
+  const partial = isSqlPreview(cell, outputs[cell.id])
+  const options = useMemo(() => choices(row, partial), [row, partial])
   const current = options.find((option) => option.value === choice)
   const showLine = multiple && choice !== 'auto' && choice !== 'count'
   const value =
@@ -88,6 +90,8 @@ function TableValue({
         <DialogDescription>
           Après chaque calcul, la note reprendra le résultat de{' '}
           <span className="font-medium text-heading wrap-anywhere">{readable(cell.name)}</span>.
+          {partial &&
+            ' Seul l’aperçu est disponible ici. Pour obtenir le total, utilisez COUNT(*) dans une cellule DuckDB.'}
         </DialogDescription>
         <Select
           label="Valeur à insérer"

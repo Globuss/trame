@@ -20,6 +20,24 @@ function setup() {
 }
 
 describe('Version des données dans le formulaire SQL', () => {
+  it('compte la vue automatique entière et permet de relire une ancienne révision complète', () => {
+    const { props, output } = setup()
+    const table = { ...props.table, type: 'sql' as const, engine: 'duckdb' as const }
+    const sample = { ...output, view: true as const, revision: 3 }
+    props.registry.record({ ...table, view: true }, sample, [])
+    const render = (initialRevision?: number) =>
+      renderToStaticMarkup(
+        createElement(QueryDialog, { ...props, table, output: sample, initialRevision }),
+      )
+    const current = render()
+    expect(current).toContain('Le calcul porte sur toutes les lignes de la vue.')
+    expect(current).toContain('SELECT COUNT(*)')
+    expect(current).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
+    expect(current).not.toMatch(/Suivre la dernière version|VERSION AS OF|LIMIT/)
+    expect(render(1)).toContain('VERSION AS OF 1 AS t')
+    expect(render(3)).not.toContain('Créer et exécuter')
+  })
+
   it('propose de compter toutes les lignes de la vue DuckDB sans figer son aperçu', () => {
     const { props, output } = setup()
     const table = {
@@ -114,6 +132,8 @@ describe('Version des données dans le formulaire SQL', () => {
         renderToStaticMarkup(createElement(QueryDialog, { ...props, table, output, initialRevision }))
       const html = render()
       expect(html).toContain('Le calcul porte sur le fichier complet.')
+      expect(html).toContain('SELECT *')
+      expect(html).not.toContain('LIMIT')
       expect(html).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
       expect(html).toMatch(/<input [^>]+checked=""[^>]+value="duckdb"/)
       expect(html).not.toMatch(/Parquet|Suivre la dernière version|VERSION AS OF/)

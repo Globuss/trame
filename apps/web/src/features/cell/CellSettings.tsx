@@ -31,10 +31,10 @@ export function CellSettings({
   const [preferred, setEngine] = useState<SqlEngine>()
   const [asView, setAsView] = useState<boolean>()
   const view = asView ?? !!cell.view
-  const requiresDuckDB = doc.cells.some((c) => isSqlPreview(c) && deps.includes(c.id))
+  const requiresDuckDB = doc.cells.some((c) => isSqlPreview(c, results[c.id]) && deps.includes(c.id))
   const engine = requiresDuckDB ? 'duckdb' : (preferred ?? cell.engine ?? 'sqlite')
   const [config, setConfig] = useState(() => readConfig(cell))
-  const options = useMemo(() => eligibleSources(doc, cell), [doc, cell])
+  const options = useMemo(() => eligibleSources(doc, cell, results), [doc, cell, results])
   const chart = cell.type === 'chart'
   const sql = cell.type === 'sql'
   const note = cell.type === 'markdown'
@@ -48,7 +48,7 @@ export function CellSettings({
       }
       close={onClose}
       apply={() => {
-        if (chart && (!deps.length || !config.x || !config.y))
+        if (chart && (!options.some((c) => c.id === deps[0]) || !config.x || !config.y))
           throw new Error('Choisissez une source, un axe et une série numérique.')
         save({
           name: name.trim(),
@@ -78,8 +78,8 @@ export function CellSettings({
             config={config}
             setConfig={setConfig}
             options={options}
-            source={doc.cells.find((c) => c.id === deps[0])}
-            result={results[deps[0]]?.value}
+            source={options.find((c) => c.id === deps[0])}
+            result={requiresDuckDB ? undefined : results[deps[0]]?.value}
             setSource={(id) => setDeps(id ? [id] : [])}
           />
         )}
@@ -96,8 +96,8 @@ export function CellSettings({
           <span>
             <span className="block font-medium text-heading">Utiliser comme vue</span>
             <span className="mt-0.5 block text-cell text-subtle">
-              Écrivez un seul SELECT. Les cellules DuckDB liées liront toutes les lignes de la vue.
-              L’aperçu en affiche 50 au maximum.
+              Toujours afficher un aperçu de 50 lignes maximum, même pour les petits résultats. DuckDB
+              réexécute le SELECT à chaque lecture de la vue.
             </span>
           </span>
         </label>

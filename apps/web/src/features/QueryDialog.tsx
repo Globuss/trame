@@ -83,7 +83,10 @@ export function QueryDialog({
   create,
 }: QueryDialogProps) {
   const [revision, setRevision] = useState(initialRevision)
-  const preview = isSqlPreview(table)
+  // Une ancienne révision complète reste disponible même si le dernier calcul
+  // est désormais consultable sous forme de vue.
+  const view = table.view || (revision === undefined && output?.view)
+  const preview = view || isSqlPreview(table)
   const [engine, setEngine] = useState<SqlEngine>(table.engine ?? 'sqlite')
   const current = useMemo(
     () => (output?.revision && !output.stale && !output.error ? asTable(output.value) : null),
@@ -107,7 +110,7 @@ export function QueryDialog({
       close={close}
       body={
         'Une nouvelle cellule interrogera ' +
-        (table.view ? 'la vue' : 'le tableau') +
+        (view ? 'la vue' : 'le tableau') +
         ' « ' +
         table.name +
         ' ».'
@@ -117,7 +120,13 @@ export function QueryDialog({
         <SqlVersionField
           history={history}
           revision={revision}
-          latest={current && (current.length || output?.emptySchema) ? output?.revision : undefined}
+          latest={
+            output?.view
+              ? null
+              : current && (current.length || output?.emptySchema)
+                ? output?.revision
+                : undefined
+          }
           onChange={setRevision}
         />
       )}
@@ -127,7 +136,7 @@ export function QueryDialog({
           name={table.name}
           rows={rows}
           revision={revision}
-          preview={table.view ? 'view' : preview ? 'file' : undefined}
+          preview={view ? 'view' : preview ? 'file' : undefined}
           emptySchema={emptySchema}
           engine={emptySchema || preview ? 'duckdb' : engine}
           setEngine={setEngine}
@@ -220,7 +229,14 @@ function QueryForm({
             }}
             options={Object.entries(calculations).map(([key, title]) => ({
               value: key,
-              label: key === 'median' && engine !== 'duckdb' ? 'Médiane (DuckDB)' : title,
+              label:
+                key === 'rows' && engine === 'duckdb'
+                  ? filter
+                    ? 'Lignes filtrées'
+                    : 'Toutes les lignes'
+                  : key === 'median' && engine !== 'duckdb'
+                    ? 'Médiane (DuckDB)'
+                    : title,
               disabled:
                 (!measures.length && !['rows', 'count'].includes(key)) ||
                 (key === 'median' && engine !== 'duckdb'),
@@ -300,8 +316,10 @@ function QueryForm({
             {sql}
           </pre>
         )}
-        {(calculation === 'rows' || group) && (
-          <p className={ui.muted}>Affichage limité aux 100 premiers résultats.</p>
+        {engine === 'sqlite' && (calculation === 'rows' || group) && (
+          <p className={ui.muted}>
+            LIMIT 100 restreint aussi les calculs suivants aux 100 premières lignes.
+          </p>
         )}
       </div>
       <DialogFooter className={ui.queryFooter}>

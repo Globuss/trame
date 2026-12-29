@@ -1,6 +1,6 @@
 import { readable, columnLabels } from './labels'
 import { tableNumber } from './table/presentation'
-import { columnsOf } from '@/lib/sql-query'
+import { columnsOf, isSqlPreview } from '@/lib/sql-query'
 import { useState } from 'react'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { parseParameter, type Cell, type Notebook } from '@trame/domain'
@@ -40,6 +40,7 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
     )
   }
   const { value, mutation } = results[cell.id]
+  const preview = isSqlPreview(cell, results[cell.id])
   const rows = asTable(value)
   if (cell.type === 'chart' && rows?.length)
     return (
@@ -61,10 +62,13 @@ function Content({ cell, doc, results }: { cell: Cell; doc: Notebook; results: O
         <p>Aucun résultat.</p>
       ) : (
         <>
-          {(rows.length > 50 || keys.length > columns.length) && (
+          {(preview || rows.length > 50 || keys.length > columns.length) && (
             <p className="text-xs text-muted-foreground">
-              Cet extrait montre {Math.min(50, rows.length)} ligne{rows.length > 1 ? 's' : ''} sur{' '}
-              {rows.length} et {columns.length} colonne{columns.length > 1 ? 's' : ''} sur {keys.length}.
+              {preview ? 'Aperçu de la vue DuckDB' : 'Extrait du résultat'} ({Math.min(50, rows.length)}{' '}
+              ligne{rows.length > 1 ? 's' : ''}
+              {!preview && ' sur ' + rows.length}, {columns.length} colonne
+              {columns.length > 1 ? 's' : ''}
+              {keys.length > columns.length && ' sur ' + keys.length}).
             </p>
           )}
           <table className="w-full table-fixed text-left text-xs tabular-nums [&_tr]:break-inside-avoid [&_:is(td,th)]:border-b [&_:is(td,th)]:p-2 [&_:is(td,th)]:align-top">
