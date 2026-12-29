@@ -1,3 +1,4 @@
+import { isTableSchema, matchesTableSchema, type TableSchema } from './tables'
 import type { LinkedFileFormat } from './files'
 
 export type LakeChange = {
@@ -28,6 +29,7 @@ export type LakeResult = {
   snapshots?: LakeSnapshot[]
   total: number
   columns: string[]
+  schema?: TableSchema
   rows: Record<string, unknown>[]
   changed?: number
   truncated?: true
@@ -55,7 +57,7 @@ function isSnapshot(entry: unknown, version: number) {
 
 export function isLakeResult(data: unknown): data is LakeResult {
   if (!data || typeof data !== 'object') return false
-  const { version, versions, snapshots, total, columns, rows, changed, truncated } =
+  const { version, versions, snapshots, total, columns, rows, changed, truncated, schema } =
     data as Partial<LakeResult>
   return (
     positive(version) &&
@@ -74,6 +76,8 @@ export function isLakeResult(data: unknown): data is LakeResult {
     columns.every((name) => typeof name === 'string') &&
     Array.isArray(rows) &&
     rows.length <= 1000 &&
+    (schema === undefined ||
+      (isTableSchema(schema) && schema.format === 'duckdb' && matchesTableSchema(schema, rows))) &&
     (truncated === undefined ||
       (truncated === true && changed === undefined && rows.length > 0 && rows.length <= 50)) &&
     rows.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))

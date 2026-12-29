@@ -2,15 +2,33 @@ import { isValidCellName } from './identifiers'
 
 // Le fichier Parquet temporaire ne fait jamais partie de la réponse HTTP.
 export const MAX_RELATION_BYTES = 512 * 1024 ** 2
-export type RelationPlan = { name: string; source: string; inputs: Record<string, unknown> }
-export type TableColumn = { name: string; type: string }
+export type LakeRevision = { tableId: string; version: number }
+export type RelationPlan = {
+  name: string
+  source: string
+  inputs: Record<string, unknown>
+  /** Liaison de session publique. L'adaptateur HTTP résout seul la clé d'accès. */
+  lake?: LakeRevision & { alias: string; binding: string }
+}
+export type TableColumn = {
+  name: string
+  type: string
+  /** Propriété déclarée par le format de sortie, jamais déduite des valeurs. */
+  nullable?: boolean
+}
 export type TableSchema = {
   format: 'duckdb' | 'arrow' | 'json'
   columns: TableColumn[]
   /** Des colonnes manquent dans la description, indépendamment du nombre de lignes affichées. */
   truncated?: true
 }
-export type TableTransfer = { name: string; rows: number; bytes: number; schema: TableSchema }
+export type TableTransfer = {
+  name: string
+  rows: number
+  bytes: number
+  schema: TableSchema
+  lake?: LakeRevision
+}
 export const MAX_SCHEMA_COLUMNS = 128
 const maxBytes = 32 * 1024
 const encoder = new TextEncoder()
@@ -37,8 +55,8 @@ export function makeTableSchema(
   const columns: TableColumn[] = []
   const names = new Set<string>()
   let bytes = 64
-  for (const { name, type } of fields) {
-    const column = { name, type }
+  for (const { name, type, nullable } of fields) {
+    const column = { name, type, ...(typeof nullable === 'boolean' && { nullable }) }
     if (columns.length === MAX_SCHEMA_COLUMNS || names.has(name) || !validColumn(column))
       return { format, columns, truncated: true }
     bytes += encoder.encode(JSON.stringify(column)).byteLength + 1
@@ -69,7 +87,8 @@ export function isTableSchema(raw: unknown): raw is TableSchema {
   for (const column of columns) {
     if (
       !object(column) ||
-      Object.keys(column).length !== 2 ||
+      Object.keys(column).length !== (column.nullable === undefined ? 2 : 3) ||
+      (column.nullable !== undefined && typeof column.nullable !== 'boolean') ||
       typeof column.name !== 'string' ||
       typeof column.type !== 'string' ||
       !validColumn({ name: column.name, type: column.type }) ||
@@ -99,9 +118,26 @@ export function matchesTableSchema(schema: TableSchema, rows: unknown) {
   )
 }
 
+export function isLakeRevision(raw: unknown): raw is LakeRevision {
+  return (
+    object(raw) &&
+    Object.keys(raw).length === 2 &&
+    typeof raw.tableId === 'string' &&
+    /^[a-f0-9]{64}$/.test(raw.tableId) &&
+    typeof raw.version === 'number' &&
+    Number.isSafeInteger(raw.version) &&
+    raw.version > 0
+  )
+}
+
 export function isTableTransfer(raw: unknown): raw is TableTransfer {
-  if (!object(raw) || Object.keys(raw).length !== 4) return false
-  const { name, rows, bytes, schema } = raw
+  if (!object(raw)) return false
+  const { name, rows, bytes, schema, lake } = raw
+  if (
+    Object.keys(raw).length !== (lake === undefined ? 4 : 5) ||
+    (lake !== undefined && !isLakeRevision(lake))
+  )
+    return false
   return (
     isValidCellName(name) &&
     typeof rows === 'number' &&

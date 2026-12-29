@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isLakeResult } from './lake'
 import {
   isTableSchema,
   isTableTransfer,
@@ -53,6 +54,47 @@ describe('Schéma public de table', () => {
     expect(isTableSchema({ ...schema, columns: [column, column] })).toBe(false)
     expect(isTableSchema({ ...schema, columns: [] })).toBe(false)
     expect(isTableSchema(makeTableSchema('json', [{ name: '', type: 'STRING' }]))).toBe(true)
+  })
+
+  it('distingue le schéma de la projection des colonnes de la source DuckLake', () => {
+    const result = {
+      version: 2,
+      versions: [2, 1],
+      total: 42,
+      columns: ['prix'],
+      rows: [{ montant: 2 }],
+      schema,
+    }
+    expect(isLakeResult(result)).toBe(true)
+    expect(isLakeResult({ ...result, rows: [{ prix: 2 }] })).toBe(false)
+    expect(isLakeResult({ ...result, schema: { ...schema, format: 'arrow' } })).toBe(false)
+    expect(isLakeResult({ ...result, rows: [] })).toBe(true)
+    expect(isLakeResult({ ...result, schema: undefined })).toBe(true)
+  })
+
+  it('ne reçoit que l’identité publique et le numéro exact d’un instantané', () => {
+    const receipt = { name: 'ventes', schema, rows: 42, bytes: 1024 }
+    const lake = { tableId: 'a'.repeat(64), version: 1 }
+    expect(isTableTransfer({ ...receipt, lake })).toBe(true)
+    for (const invalid of [
+      { ...lake, version: 0 },
+      { ...lake, version: 1.5 },
+      { ...lake, id: 'privé' },
+      { ...lake, tableId: 'invalide' },
+      null,
+    ])
+      expect(isTableTransfer({ ...receipt, lake: invalid })).toBe(false)
+  })
+
+  it('distingue les trois états de nullabilité sans accepter de métadonnée libre', () => {
+    const columns = [
+      { name: 'a', type: 'INT64', nullable: false },
+      { name: 'b', type: 'UTF8', nullable: true },
+      column,
+    ]
+    expect(makeTableSchema('arrow', columns).columns).toEqual(columns)
+    expect(isTableSchema({ format: 'arrow', columns })).toBe(true)
+    expect(isTableSchema({ format: 'arrow', columns: [{ ...column, nullable: 'yes' }] })).toBe(false)
   })
 
   it('exige un reçu DuckDB avec taille et nombre de lignes entiers', () => {
