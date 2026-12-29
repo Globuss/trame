@@ -1,7 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { defaultParameter, type Cell } from '@trame/domain'
+import { defaultParameter, linkedFormat, type Cell } from '@trame/domain'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Session, type Output } from '@/lib/session'
 import { blank, makeCell } from '@/lib/templates'
@@ -25,40 +26,41 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
   const session = new Session(blank('Carnet', [cell]), false, { run: vi.fn(), dispose: vi.fn() })
   const state = session.snapshot()
   const noop = () => {}
-  return renderToStaticMarkup(
-    createElement(
-      TooltipProvider,
-      null,
-      createElement(CellView, {
-        cell,
-        index: 0,
-        links: indexCells(state.doc.cells),
-        doc: state.doc,
-        results: output ? { [cell.id]: output } : {},
-        execution: 'idle',
-        isolated: false,
-        session,
-        reading,
-        autoFocus,
-        jump: noop,
-        convert: noop,
-        onNext: noop,
-        upload: noop,
-        run: noop,
-        refreshLinked: noop,
-        trace: noop,
-        assist: noop,
-        duplicate: noop,
-        remove: noop,
-        replace: noop,
-        onChart: noop,
-        onSql: noop,
-        copyRows: noop,
-        explore: noop,
-        insertCall: noop,
-      }),
-    ),
+  const tree = createElement(
+    TooltipProvider,
+    null,
+    createElement(CellView, {
+      cell,
+      index: 0,
+      links: indexCells(state.doc.cells),
+      doc: state.doc,
+      results: output ? { [cell.id]: output } : {},
+      execution: 'idle',
+      isolated: false,
+      session,
+      reading,
+      autoFocus,
+      jump: noop,
+      convert: noop,
+      onNext: noop,
+      upload: noop,
+      run: noop,
+      refreshLinked: noop,
+      trace: noop,
+      assist: noop,
+      duplicate: noop,
+      remove: noop,
+      replace: noop,
+      onChart: noop,
+      onSql: noop,
+      copyRows: noop,
+      explore: noop,
+      insertCall: noop,
+    }),
   )
+  if (!linkedFormat(cell) || !output) return renderToStaticMarkup(tree)
+  vi.spyOn(session, 'hasFile').mockReturnValue(true)
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, tree))
 }
 
 it('propose le formatage en édition sur les cellules de code uniquement', () => {
@@ -80,7 +82,7 @@ describe('Vues DuckDB', () => {
     const output: Output = { value, view: true, ms: 14, stdout: '' }
     const html = render(query, false, output)
     expect(html).toContain('Aperçu automatique')
-    expect(html).toContain('DuckDB recalcule la requête à la demande sur toutes les lignes.')
+    expect(html).toContain('Les calculs SQL relisent toutes les lignes à la demande.')
     expect(html).toContain('Interroger en SQL')
     expect(html).toContain('Trier l’aperçu')
     expect(html).toContain('1 à 6 sur 50 dans l’aperçu')
@@ -128,15 +130,15 @@ describe('Vues DuckDB', () => {
     const output: Output = { value: [{ numero_voie: 34 }], view: true, ms: 12, stdout: '' }
     const html = render(view, false, output)
     expect(html).toContain('Vue SQL')
-    expect(html).toContain('Aperçu de la vue limité à 50 lignes')
-    expect(html).toMatch(/SELECT COUNT\(\*\) FROM.*@mutations/)
+    expect(html).toContain('Aperçu de la vue.')
+    expect(html).toContain('« Interroger en SQL » puis « Nombre de lignes »')
     expect(html).toContain('Interroger en SQL')
     expect(html).not.toContain('Créer un graphique')
     const reading = render(view, true, output)
-    expect(reading).toContain('Aperçu de la vue limité à 50 lignes')
+    expect(reading).toContain('Aperçu de la vue.')
     expect(reading).not.toMatch(/Interroger en SQL|@mutations|SELECT 1/)
     const previous = render(query, false, { ...output, stale: true })
-    expect(previous).toContain('Aperçu de la vue limité à 50 lignes')
+    expect(previous).toContain('Aperçu de la vue.')
     expect(previous).not.toContain('Interroger en SQL')
   })
 
@@ -258,6 +260,7 @@ describe('Afficher une cellule sans exposer de code en lecture', () => {
     const source = { ...table, type: 'data' as const, source: '[{"Nature":"L"}]' }
     const grid = render(source, false, output)
     expect(grid).toContain('LOL')
+    expect(grid).toContain('pour cette session')
     expect(grid).toContain('Voir les versions de cultures, version 5')
     expect(grid).toContain('rétablit ses données d’origine')
     expect(grid).toContain('« Tout exécuter » rejoue ensuite les écritures')
@@ -298,6 +301,9 @@ describe('Afficher une cellule sans exposer de code en lecture', () => {
     const html = render(cell, false)
     expect(html).toContain('Relier un fichier ' + delimited.toUpperCase() + ' pour ventes')
     expect(html).not.toMatch(/Parquet|Modifier les données JSON/)
+    const linked = render(cell, false, { ms: 1, stdout: '', value: [{ id: 1 }] })
+    expect(linked).toContain('Fichier lié.')
+    expect(linked).toContain('Reliez-le à chaque réouverture')
   })
 
   it('réserve la configuration du graphique vide à l’édition', () => {
@@ -313,6 +319,7 @@ describe('Afficher une cellule sans exposer de code en lecture', () => {
     expect(html.match(/aria-label="Options de ventes"/g)).toHaveLength(1)
     expect(html).toContain('aria-label="Configurer ventes"')
     expect(html).toContain('aria-label="Affichage de ventes"')
+    expect(html).toContain('dans le carnet')
     expect(html).toContain('>CA 2026</span>')
     expect(html).toContain('title="ca_2026"')
     expect(html).toContain('aria-label="Modifier ca_2026, valeur 84"')

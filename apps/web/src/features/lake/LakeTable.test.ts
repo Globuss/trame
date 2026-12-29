@@ -55,7 +55,9 @@ function renderSource(bound: boolean, enabled: boolean, reading = false, missing
 
 describe('Copie DuckLake liée au carnet', () => {
   it('propose la copie uniquement pour un fichier et un serveur compatibles en édition', () => {
-    expect(renderSource(false, true)).toContain('Versionner')
+    const html = renderSource(false, true)
+    expect(html).toContain('Conserver une copie')
+    expect(html).toContain('après fermeture')
     expect(renderSource(false, false)).toBe('')
     expect(renderSource(false, true, false, true)).toBe('')
     expect(renderSource(true, true, true)).toBe('')
@@ -63,13 +65,14 @@ describe('Copie DuckLake liée au carnet', () => {
 
   it('retrouve la copie après réouverture sans relier le fichier ni interroger la table', () => {
     const html = renderSource(true, true, false, true)
-    expect(html).toContain('Ouvrir la table')
+    expect(html).toContain('Ouvrir la copie')
+    expect(html).toContain('serveur local')
     expect(html).toContain('aria-expanded="false"')
-    expect(html).not.toContain('Versionner')
+    expect(html).not.toContain('Conserver une copie')
   })
 
   it('conserve le point d’accès à une copie quand le serveur a redémarré sans DuckLake', () => {
-    expect(renderSource(true, false, false, true)).toContain('Ouvrir la table')
+    expect(renderSource(true, false, false, true)).toContain('Ouvrir la copie')
   })
 })
 

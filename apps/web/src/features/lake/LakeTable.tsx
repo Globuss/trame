@@ -45,15 +45,15 @@ function LakePanel({ binding, view }: { binding: string; view: LakeSource }) {
           onClick={state.toggle}
         >
           <Database />
-          {open ? 'Replier' : bound ? 'Ouvrir la table' : 'Versionner'}
+          {open ? 'Replier' : bound ? 'Ouvrir la copie' : 'Conserver une copie'}
           <ChevronRight className="group-aria-expanded/lake:rotate-90 motion-safe:transition-transform motion-safe:duration-150" />
         </Button>
         <span role="status" className="text-xs text-subtle">
           {busy
             ? 'Traitement de la table en cours…'
             : bound
-              ? 'Copie locale DuckLake'
-              : 'Conserver les versions du fichier complet'}
+              ? 'Historique de la copie sur le serveur local'
+              : 'Retrouver les données et leurs versions après fermeture'}
         </span>
       </div>
       <Disclosure open={open} id={id}>
@@ -81,9 +81,9 @@ function LakePanel({ binding, view }: { binding: string; view: LakeSource }) {
           ) : !bound && file && format ? (
             <div className="space-y-2 px-4">
               <p className={ui.muted}>
-                Le serveur local reçoit le fichier complet et conserve la table DuckLake et ses versions
-                jusqu’à leur suppression. Le fichier original reste intact. Enregistrez le carnet dans ce
-                navigateur pour retrouver la copie après fermeture.
+                Le serveur local garde une copie du fichier complet et ses versions jusqu’à leur
+                suppression. Les cellules SQL continuent de lire le fichier original. Enregistrez le
+                carnet dans ce navigateur pour retrouver la copie.
               </p>
               {file.size > MAX_LAKE_FILE ? (
                 <p className="text-warning">La copie est limitée à 512 Mio par fichier.</p>

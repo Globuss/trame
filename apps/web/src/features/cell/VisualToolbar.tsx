@@ -52,7 +52,10 @@ export function VisualToolbar({ view, modes, dimensions }: Props) {
           <span className="text-caption text-subtle">{metric}</span>
         )}
         {dimensions && (
-          <span className="text-cell text-muted-foreground tabular-nums">{dimensions}</span>
+          <span className="text-cell text-muted-foreground tabular-nums">
+            {dimensions}
+            {cell.type === 'data' && !view.out?.mutation && ' dans le carnet'}
+          </span>
         )}
       </div>
       <div className="ml-auto flex min-w-0 items-center gap-2 @max-[400px]:gap-1">

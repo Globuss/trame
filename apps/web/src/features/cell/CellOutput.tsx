@@ -89,32 +89,25 @@ export function CellOutput({
     return (
       <>
         {format && ready && (
-          <p className={ui.muted + ' ' + 'px-4 py-2'}>
-            Aperçu de 50 lignes maximum. DuckDB interroge le fichier complet.{' '}
-            {view.isolated
-              ? 'Le serveur local reçoit le fichier complet dès l’aperçu.'
-              : 'Le fichier reste lié à cet onglet.'}
+          <p className={ui.muted + ' px-4 py-2'}>
+            <span className="font-medium text-heading">Fichier lié.</span> Les calculs utilisent tout le
+            fichier.{' '}
+            {!reading &&
+              (view.isolated
+                ? 'Le serveur local le reçoit dès l’aperçu.'
+                : 'Reliez-le à chaque réouverture du carnet.')}
           </p>
         )}
-        {out.view && !cell.view && ready ? (
+        {(out.view || (cell.view && ready)) && (
           <p className="border-t px-4 py-2 text-cell wrap-anywhere text-subtle">
-            <span className="font-medium text-heading">Aperçu automatique.</span> DuckDB recalcule la
-            requête à la demande sur toutes les lignes.
+            <span className="font-medium text-heading">
+              {!cell.view && ready ? 'Aperçu automatique.' : 'Aperçu de la vue.'}
+            </span>{' '}
+            {ready && 'Les calculs SQL relisent toutes les lignes à la demande.'}
+            {ready &&
+              !reading &&
+              ' Pour les compter, choisissez « Interroger en SQL » puis « Nombre de lignes ».'}
           </p>
-        ) : (
-          (out.view || (cell.view && ready)) && (
-            <p className="border-t px-4 py-2 text-cell wrap-anywhere text-subtle">
-              Aperçu de la vue limité à 50 lignes.
-              {!reading && ready && (
-                <>
-                  {' '}
-                  Pour compter toutes les lignes dans une autre cellule SQL, tapez{' '}
-                  <code className="text-heading">SELECT COUNT(*) FROM</code> puis choisissez{' '}
-                  <code className="text-heading">@{cell.name}</code> dans les suggestions.
-                </>
-              )}
-            </p>
-          )
         )}
         <RenderedOutput
           output={out}
@@ -148,9 +141,9 @@ export function CellOutput({
               </Button>
             )}
             <span className="wrap-anywhere">
-              Table modifiée par <code className="text-heading">{mutation.writerName}</code>. Relancer
-              cette source rétablit ses données d’origine. « Tout exécuter » rejoue ensuite les
-              écritures.
+              Table modifiée par <code className="text-heading">{mutation.writerName}</code> pour cette
+              session. Relancer cette source rétablit ses données d’origine. « Tout exécuter » rejoue
+              ensuite les écritures.
             </span>
           </div>
         )}

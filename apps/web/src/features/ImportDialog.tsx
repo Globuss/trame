@@ -164,11 +164,11 @@ export function ImportDialog({
               <Summary className="text-heading">Formats et limites</Summary>
               {!format && (
                 <>
-                  <h3>Tableaux intégrés</h3>
+                  <h3>Tableaux inclus dans le carnet</h3>
                   <p>
                     CSV, TSV, Excel (.xlsx), JSON, JSON Lines (.jsonl ou .ndjson) et GeoJSON jusqu’à 5
-                    Mio. Vérifiez la ligne des titres dans l’aperçu Excel. Chaque tableau converti peut
-                    occuper jusqu’à 2 Mio. Utilisez « Interroger en SQL » pour filtrer les lignes.
+                    Mio. Chaque tableau converti peut occuper jusqu’à 2 Mio. Ses lignes sont enregistrées
+                    et exportées avec le carnet. Pour Excel, vérifiez la ligne des titres dans l’aperçu.
                   </p>
                   <h3>GeoJSON et SQLite</h3>
                   <p>
