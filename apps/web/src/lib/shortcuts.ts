@@ -19,6 +19,7 @@ export const bindings = {
   refresh: 'Mod-Shift-Enter',
   cell: 'Shift-Enter',
   insert: 'Alt-Enter',
+  format: 'Alt-Shift-f',
   bold: 'Mod-b',
   italic: 'Mod-i',
   link: 'Mod-Shift-k',
@@ -54,6 +55,19 @@ type KeyPress = Pick<
   KeyboardEvent,
   'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'isComposing' | 'defaultPrevented'
 >
+
+export function isFormatShortcut(event: KeyPress & { code: string }) {
+  // Sur Mac, Option + Maj + F peut produire un caractère spécial dans event.key.
+  return (
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    event.altKey &&
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    (event.code === 'KeyF' || event.key.toLowerCase() === 'f')
+  )
+}
 
 export function globalShortcut(event: KeyPress, mac = apple) {
   if (

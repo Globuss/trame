@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useSourceFormat } from '@/format/useSourceFormat'
 import type { Cell, CellType, Notebook } from '@trame/domain'
 import type { Output, Session } from '@/lib/session'
 import { cellCommands } from './commands'
@@ -71,6 +72,12 @@ export function useCellView({
   const settings = useCellSettings(cell.type === 'parameter' && autoFocus, reading)
   const [collapsed, collapse] = useState(false)
   const [editing, edit] = useState(cell.type === 'markdown' && !cell.source)
+  const applyFormat = useRef<((text: string) => void) | null>(null)
+  const formatting = useSourceFormat(
+    cell,
+    reading || collapsed || execution !== 'idle' || (cell.type === 'data' && !editing),
+    (text) => applyFormat.current?.(text),
+  )
   const hasData = !!cell.source.trim() || session.hasFile(cell.id)
   const executing = execution === 'running'
   const consumers = links.consumers.get(cell.id) ?? []
@@ -93,6 +100,8 @@ export function useCellView({
     editing,
     collapsed,
     settings,
+    formatting,
+    applyFormat,
     hasData,
     executing,
     inputs,

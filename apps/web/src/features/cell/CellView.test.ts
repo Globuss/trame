@@ -60,6 +60,16 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
   )
 }
 
+it('propose le formatage en édition sur les cellules de code uniquement', () => {
+  const sql = makeCell('sql', 'total', 'SELECT 1')
+  const markup = render(sql, false)
+  expect(markup).toContain('aria-label="Formater total"')
+  expect(markup).toContain('aria-keyshortcuts="Alt+Shift+F"')
+  expect(render(sql, true)).not.toContain('Formater total')
+  expect(render(makeCell('markdown', 'note', ''), false)).not.toContain('Formater note')
+  expect(render(makeCell('data', 'ventes', '[]'), false)).not.toContain('Formater ventes')
+})
+
 describe('Diagnostic de calcul', () => {
   const cell = makeCell('rust', 'simulation', '')
   const output = {

@@ -13,6 +13,20 @@ function setup(...cells: Cell[]) {
   return { kernel, session, cell, commands }
 }
 
+it('annule le formatage indépendamment des frappes voisines et sans lancer de calcul', () => {
+  const { commands, cell, kernel, session } = setup(makeCell('python', 'prix', ''))
+  commands().update('x=2')
+  commands().update('x = 2', true)
+  commands().update('x = 20')
+  session.undo()
+  expect(cell().source).toBe('x = 2')
+  session.undo()
+  expect(cell().source).toBe('x=2')
+  session.undo(true)
+  expect(cell().source).toBe('x = 2')
+  expect(kernel.run).not.toHaveBeenCalled()
+})
+
 describe('Relier les entrées du carnet', () => {
   it('choisit DuckDB quand une complétion lie la cible d’un UPDATE', () => {
     const table = makeCell('data', 'ventes', '[]')

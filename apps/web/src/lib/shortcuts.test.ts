@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ariaShortcut, globalShortcut, isApplePlatform, shortcutText } from './shortcuts'
+import {
+  ariaShortcut,
+  globalShortcut,
+  isApplePlatform,
+  isFormatShortcut,
+  shortcutText,
+} from './shortcuts'
 
 const command = {
   key: 'k',
@@ -12,6 +18,17 @@ const command = {
 }
 
 describe('Raccourcis du carnet', () => {
+  it('reconnaît le formatage même si Option modifie le caractère produit sur Mac', () => {
+    const keys = { ...command, altKey: true, shiftKey: true, metaKey: false, code: 'KeyF', key: 'F' }
+    expect(shortcutText('format', true)).toBe('⌥ ⇧ F')
+    expect(shortcutText('format', false)).toBe('Alt + Maj + F')
+    expect(ariaShortcut('format')).toBe('Alt+Shift+F')
+    expect(isFormatShortcut(keys)).toBe(true)
+    expect(isFormatShortcut({ ...keys, key: 'Ï' })).toBe(true)
+    expect(isFormatShortcut({ ...keys, isComposing: true })).toBe(false)
+    expect(isFormatShortcut({ ...keys, altKey: false })).toBe(false)
+    expect(globalShortcut(keys, false)).toBeUndefined()
+  })
   it.each(['MacIntel', 'macOS', 'iPad', 'iPhone'])('reconnaît le clavier Apple %s', (platform) => {
     expect(isApplePlatform(platform)).toBe(true)
   })

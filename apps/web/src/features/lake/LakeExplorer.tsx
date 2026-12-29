@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Copy, Play, RefreshCw, Replace } from 'lucide-react'
+import { Copy, RefreshCw, Replace } from 'lucide-react'
+import { LakeQueryForm } from './LakeQueryForm'
 import type { LakeResult } from '@trame/execution-contract'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -87,7 +88,7 @@ export function LakeExplorer({ state, snapshot, name, copy }: Props) {
           <ReplaceForm key={version} table={table} state={state} />
         </Disclosure>
         <Disclosure open={!editing}>
-          <QueryForm version={version} state={state} initial={query} />
+          <LakeQueryForm version={version} state={state} initial={query} />
         </Disclosure>
       </div>
       <div className="min-w-0">
@@ -112,40 +113,6 @@ export function LakeExplorer({ state, snapshot, name, copy }: Props) {
         </div>
       )}
     </>
-  )
-}
-
-function QueryForm({ version, state, initial }: { version: number; state: Controls; initial?: string }) {
-  const [sql, setSql] = useState(initial ?? 'SELECT count(*) AS total FROM donnees')
-  const query = sql.trim()
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (query && !state.busy) state.read(version, query)
-      }}
-    >
-      <label className={ui.formField}>
-        Interroger la copie en SQL
-        <textarea
-          className="mt-1.5 block min-h-17 w-full resize-y rounded-md border border-input bg-editor p-2.5 font-mono text-ui font-normal text-heading"
-          spellCheck={false}
-          maxLength={16384}
-          disabled={state.busy}
-          value={sql}
-          onChange={(event) => setSql(event.target.value)}
-        />
-      </label>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" type="submit" disabled={!query || state.busy}>
-          <Play /> Exécuter
-        </Button>
-        <span className="text-xs text-subtle">
-          Une requête SELECT sur <code>donnees</code>, jusqu’à 1 000 lignes.
-        </span>
-      </div>
-    </form>
   )
 }
 

@@ -419,7 +419,7 @@ export class Session {
     }
     return results
   }
-  dispatch(cmd: Command) {
+  dispatch(cmd: Command, { separateUndo = false } = {}) {
     const { doc, running } = this.state
     if (cmd.type === 'cover' && cmd.cover === doc.cover) return
     if (cmd.type === 'rename' && cmd.title === doc.title) return
@@ -436,7 +436,8 @@ export class Session {
       this.stop()
       this.detachMissing(notebook)
     }
-    const merge = cmd.type === 'update' && field === 'source' ? cmd.id : ''
+    const sourceId = cmd.type === 'update' && field === 'source' ? cmd.id : ''
+    const merge = separateUndo ? '' : sourceId
     const coalesce = merge !== '' && merge === this.mergeKey && performance.now() - this.mergeAt < 600
     if (!coalesce) {
       this.undoStack.push({ doc, type: cmd.type })
@@ -448,7 +449,7 @@ export class Session {
     let ids = event.invalidated
     // Une requête figée conserve sa sortie si la source est modifiée ou désactivée,
     // tandis qu'un renommage ou une suppression doit invalider le lien.
-    const change = merge || (field === 'disabled' && toggle?.id)
+    const change = sourceId || (field === 'disabled' && toggle?.id)
     if (
       ids.length > 1 &&
       change &&

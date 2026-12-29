@@ -36,6 +36,8 @@ export function CellEditor({ view }: { view: CellViewState }) {
           onJump={actions.jump}
           onNext={next}
           onChange={update}
+          applyFormat={view.applyFormat}
+          onFormat={view.formatting.supported ? view.formatting.format : undefined}
           onImage={actions.attachImage}
           onRun={isMd ? finishEditing : run}
           autoFocus={autoFocus || (editing && !!cell.source)}

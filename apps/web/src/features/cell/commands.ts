@@ -19,16 +19,16 @@ export function cellCommands(
 ) {
   const preview = () => !blocked && session.previewChart(cell.id).catch(reportError)
 
-  function send(command: Command) {
+  function send(command: Command, separateUndo = false) {
     try {
-      session.dispatch(command)
+      session.dispatch(command, { separateUndo })
     } catch (error) {
       reportError(error)
     }
   }
 
-  function update(source: string) {
-    if (source !== cell.source) send({ type: 'update', id: cell.id, patch: { source } })
+  function update(source: string, separateUndo = false) {
+    if (source !== cell.source) send({ type: 'update', id: cell.id, patch: { source } }, separateUndo)
   }
 
   function attachImage(source: string, images: NonNullable<Cell['images']>) {

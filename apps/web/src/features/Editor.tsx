@@ -1,5 +1,6 @@
-import { ariaShortcut, bindings } from '@/lib/shortcuts'
-import CodeMirror from '@uiw/react-codemirror'
+import { ariaShortcut, bindings, isFormatShortcut } from '@/lib/shortcuts'
+import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
+import { isolateHistory } from '@codemirror/commands'
 import { python } from '@codemirror/lang-python'
 import { sql, SQLite } from '@codemirror/lang-sql'
 import { javascript } from '@codemirror/lang-javascript'
@@ -17,10 +18,10 @@ import {
   type CompletionSource,
 } from '@codemirror/autocomplete'
 import { EditorState, Prec } from '@codemirror/state'
-import { EditorView, keymap, tooltips } from '@codemirror/view'
+import { EditorView, keymap, tooltips, type ViewUpdate } from '@codemirror/view'
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { tags as t } from '@lezer/highlight'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { ArrowRightLeft, Table2, X } from 'lucide-react'
 import {
   linkedLabel,
@@ -101,7 +102,9 @@ type Props = {
   outputs?: Record<string, Output>
   sqlVersions?: Pick<Session, 'registry' | 'sqlHistory'>
   queryKernel?: Session['queryKernel']
-  onChange: (source: string) => void
+  onChange: (source: string, separateUndo?: boolean) => void
+  onFormat?: () => void
+  applyFormat?: Ref<(text: string) => void>
   onImage?: AttachImage
   onRun: () => void
   onNext: () => void
@@ -419,6 +422,24 @@ export default function Editor(props: Props) {
   const { cell, autoFocus, autoDetect, onCommand, onConvert } = props
   const latest = useRef(props)
   latest.current = props
+  const editor = useRef<ReactCodeMirrorRef>(null)
+  useImperativeHandle(
+    props.applyFormat,
+    () => (text) => {
+      const view = editor.current?.view
+      if (!view || view.composing || view.state.doc.toString() !== latest.current.cell.source) return
+      closeCompletion(view)
+      const { doc, selection } = view.state
+      const head = selection.main.head
+      view.dispatch({
+        changes: { from: 0, to: doc.length, insert: text },
+        selection: { anchor: head === doc.length ? text.length : Math.min(head, text.length) },
+        annotations: isolateHistory.of('full'),
+        userEvent: 'input.format',
+      })
+    },
+    [],
+  )
   const markdown = cell.type === 'markdown'
   const tools = useNoteTools(cell, props.doc, props.outputs, props.onImage)
   const noteExtension = tools.extension
@@ -429,11 +450,14 @@ export default function Editor(props: Props) {
   )
   const kind = suggestion?.kind === 'code' ? suggestion.languages.join('-') : suggestion?.kind
   const changed = useCallback(
-    (source: string) => {
+    (source: string, update: ViewUpdate) => {
       if (!source) dismiss('')
       const restored = tools.history.restore(source, latest.current.cell.images)
       if (restored && latest.current.onImage) return latest.current.onImage(source, restored)
-      latest.current.onChange(source)
+      latest.current.onChange(
+        source,
+        update.transactions.some((t) => t.isUserEvent('input.format')),
+      )
     },
     [tools.history],
   )
@@ -467,11 +491,20 @@ export default function Editor(props: Props) {
           ariaShortcut('cell'),
           ariaShortcut('insert'),
           ariaShortcut('completion'),
+          ...(current().onFormat ? [ariaShortcut('format')] : []),
           ...(symbols.length ? [ariaShortcut('source')] : []),
         ].join(' '),
         spellcheck: 'false',
       }),
       shortcuts(current),
+      EditorView.domEventHandlers({
+        keydown(event) {
+          const format = current().onFormat
+          if (!format || !isFormatShortcut(event)) return false
+          format()
+          return true
+        },
+      }),
       noteExtension,
       tooltips({ parent: document.body }),
       autocompletion({
@@ -488,6 +521,7 @@ export default function Editor(props: Props) {
     <>
       {tools.toolbar}
       <CodeMirror
+        ref={editor}
         key={cell.id + cell.type}
         value={cell.source}
         onChange={changed}

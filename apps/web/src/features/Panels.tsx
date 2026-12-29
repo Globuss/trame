@@ -253,6 +253,7 @@ const shortcuts = [
   ['cell', 'Exécuter la cellule ou terminer la note'],
   ['insert', 'Insérer une note juste après la cellule'],
   ['completion', 'Afficher les suggestions'],
+  ['format', 'Formater le code de la cellule'],
   ['source', 'Aller à la cellule source de la référence sous le curseur'],
   ['find', 'Rechercher et remplacer dans les notes et le code'],
   ['run', 'Tout exécuter ou actualiser en mode Application'],

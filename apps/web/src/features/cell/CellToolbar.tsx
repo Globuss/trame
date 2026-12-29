@@ -10,6 +10,7 @@ import {
   Eye,
   GitFork,
   LoaderCircle,
+  IndentIncrease,
   Play,
   Settings2,
   Square,
@@ -102,6 +103,22 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
               {out.ms > 0 ? out.ms + ' ms' : '< 1 ms'}
             </span>
           )
+        )}
+        {view.formatting.supported && !collapsed && (!isData || editing) && (
+          <IconButton
+            label={'Formater ' + cell.name}
+            shortcut="format"
+            className="@min-[680px]:w-auto! @min-[680px]:gap-1.5 @min-[680px]:px-2"
+            disabled={!view.formatting.available}
+            onClick={view.formatting.format}
+          >
+            {view.formatting.busy ? (
+              <LoaderCircle className="motion-safe:animate-spin" />
+            ) : (
+              <IndentIncrease />
+            )}
+            <span className="text-xs @max-[680px]:hidden">Formater</span>
+          </IconButton>
         )}
         {isChart && (
           <div

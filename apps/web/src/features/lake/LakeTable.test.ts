@@ -103,6 +103,8 @@ describe('Lecture des versions DuckLake', () => {
     expect(html).toContain('1 ligne modifiée dans la version 4')
     expect(html).toMatch(/5\s242\s879 lignes au total/)
     expect(html).toContain('Remplacer une valeur')
+    expect(html).toContain('Formater')
+    expect(html).toContain('aria-keyshortcuts="Alt+Shift+F"')
     expect(html).not.toContain('Copier dans le carnet')
     const result = renderRows(current, 'SELECT * FROM donnees LIMIT 1')
     expect(result).toContain('Copier dans le carnet')

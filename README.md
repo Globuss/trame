@@ -132,6 +132,12 @@ En haut du carnet, choisir **Édition**, **Lecture** ou **Application**. Sur un 
 
 Pour partir d’une page vide, créer un carnet puis coller directement les lignes de [ventes.csv](./exemples/ventes.csv) avec les titres. Accepter **Importer le tableau** puis choisir **Graphique** sous le tableau. La première série totalise 120 000. Cliquer sur le nom du graphique pour choisir les axes, l’unité et la série de comparaison. Dans les réglages du graphique, choisir la somme, la moyenne, la dernière valeur dans l’ordre des lignes ou aucun indicateur. Les deux séries utilisent le même calcul.
 
+### Formater une cellule
+
+En édition, cliquer sur **Formater** ou utiliser **Option + Maj + F** sur Mac et **Alt + Maj + F** sur Windows ou Linux. Le formatage concerne la cellule entière en SQL, Python, Rust, JavaScript, TypeScript ou JSON. Pour un tableau intégré, ouvrir **Modifier les données JSON**. Le même bouton est disponible dans la requête SQL d’une copie DuckLake.
+
+Le formatage s’effectue dans le navigateur, sans exécuter le code. Une modification marque les résultats concernés **À relancer**. **Annuler** restaure le texte précédent en une étape. Si vous continuez à écrire pendant le formatage, Trame conserve votre saisie.
+
 ## Du fichier à la requête
 
 1. Importer [ventes.csv](./exemples/ventes.csv) dans un nouveau carnet. On peut aussi déposer un classeur `.xlsx` et choisir une feuille. La première ligne fournit les titres de colonnes. Trame donne au tableau un nom unique utilisable dans les autres cellules.
