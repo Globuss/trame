@@ -181,7 +181,12 @@ async function query(
   return { value, stdout: '' }
 }
 
-async function configure(db: AsyncDuckDB, conn: AsyncDuckDBConnection, files: Record<string, File>) {
+async function configure(
+  db: AsyncDuckDB,
+  conn: AsyncDuckDBConnection,
+  files: Record<string, File>,
+  source: string,
+) {
   await conn.query(`
     SET threads = 1;
     SET memory_limit = '192MB';
@@ -195,9 +200,15 @@ async function configure(db: AsyncDuckDB, conn: AsyncDuckDBConnection, files: Re
     const format = linkedFileFormat(file.name)
     return { name, file, format, path: '_trame_file_' + index + '.' + format }
   })
-  if (entries.some(({ format }) => format === 'parquet')) {
+  // Ce test décide seulement du préchargement. Ni le nom de l'extension ni
+  // l'adresse du dépôt ne proviennent du SQL. DuckDB vérifie les signatures.
+  const parquet = entries.some(({ format }) => format === 'parquet')
+  const json = /\bjson_(?:de)?serialize_sql\b/i.test(source)
+  if (parquet || json) {
     const repository = new URL(assets, self.location.origin).href
-    await conn.query('SET custom_extension_repository = ' + literal(repository) + '; LOAD parquet')
+    await conn.query('SET custom_extension_repository = ' + literal(repository))
+    if (parquet) await conn.query('LOAD parquet')
+    if (json) await conn.query('LOAD json')
   }
   if (entries.length) {
     for (const { file, path } of entries)
@@ -235,7 +246,7 @@ export async function runDuckDB(
     })
     const conn = await db.connect()
     try {
-      await configure(db, conn, files)
+      await configure(db, conn, files, source)
       let index = 0
       for (const [name, rows] of Object.entries(inputs)) {
         if (Array.isArray(rows) && rows.every((r) => r && typeof r === 'object' && !Array.isArray(r)))

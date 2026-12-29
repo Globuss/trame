@@ -78,6 +78,33 @@ describe('DuckDB-Wasm dans un worker local', () => {
     )
   }, 20_000)
 
+  it('sérialise un SELECT sans l’exécuter et ne charge JSON que sur demande', async () => {
+    vi.stubGlobal('self', { location: new URL('https://trame.invalid/') })
+    const status = "SELECT loaded FROM duckdb_extensions() WHERE extension_name = 'json'"
+    expect((await runDuckDB(status, {})).value).toEqual([{ loaded: false }])
+    const { value } = await runDuckDB(
+      "SELECT JSON_SERIALIZE_SQL('SELECT montant AS total FROM ventes') AS syntaxe, current_setting('enable_external_access') AS externe",
+      {},
+    )
+    expect(value).toEqual([{ syntaxe: expect.any(String), externe: false }])
+    const [{ syntaxe }] = value as { syntaxe: string }[]
+    expect(JSON.parse(syntaxe)).toMatchObject({
+      error: false,
+      statements: [
+        {
+          node: {
+            type: 'SELECT_NODE',
+            select_list: [{ alias: 'total' }],
+            from_table: { table_name: 'ventes' },
+          },
+        },
+      ],
+    })
+    const text = syntaxe.replaceAll("'", "''")
+    const restored = await runDuckDB("SELECT json_deserialize_sql('" + text + "') AS sql", {})
+    expect(restored.value).toEqual([{ sql: expect.stringMatching(/montant AS total FROM ventes/i) }])
+  }, 20_000)
+
   it('arrête la collecte en flux au plafond UTF-8 de 2 Mio', async () => {
     await expect(runDuckDB("SELECT repeat('é', 512) AS texte FROM range(10000)", {})).rejects.toThrow(
       /2 Mio/,

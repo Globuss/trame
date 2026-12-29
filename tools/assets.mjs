@@ -64,12 +64,18 @@ async function prepareAsset(file, url, expected) {
   await writeFile(file, bytes)
 }
 
-const suffix = 'v1.5.4/wasm_eh/parquet.duckdb_extension.wasm'
-await prepareAsset(
-  path.join(dest, 'duckdb', suffix),
-  'https://extensions.duckdb.org/' + suffix,
-  '4845705bbd69fc9ad52878d96a505c73cae4a6c509822079cc2413e5eb437f95',
-)
+const extensions = {
+  parquet: '4845705bbd69fc9ad52878d96a505c73cae4a6c509822079cc2413e5eb437f95',
+  json: '993b19f7929cc305b2529c548f2842e8e7a5b112d1c88f31c84798b51901ca16',
+}
+for (const [name, digest] of Object.entries(extensions)) {
+  const suffix = 'v1.5.4/wasm_eh/' + name + '.duckdb_extension.wasm'
+  await prepareAsset(
+    path.join(dest, 'duckdb', suffix),
+    'https://extensions.duckdb.org/' + suffix,
+    digest,
+  )
+}
 
 // Le verrou du paquet npm fixe les wheels compatibles avec cette version de CPython/Wasm.
 const python = path.join(dest, 'python')

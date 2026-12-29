@@ -42,7 +42,15 @@ const bilan = await session.run(
 )
 ```
 
-Le navigateur charge le moteur WebAssembly EH et son worker à la première requête DuckDB. Pour Parquet, `tools/assets.mjs` télécharge l’extension officielle à la construction si elle manque ou si son empreinte SHA-256 est incorrecte. Un écart après téléchargement fait échouer la construction. Lors d’une mise à jour, vérifier ensemble le paquet npm, la version du moteur (1.5.4), la variante `wasm_eh` et l’empreinte de l’extension. Le [chargement des extensions DuckDB-Wasm](https://duckdb.org/docs/stable/clients/wasm/extensions) utilise ici le dépôt local de l’application avec vérification de signature.
+Le navigateur charge le moteur WebAssembly EH et son worker à la première requête DuckDB. Au moment de la construction, `tools/assets.mjs` télécharge les extensions officielles Parquet et JSON si elles manquent ou si leur empreinte SHA-256 est incorrecte. Un écart après téléchargement fait échouer la construction. Lors d’une mise à jour, vérifier ensemble le paquet npm, la version du moteur (1.5.4), la variante `wasm_eh` et les deux empreintes. Le [chargement des extensions DuckDB-Wasm](https://duckdb.org/docs/stable/clients/wasm/extensions) utilise le dépôt local de l’application avec vérification de signature.
+
+Le moteur charge Parquet pour un fichier Parquet lié et JSON quand le texte du SQL mentionne `json_serialize_sql` ou `json_deserialize_sql`. Les autres calculs ne chargent aucune de ces extensions. Pour obtenir l’arbre syntaxique d’un SELECT sans lire ses données, utiliser une cellule SQL en mode DuckDB.
+
+```sql
+SELECT json_serialize_sql('SELECT montant AS total FROM ventes') AS syntaxe;
+```
+
+La table `ventes` peut être absente. La [sérialisation SQL de DuckDB](https://duckdb.org/docs/current/data/json/sql_to_and_from_json) décrit la syntaxe du SELECT. Pour établir la provenance des colonnes, il faut encore résoudre les noms, les alias et les schémas des sources. Les références Trame comme `ventes@v1` doivent être résolues avant la sérialisation, car le contenu des chaînes SQL reste intact.
 
 Le moteur reçoit des noms de fichiers virtuels. Avant le SQL de la cellule, Trame désactive les accès externes, limite les chemins autorisés aux fichiers liés et verrouille la configuration. Chaque calcul utilise un seul fil d’exécution, sans débordement sur disque, avec `memory_limit` réglé à 192 MB. Cette limite du moteur ne borne pas la mémoire totale de l’onglet.
 

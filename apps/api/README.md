@@ -51,6 +51,7 @@ curl -fsSI http://127.0.0.1:3333/kernels/python/pyodide.asm.wasm
 curl -fsSI http://127.0.0.1:3333/kernels/sql/sql-wasm.wasm
 curl -fsSI http://127.0.0.1:3333/kernels/duckdb/duckdb-eh.wasm
 curl -fsSI http://127.0.0.1:3333/kernels/duckdb/v1.5.4/wasm_eh/parquet.duckdb_extension.wasm
+curl -fsSI http://127.0.0.1:3333/kernels/duckdb/v1.5.4/wasm_eh/json.duckdb_extension.wasm
 ```
 
 Les réponses attendues sont `{"status":"ok"}` et, sans fournisseur configuré, `{"providers":[],"models":{}}`. Les fichiers doivent répondre en HTTP 200 avec les types HTML, JavaScript et `application/wasm` appropriés. Pour vérifier aussi le chargement des modules à la demande, exécuter une cellule de chaque langage dans le navigateur.

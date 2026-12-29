@@ -7,9 +7,11 @@ require('@duckdb/duckdb-wasm/dist/duckdb-node-eh.worker.cjs')
 // Le moteur WASM demande l'extension par XHR synchrone. Seul l'asset local est accepté.
 globalThis.XMLHttpRequest = class {
   open(method, url) {
-    const path = '/kernels/duckdb/v1.5.4/wasm_eh/parquet.duckdb_extension.wasm'
-    if (method !== 'GET' || url !== 'https://trame.invalid' + path)
-      throw new Error('Requête DuckDB inattendue.')
+    const root = '/kernels/duckdb/v1.5.4/wasm_eh/'
+    const path = ['parquet', 'json']
+      .map((name) => root + name + '.duckdb_extension.wasm')
+      .find((file) => url === 'https://trame.invalid' + file)
+    if (method !== 'GET' || !path) throw new Error('Requête DuckDB inattendue.')
     this.file = resolve(__dirname, '../../../apps/web/public' + path)
   }
   send() {
