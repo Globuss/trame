@@ -28,6 +28,7 @@ describe('Messages de calcul', () => {
     ['python', 'Traceback\nNameError:', 'Nom inconnu', 'entrées'],
     ['sql', 'no such table:', 'Table SQL introuvable', '@'],
     ['sql', 'no such column:', 'Colonne SQL introuvable', 'tableau'],
+    ['sql', 'ValueError : Première ligne trop volumineuse', '2 Mio', 'colonnes'],
     ['sql', 'Binder Error: Can only update base table', 'lecture seule', 'DuckDB'],
     ['sql', 'Les versions historiques sont en lecture seule.', 'lecture seule', 'numéro'],
     ['sql', 'Sélectionnez DuckDB dans cette cellule SQL', 'DuckDB requis', 'réglages'],

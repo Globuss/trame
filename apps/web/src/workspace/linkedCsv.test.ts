@@ -67,9 +67,17 @@ it('garde la table et ses résultats si le fichier échoue, puis relie la lectur
   await session.attachFile(result.cell, file, 0)
   expect(session.snapshot().results[query.id].stale).toBe(true)
   await session.run(query.id)
-  expect(run).toHaveBeenLastCalledWith('duckdb', query.source, {}, false, undefined, {
-    [data.name]: file,
-  })
+  expect(run).toHaveBeenLastCalledWith(
+    'duckdb',
+    query.source,
+    {},
+    false,
+    undefined,
+    {
+      [data.name]: file,
+    },
+    true,
+  )
 })
 
 it.each([
@@ -129,9 +137,17 @@ it.each(['csv', 'tsv'] as const)(
     sql.source = 'SELECT sum(a) AS total FROM ' + cell.name
     book.dispatch({ type: 'insert', cell: sql, index: 1 })
     await book.run(sql.id)
-    expect(run).toHaveBeenLastCalledWith('duckdb', sql.source, {}, false, undefined, {
-      [cell.name]: file,
-    })
+    expect(run).toHaveBeenLastCalledWith(
+      'duckdb',
+      sql.source,
+      {},
+      false,
+      undefined,
+      {
+        [cell.name]: file,
+      },
+      true,
+    )
     expect(book.snapshot().results[sql.id].value).toEqual([{ total: 1200000 }])
     expect(book.registry.latest(sql.id)?.inputs).toEqual([{ cellId: cell.id, revision: 1 }])
     const current = book.snapshot().doc
@@ -158,9 +174,17 @@ it.each(['csv', 'tsv'] as const)(
     await book.attachFile(cell, small, 0)
     expect(book.refreshPlan(cell.id)).toEqual([sql.id])
     await book.refreshDependents(cell.id)
-    expect(run).toHaveBeenLastCalledWith('duckdb', sql.source, {}, false, undefined, {
-      [cell.name]: small,
-    })
+    expect(run).toHaveBeenLastCalledWith(
+      'duckdb',
+      sql.source,
+      {},
+      false,
+      undefined,
+      {
+        [cell.name]: small,
+      },
+      true,
+    )
     expect(book.registry.latest(sql.id)?.inputs).toEqual([{ cellId: cell.id, revision: 2 }])
   },
 )

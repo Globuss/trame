@@ -3,6 +3,7 @@ import { linkedFileFormat } from '@trame/execution-contract'
 import type { KernelResult } from '@trame/kernels'
 import type { ExecutionPort } from '@/runners/application/execution'
 import type { Output } from './session'
+import type { prepareSql } from './sqlHistory'
 import { resolveFunctions } from './resolveFunctions'
 import { asTable } from './tabular'
 
@@ -70,7 +71,7 @@ export function runCell(
   attachments: ReadonlyMap<string, File>,
   kernels: ExecutionPort,
   interactive: boolean,
-  snapshots?: Record<string, unknown>,
+  sql?: Pick<ReturnType<typeof prepareSql>, 'values' | 'allowPreview'>,
 ): KernelResult | Promise<KernelResult> {
   const bindings = resolveFunctions(cell, cells, results)
   // Une liaison de fonction ne donne pas accès à la valeur de sortie du producteur.
@@ -78,7 +79,7 @@ export function runCell(
   const files: Record<string, File> = {}
   for (const dep of cell.dependsOn) {
     const input = cells.get(dep)!
-    if (input.view)
+    if (input.view || results[dep]?.view)
       throw new Error(
         'Une vue DuckDB nécessite une requête DuckDB. Interrogez « ' +
           input.name +
@@ -99,7 +100,7 @@ export function runCell(
         return [input.name, cell.type === 'sql' && input.type === 'parameter' ? [{ value }] : value]
       }),
   )
-  if (snapshots) Object.assign(inputs, snapshots)
+  if (sql) Object.assign(inputs, sql.values)
   if (cell.type === 'markdown') throw new Error('Une note ne contient pas de calcul.')
   if (linkedFormat(cell)) {
     const file = attachments.get(cell.id)
@@ -107,7 +108,7 @@ export function runCell(
     return previewFile(kernels, file)
   }
   if (cell.engine === 'duckdb')
-    return kernels.run('duckdb', cell.source, inputs, false, undefined, files)
+    return kernels.run('duckdb', cell.source, inputs, false, undefined, files, sql?.allowPreview)
   if (cell.type === 'python' && Object.keys(files).length)
     return kernels.run('python', cell.source, inputs, false, undefined, files)
   if (cell.type === 'chart' || cell.type === 'data' || cell.type === 'parameter')

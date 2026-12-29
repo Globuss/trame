@@ -11,7 +11,7 @@ import {
 } from '@trame/domain'
 import type { Output } from './session'
 import { emptyTableSql, prepareWrite, snapshotSql } from './sqlMutation'
-import { defineView, planViews, previewView } from './sqlViews'
+import { canPreview, defineView, planViews, previewView } from './sqlViews'
 import { MAX_INPUTS, MAX_SOURCE } from '@trame/execution-contract'
 
 const parsed = new WeakMap<Cell, SqlTable[]>()
@@ -127,7 +127,7 @@ export function prepareSql(
   results: Record<string, Output> = {},
   active: ReadonlyMap<string, Cell> = cells,
 ) {
-  const { views, leaves } = planViews(live, active)
+  const { views, leaves } = planViews(live, active, results)
   const write = live.view ? undefined : prepareWrite(live, cells, results)
   const scope = { versions: new Map<string, Revision>(), leaves, bytes: 2 }
   let definitions = ''
@@ -171,7 +171,7 @@ export function prepareSql(
     prelude || definitions || statement !== live.source
       ? { ...live, dependsOn: leaves, source: prelude + definitions + statement }
       : live
-  return { cell, inputs, values, write }
+  return { cell, inputs, values, write, allowPreview: !!live.view || (!write && canPreview(original)) }
 }
 
 function resolveVersions(

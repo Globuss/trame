@@ -148,7 +148,9 @@ export class Session {
     pinned: readonly RevisionInput[] = [],
   ): Output {
     const inputs = this.revisionInputs(cell, pinned)
-    const { revision } = this.registry.record(cell, { ...result, ms }, inputs, {
+    // Seule cette révision devient une vue. Une prochaine exécution peut tenir en mémoire.
+    const published = result.truncated ? { ...cell, view: true as const } : cell
+    const { revision } = this.registry.record(published, { ...result, ms }, inputs, {
       interactive: this.state.interactive && usesSession(cell, this.isolated?.profile),
       runner:
         this.isolated &&
@@ -158,7 +160,7 @@ export class Session {
           ? this.runner
           : undefined,
     })
-    return { ...result, ms, revision, ...(cell.view && { view: true }) }
+    return { ...result, ms, revision, ...(published.view && { view: true }) }
   }
   private publishWrite(
     live: Notebook,
@@ -640,10 +642,12 @@ export class Session {
           this.files,
           this.kernels,
           this.state.interactive && usesSession(cell, this.isolated?.profile),
-          sql?.values,
+          sql,
         )
         const result = 'then' in pending ? await pending : pending
         if (token !== this.token) return
+        if (result.truncated && !sql?.allowPreview)
+          throw new Error('Le moteur a renvoyé un aperçu au lieu du résultat complet.')
         const ms = Math.round(performance.now() - start)
         const results = sql?.write
           ? this.publishWrite(live, active.get(id)!, sql.write, result, ms, sql.inputs)

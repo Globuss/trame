@@ -25,8 +25,8 @@ function view(name: string, source: string, ...inputs: Cell[]): Cell {
 }
 
 function notebook(...cells: Cell[]) {
-  const run = vi.fn<ExecutionPort['run']>((_, source, inputs, _mode, _bindings, files) =>
-    runDuckDB(source, inputs, files),
+  const run = vi.fn<ExecutionPort['run']>((_, source, inputs, _mode, _bindings, files, allowPreview) =>
+    runDuckDB(source, inputs, files, allowPreview),
   )
   const session = new Session(blank('Vues', cells), false, { run, dispose() {} })
   const output = (cell: Cell) => session.snapshot().results[cell.id]
@@ -77,10 +77,10 @@ describe('Vues DuckDB entre cellules', () => {
     const count = process.env.TRAME_TEST_200_MIB === '1' ? 200 * 8192 : 20_000
     const file = new File([header, row.repeat(count)], 'source.csv')
     await session.attachFile(table, file, 0)
-    await expect(session.run(projection.id)).rejects.toThrow()
-    expect(output(projection).diagnostic?.viewSuggested).toBe(true)
-    session.dispatch({ type: 'update', id: projection.id, patch: { view: true } })
+    const before = serializeNotebook(session.snapshot().doc)
     await session.run(total.id)
+    expect(run).toHaveBeenCalledTimes(3)
+    expect(serializeNotebook(session.snapshot().doc)).toBe(before)
     expect(output(projection).value).toHaveLength(50)
     expect(output(projection).view).toBe(true)
     expect(output(total).value).toEqual([{ nature_mutation: 'Vente', n: count, total: count * 125000 }])
@@ -94,8 +94,50 @@ describe('Vues DuckDB entre cellules', () => {
     expect(output(projection).stale).toBe(true)
     expect(output(total).stale).toBe(true)
     await session.refreshDependents(table.id)
+    expect(output(projection).view).toBeUndefined()
+    expect(session.registry.latest(projection.id)?.tabular).toBe(true)
+    expect(session.registry.get(projection.id, 1)?.tabular).toBeUndefined()
     expect(output(total).value).toEqual([{ nature_mutation: 'Vente', n: 1, total: 125000 }])
   }, 90000)
+
+  it('rejoue deux aperçus automatiques en respectant le LIMIT écrit par l’auteur', async () => {
+    const base = sql('nombres', 'SELECT i FROM range(1000000000) t(i);')
+    const next = sql(
+      'selection',
+      'WITH lignes AS (SELECT * FROM nombres) SELECT * FROM lignes LIMIT 12345;',
+      base,
+    )
+    const total = sql('total', 'SELECT count(*) AS n FROM selection', next)
+    const { session, output, run } = notebook(base, next, total)
+    await session.run()
+    expect(output(base).value).toHaveLength(50)
+    expect(output(next).value).toHaveLength(50)
+    expect(output(total).value).toEqual([{ n: 12345 }])
+    expect(run.mock.calls.at(-1)?.[1]).toContain('LIMIT 12345')
+    expect(run.mock.calls.at(-1)?.[1]).not.toMatch(/LIMIT (?:50|10000)\b/)
+    expect(run.mock.calls.at(-1)?.[2]).toEqual({})
+  }, 30000)
+
+  it('garde une version complète lisible quand la suivante dépasse 2 Mio', async () => {
+    const source = sql('ventes', 'SELECT 42 AS prix')
+    const reader = sql('lecture', 'SELECT * FROM ventes', source)
+    const { session, output } = notebook(source, reader)
+    await session.run(source.id)
+    const change = (cell: Cell, source: string) =>
+      session.dispatch({ type: 'update', id: cell.id, patch: { source } })
+    change(source, "SELECT i AS prix, repeat('é', 4096) AS titre FROM range(400) t(i)")
+    await session.run(source.id)
+    expect(output(source)).toMatchObject({ view: true, revision: 2 })
+    change(reader, 'SELECT count(*) AS n FROM ventes')
+    await session.run(reader.id)
+    expect(output(reader).value).toEqual([{ n: 400 }])
+    change(reader, 'SELECT * FROM ventes@v1')
+    await session.run(reader.id)
+    expect(output(reader).value).toEqual([{ prix: 42 }])
+    change(reader, 'SELECT * FROM ventes@v2')
+    await expect(session.run(reader.id)).rejects.toThrow()
+    expect(output(reader).error).toMatch(/aperçu/)
+  }, 30000)
 
   it('reconstruit une seule fois les vues partagées, respecte LIMIT et les entrées déclarées', async () => {
     const data = makeCell('data', 'prix', '[{"montant":2}]')
@@ -150,23 +192,27 @@ describe('Vues DuckDB entre cellules', () => {
     ])
   }, 20000)
 
-  it('ne transmet jamais un aperçu en guise de table, de version ou de cible d’écriture', async () => {
-    const source = view('ventes', 'SELECT * FROM range(1000)')
-    const reader = sql('lecture', 'SELECT * FROM ventes', source)
-    const script = makeCell('python', 'script', 'len(ventes)', [source.id])
-    const { session, run, output } = notebook(source, reader, script)
-    await session.run(source.id)
-    for (const patch of [
-      { source: 'UPDATE ventes SET x = 1' },
-      { source: 'SELECT * FROM ventes@v1' },
-      { source: 'SELECT * FROM ventes', engine: 'sqlite' as const },
-    ]) {
-      session.dispatch({ type: 'update', id: reader.id, patch })
-      await expect(session.run(reader.id)).rejects.toThrow()
-      expect(output(reader).error).toMatch(/vue DuckDB/)
-    }
-    await expect(session.run(script.id)).rejects.toThrow()
-    expect(output(script).error).toMatch(/vue DuckDB/)
-    expect(run).toHaveBeenCalledTimes(1)
-  }, 15000)
+  it.each([true, false])(
+    'ne transmet jamais un aperçu en guise de table, de version ou de cible d’écriture (vue explicite %s)',
+    async (explicit) => {
+      const source = (explicit ? view : sql)('ventes', 'SELECT * FROM range(10001)')
+      const reader = sql('lecture', 'SELECT * FROM ventes', source)
+      const script = makeCell('python', 'script', 'len(ventes)', [source.id])
+      const { session, run, output } = notebook(source, reader, script)
+      await session.run(source.id)
+      for (const patch of [
+        { source: 'UPDATE ventes SET x = 1' },
+        { source: 'SELECT * FROM ventes@v1' },
+        { source: 'SELECT * FROM ventes', engine: 'sqlite' as const },
+      ]) {
+        session.dispatch({ type: 'update', id: reader.id, patch })
+        await expect(session.run(reader.id)).rejects.toThrow()
+        expect(output(reader).error).toMatch(/vue DuckDB/)
+      }
+      await expect(session.run(script.id)).rejects.toThrow()
+      expect(output(script).error).toMatch(/vue DuckDB/)
+      expect(run).toHaveBeenCalledTimes(1)
+    },
+    15000,
+  )
 })

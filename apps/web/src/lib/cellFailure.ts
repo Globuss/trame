@@ -1,4 +1,5 @@
-import { sqlViewQuery, type Cell } from '@trame/domain'
+import type { Cell } from '@trame/domain'
+import { canPreview } from './sqlViews'
 import { RunnerRequestError } from '../runners/application/execution'
 import { callsPython, isRustBinding } from '../runners/application/capabilities'
 import { types } from './templates'
@@ -12,17 +13,12 @@ function viewDiagnostic(cell: Cell): Diagnostic | undefined {
       title: 'Aperçu de la vue trop volumineux',
       hint: 'Sélectionnez moins de colonnes ou réduisez la taille des valeurs affichées.',
     }
-  try {
-    sqlViewQuery(cell.source)
+  if (canPreview(cell))
     return {
       title: 'Résultat trop volumineux pour l’affichage',
       hint: 'Utilisez une vue pour travailler sur toutes les lignes dans une autre cellule DuckDB. Seules les 50 premières seront affichées ici.',
       viewSuggested: true,
     }
-  } catch {
-    // Une écriture ou un script ne doit jamais être relancé comme une vue.
-    return
-  }
 }
 
 // Un moteur peut inclure des valeurs, du code ou des chemins dans son message.
@@ -88,6 +84,11 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
   }
   if (cell.type === 'rust' && detail.startsWith('Compilation Rust impossible.'))
     return rustCompilation(detail)
+  if (/^(?:ValueError\s*:\s*)?Première ligne trop volumineuse/.test(detail))
+    return {
+      title: 'Une ligne dépasse 2 Mio',
+      hint: 'Sélectionnez moins de colonnes ou réduisez la taille des valeurs avant de les afficher.',
+    }
   if (
     /^(?:ValueError\s*:\s*)?(?:Résultat .*trop volumineux|Utilisez une agrégation ou LIMIT 10000)/i.test(
       detail,

@@ -1,11 +1,29 @@
 import { sqlViewQuery, type Cell } from '@trame/domain'
+import { PREVIEW_ROWS } from '@trame/execution-contract'
+import type { Output } from './session'
+
+// Vérifier le SQL de la cellule avant l'ajout du préambule des vues et des versions.
+// Une écriture ou un script ne doit jamais être tronqué ni rejoué comme une vue.
+export function canPreview(cell: Cell) {
+  if (cell.type !== 'sql' || cell.engine !== 'duckdb') return false
+  try {
+    sqlViewQuery(cell.source)
+    return true
+  } catch {
+    return false
+  }
+}
 
 // DuckDB ouvre une nouvelle connexion par calcul. Recréer les vues dans l'ordre
 // de leurs dépendances, une seule fois même si deux branches les partagent.
-export function planViews(cell: Cell, active: ReadonlyMap<string, Cell>) {
+export function planViews(
+  cell: Cell,
+  active: ReadonlyMap<string, Cell>,
+  results: Readonly<Record<string, Output>>,
+) {
   const views: Cell[] = []
-  if (!cell.view && !cell.dependsOn.some((id) => active.get(id)?.view))
-    return { views, leaves: cell.dependsOn }
+  const isView = (id: string) => active.get(id)?.view || results[id]?.view
+  if (!cell.view && !cell.dependsOn.some(isView)) return { views, leaves: cell.dependsOn }
   if (cell.engine !== 'duckdb')
     throw new Error('Une vue DuckDB nécessite une requête DuckDB. Changez de moteur dans les réglages.')
 
@@ -15,9 +33,9 @@ export function planViews(cell: Cell, active: ReadonlyMap<string, Cell>) {
     if (visited.has(id)) return
     visited.add(id)
     const dependency = active.get(id)!
-    if (dependency.view) {
+    if (isView(id)) {
       dependency.dependsOn.forEach(visit)
-      views.push(dependency)
+      views.push(dependency.view ? dependency : { ...dependency, view: true })
     } else leaves.push(id)
   }
   cell.dependsOn.forEach(visit)
@@ -31,5 +49,5 @@ export function defineView(name: string, source: string) {
 }
 
 export function previewView(name: string) {
-  return 'SELECT * FROM "' + name.replaceAll('"', '""') + '" LIMIT 50'
+  return 'SELECT * FROM "' + name.replaceAll('"', '""') + '" LIMIT ' + PREVIEW_ROWS
 }

@@ -57,7 +57,8 @@ export function prepareWrite(
   if (!target && cell.engine !== 'duckdb' && ref.revision === undefined) return
   const write = sqlMutation(cell.source)!
   if (!target) throw new Error('Liez « ' + ref.name + ' » aux entrées de cette cellule SQL avec @.')
-  if (target.view) throw new Error('Une vue DuckDB est en lecture seule. Modifiez son SELECT.')
+  if (target.view || results[target.id]?.view)
+    throw new Error('Une vue DuckDB est en lecture seule. Modifiez son SELECT.')
   if (cell.engine !== 'duckdb')
     throw new Error('Sélectionnez DuckDB dans cette cellule SQL pour créer une version de la table.')
   if (linkedFormat(target))
