@@ -29,9 +29,9 @@ import { publishOutput } from './resolveFunctions'
 import { checkProfile, interactiveLanguages, usesSession } from '../runners/application/capabilities'
 import { CellFailure, diagnose, type Diagnostic } from './cellFailure'
 import { asTable } from './tabular'
-import { liveNotebook, prepareSql, SqlHistory, versionedSources } from './sqlHistory'
+import { liveNotebook, SqlHistory, versionedSources } from './sqlHistory'
 import type { TableWrite } from './sqlMutation'
-import { executionBlocks, executionPlan, prepareExecution } from './executionPlan'
+import { executionBlocks, executionPlan, prepareCalculation, prepareExecution } from './executionPlan'
 import { affectedResults, modifiedWriteTarget, prepareSourceRefresh } from './refreshPlan'
 
 export type Output = KernelResult & {
@@ -688,8 +688,16 @@ export class Session {
         result = snapshot
       } else {
         const active = new Map(liveNotebook(doc).cells.map((c) => [c.id, c]))
-        const sql = prepareSql(query, query, cells, this.registry, this.sqlHistory, results, active)
-        result = await runCell(sql.cell, cells, results, this.files, this.kernels, false, sql, signal)
+        const calculation = prepareCalculation(
+          query,
+          query,
+          cells,
+          this.registry,
+          this.sqlHistory,
+          results,
+          active,
+        )
+        result = await runCell(calculation, cells, results, this.files, this.kernels, false, signal)
       }
       signal.throwIfAborted()
       const rows = asTable(result.value)
@@ -751,18 +759,18 @@ export class Session {
         const control = cell.type === 'quality' ? planQuality(cell, cells) : undefined
         const task = control?.query ?? cell
         const table = planTableRead(task, cells, this.state.results)
-        const sql =
-          !table && task.type === 'sql'
-            ? prepareSql(
-                task,
-                control?.query ?? active.get(id)!,
-                cells,
-                this.registry,
-                this.sqlHistory,
-                this.state.results,
-                active,
-              )
-            : undefined
+        const calculation = table
+          ? { cell: task }
+          : prepareCalculation(
+              task,
+              control?.query ?? active.get(id)!,
+              cells,
+              this.registry,
+              this.sqlHistory,
+              this.state.results,
+              active,
+            )
+        const { sql } = calculation
         const pending = table
           ? control?.rule.kind === 'variation'
             ? readVariation(table, control.rule, (plan) => {
@@ -771,13 +779,12 @@ export class Session {
               })
             : this.readTable(table)
           : runCell(
-              sql?.cell ?? task,
+              calculation,
               cells,
               this.state.results,
               this.files,
               this.kernels,
               this.state.interactive && usesSession(cell, this.isolated?.profile),
-              sql,
             )
         const result = 'then' in pending ? await pending : pending
         if (token !== this.token) return

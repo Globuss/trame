@@ -1,5 +1,14 @@
-import { disabledSources, planExecution, type Cell, type Notebook } from '@trame/domain'
-import { liveNotebook } from './sqlHistory'
+import {
+  disabledSources,
+  linkedFormat,
+  planExecution,
+  type Cell,
+  type Notebook,
+  type RevisionRegistry,
+} from '@trame/domain'
+import type { Output } from './session'
+import { liveNotebook, prepareSql, type SqlHistory } from './sqlHistory'
+import { selectView } from './sqlViews'
 
 // Les requêtes sur une version précise lisent le registre. Elles ne dépendent
 // pas de l'état courant de la cellule qui a produit cette version.
@@ -24,4 +33,64 @@ export function prepareExecution(doc: Notebook, target?: string) {
 
 export function executionPlan(doc: Notebook, target?: string) {
   return prepareExecution(doc, target).plan
+}
+
+type SqlPlan = ReturnType<typeof prepareSql>
+export type CalculationPlan = {
+  cell: Cell
+  sql?: SqlPlan
+  relation?: { name: string; query: SqlPlan }
+}
+
+export function prepareCalculation(
+  cell: Cell,
+  live: Cell,
+  cells: ReadonlyMap<string, Cell>,
+  registry: RevisionRegistry,
+  history: SqlHistory,
+  results: Record<string, Output>,
+  active: ReadonlyMap<string, Cell>,
+): CalculationPlan {
+  const compile = (query: Cell, current = query) =>
+    prepareSql(query, current, cells, registry, history, results, active)
+  if (cell.type === 'sql') {
+    const sql = compile(cell, live)
+    return { cell: sql.cell, sql }
+  }
+  if (cell.type !== 'python') return { cell }
+
+  // Le type d'une variable Python ne change pas quand une requête grandit.
+  // Une relation exige un choix explicite, même pour moins de 50 lignes.
+  let view: Cell | undefined
+  for (const id of cell.dependsOn) {
+    const input = cells.get(id)!
+    if (input.view) {
+      if (view)
+        throw new Error('Réunissez vos vues dans une seule vue DuckDB avant de la lier à Python.')
+      view = input
+    } else if (results[id]?.view) {
+      throw new Error(
+        'Pour lire la vue DuckDB complète dans Python, activez « Utiliser comme vue » dans les réglages de « ' +
+          input.name +
+          ' ».',
+      )
+    }
+  }
+  if (!view) return { cell }
+  const { name, id } = view
+  const direct = cell.dependsOn.filter((dep) => dep !== id)
+  if (direct.some((dep) => linkedFormat(cells.get(dep))))
+    throw new Error('Liez les fichiers à la vue DuckDB avant de la transmettre à Python.')
+
+  // Comme tout lecteur SQL, seul ce SELECT reçoit les feuilles de la vue.
+  // La publication conserve les liens du carnet, sans exposer ces feuilles à Python.
+  const query = compile({
+    id: cell.id,
+    name: cell.name,
+    type: 'sql',
+    engine: 'duckdb',
+    dependsOn: [id],
+    source: selectView(name),
+  })
+  return { cell: { ...cell, dependsOn: direct }, relation: { name, query } }
 }

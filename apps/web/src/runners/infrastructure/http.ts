@@ -40,6 +40,14 @@ function validCapabilities(profile: RunnerProfile) {
     return false
   const { capabilities, languages } = profile
   if (
+    profile.materializeViews !== undefined &&
+    (profile.materializeViews !== true ||
+      !capabilities?.python?.parquet ||
+      !languages.includes('duckdb') ||
+      !profile.maxFileMiB)
+  )
+    return false
+  if (
     profile.pythonSessionFunctions !== undefined &&
     (profile.pythonSessionFunctions !== true ||
       !profile.pythonFunctions ||

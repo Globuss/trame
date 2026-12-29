@@ -39,6 +39,8 @@ function service(status: number) {
       return 'Réduisez la taille du code, des entrées ou des fichiers joints.'
     case 415:
       return 'Le serveur refuse le format envoyé. Vérifiez la version de Trame et le proxy.'
+    case 422:
+      return 'Vérifiez le SELECT de la vue. Si nécessaire, filtrez les lignes ou les colonnes pour respecter la taille du fichier temporaire (512 Mio au maximum selon le profil).'
     case 429:
       return 'Attendez la fin du calcul ou fermez une session inactive avant de relancer.'
     case 502:
@@ -102,6 +104,7 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
       hint: 'Interrogez chaque version séparément puis croisez les résultats réduits dans une autre cellule.',
     }
   if (error instanceof RunnerRequestError) {
+    if (error.status === 422) return { title: 'Vue indisponible pour Python', hint: service(422) }
     if (error.status === 410) return { title: 'Session interactive expirée', hint: service(410) }
     const title = error.status
       ? 'Erreur du serveur de calcul (HTTP ' + error.status + ')'
@@ -126,6 +129,11 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
         hint: 'Filtrez ou regroupez les données avant de renvoyer le résultat.',
       }
     )
+  if (detail.startsWith('Pour lire la vue DuckDB complète dans Python'))
+    return {
+      title: 'Confirmez la vue à transmettre à Python',
+      hint: 'Activez « Utiliser comme vue » dans les réglages de la cellule SQL. Python pourra lire toutes ses lignes avec Podman en mode reproductible.',
+    }
   if (detail.startsWith('Une vue DuckDB nécessite'))
     return {
       title: 'Vue utilisable en SQL avec DuckDB',

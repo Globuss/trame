@@ -48,6 +48,10 @@ export function defineView(name: string, source: string) {
   return 'CREATE TEMP VIEW "' + name.replaceAll('"', '""') + '" AS (\n' + sqlViewQuery(source) + '\n);\n'
 }
 
+export function selectView(name: string) {
+  return 'SELECT * FROM "' + name.replaceAll('"', '""') + '"'
+}
+
 export function previewView(name: string) {
-  return 'SELECT * FROM "' + name.replaceAll('"', '""') + '" LIMIT ' + PREVIEW_ROWS
+  return selectView(name) + ' LIMIT ' + PREVIEW_ROWS
 }

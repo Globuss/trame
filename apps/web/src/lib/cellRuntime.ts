@@ -3,7 +3,7 @@ import { linkedFileFormat } from '@trame/execution-contract'
 import type { KernelResult } from '@trame/kernels'
 import type { ExecutionPort } from '@/runners/application/execution'
 import type { Output } from './session'
-import type { prepareSql } from './sqlHistory'
+import type { CalculationPlan } from './executionPlan'
 import { resolveFunctions } from './resolveFunctions'
 import { asTable } from './tabular'
 
@@ -64,16 +64,13 @@ export function previewFile(kernels: ExecutionPort, file: File) {
   })
 }
 
-export function runCell(
+function cellInputs(
   cell: Cell,
   cells: ReadonlyMap<string, Cell>,
   results: Record<string, Output>,
   attachments: ReadonlyMap<string, File>,
-  kernels: ExecutionPort,
-  interactive: boolean,
-  sql?: Pick<ReturnType<typeof prepareSql>, 'values' | 'allowPreview'>,
-  signal?: AbortSignal,
-): KernelResult | Promise<KernelResult> {
+  sql?: CalculationPlan['sql'],
+) {
   const bindings = resolveFunctions(cell, cells, results)
   // Une liaison de fonction ne donne pas accès à la valeur de sortie du producteur.
   const functionInputs = new Set(bindings.map((b) => b.cellId))
@@ -103,6 +100,34 @@ export function runCell(
       }),
   )
   if (sql) Object.assign(inputs, sql.values)
+  return { inputs, files, bindings }
+}
+
+export function runCell(
+  { cell, sql, relation }: CalculationPlan,
+  cells: ReadonlyMap<string, Cell>,
+  results: Record<string, Output>,
+  attachments: ReadonlyMap<string, File>,
+  kernels: ExecutionPort,
+  interactive: boolean,
+  signal?: AbortSignal,
+): KernelResult | Promise<KernelResult> {
+  const { inputs, files, bindings } = cellInputs(cell, cells, results, attachments, sql)
+  if (relation) {
+    if (interactive || !kernels.runWithRelation)
+      throw new Error(
+        'Pour lire une vue DuckDB en Python, choisissez un profil Podman compatible en mode reproductible.',
+      )
+    const { name, query } = relation
+    const leaves = cellInputs(query.cell, cells, results, attachments, query)
+    return kernels.runWithRelation(
+      cell.source,
+      inputs,
+      { name, source: query.cell.source, inputs: leaves.inputs },
+      leaves.files,
+      signal,
+    )
+  }
   if (cell.type === 'quality') throw new Error('Le contrôle nécessite une requête DuckDB.')
   if (cell.type === 'markdown') throw new Error('Une note ne contient pas de calcul.')
   if (linkedFormat(cell)) {

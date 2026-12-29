@@ -4,7 +4,12 @@ import { blank, makeCell } from '@/lib/templates'
 import { exportRegistry } from '@/lib/registry-export'
 import { IsolatedExecution, type RunnerProfile } from './application/execution'
 import { HttpRunners } from './infrastructure/http'
-import { compatibleProfiles, ProfileRequired } from './application/capabilities'
+import {
+  browserCompatible,
+  checkProfile,
+  compatibleProfiles,
+  ProfileRequired,
+} from './application/capabilities'
 
 const profile: RunnerProfile = {
   id: 'jupyter',
@@ -48,6 +53,21 @@ function setup() {
 }
 
 describe('Partage temporaire d’un lot Parquet', () => {
+  it('distingue la lecture d’un fichier de celle d’une vue explicite dans Python', () => {
+    const view = {
+      ...makeCell('sql', 'ventes', 'SELECT 1'),
+      engine: 'duckdb' as const,
+      view: true as const,
+    }
+    const cells = [view, makeCell('python', 'n', 'ventes.count("*").fetchone()[0]', [view.id])]
+    const next = { ...profile, materializeViews: true as const }
+    expect(browserCompatible(cells)).toBe(false)
+    expect(compatibleProfiles(cells, [profile, next])).toEqual([next])
+    expect(() => checkProfile(cells, profile)).toThrow(ProfileRequired)
+    expect(() => checkProfile(cells, next, true)).toThrow(/reproductible/)
+    expect(() => checkProfile(cells, next)).not.toThrow()
+    expect(browserCompatible([view])).toBe(true)
+  })
   it('relie le fichier à Python avec un profil compatible sans confondre l’aperçu et les données', async () => {
     const file = { ...makeCell('data', 'ventes', ''), parquet: true as const }
     const python = makeCell('python', 'total', 'ventes.count("*").fetchone()[0]', [file.id])

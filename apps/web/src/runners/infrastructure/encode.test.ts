@@ -20,6 +20,28 @@ function calculation(inputs: Calculation['inputs']): Calculation {
 }
 
 describe('Encodage progressif des entrées Podman', () => {
+  it('encode la projection SQL et le code consommateur séparément sans réexpédier le lot', async () => {
+    const source = 'SELECT nom FROM clients'
+    const inputs = { seuil: [{ value: 15 }] }
+    const request: Calculation = {
+      language: 'python',
+      source: 'actifs.count("*").fetchone()[0]',
+      inputs: { taux: 2 },
+      files: { clients: new File(['nom\nAda\n'], 'privé.csv') },
+      relation: { name: 'actifs', source, inputs },
+      parquet: { id: crypto.randomUUID(), action: 'read' },
+    }
+    const data = await (await encode(profile, request, new AbortController().signal)).arrayBuffer()
+    expect(new DataView(data).getUint32(0)).toBe(data.byteLength - 4)
+    const metadata = new TextDecoder().decode(data.slice(4))
+    expect(metadata).not.toMatch(/Ada|privé/)
+    expect(JSON.parse(metadata)).toMatchObject({
+      files: [{ name: 'clients', format: 'csv', size: 8 }],
+      relation: request.relation,
+      inputs: request.inputs,
+      source: request.source,
+    })
+  })
   it('sérialise chaque dépendance une seule fois et préserve le JSON en UTF-8', async () => {
     const toJSON = vi.fn(() => [{ ville: 'Séoul', notes: 'ligne\n"2"' }])
     const request = calculation({ lignes: { toJSON }, seuil: 10, vide: null })

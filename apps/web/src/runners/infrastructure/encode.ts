@@ -12,7 +12,13 @@ function* linkedInputs({
   inputs,
   files,
   pythonBindings,
+  relation,
 }: Calculation): Generator<BlobPart> {
+  if (relation) {
+    const { name, source, inputs } = relation
+    yield ',"relation":{"name":' + JSON.stringify(name) + ',"source":' + JSON.stringify(source)
+    yield* linkedInputs({ language: 'duckdb', source, inputs, files })
+  }
   if (pythonBindings?.length) {
     yield ',"pythonBindings":['
     for (const [index, group] of pythonBindings.entries()) {
@@ -27,7 +33,7 @@ function* linkedInputs({
     source,
     inputs,
     bindings: pythonBindings,
-    files: Object.keys(files).length ? files : undefined,
+    files: !relation && Object.keys(files).length ? files : undefined,
   })) {
     yield key
     yield data

@@ -15,7 +15,9 @@ import {
   type PythonBindingGroup,
   type PythonSessionLink,
   type RustLink,
+  type RelationPlan,
 } from '@trame/execution-contract'
+export type { RelationPlan } from '@trame/execution-contract'
 import { RustBuilds } from './rustBuilds'
 import { InteractiveKernels } from './interactiveKernels'
 import { LinkedFiles } from './linkedFiles'
@@ -28,6 +30,7 @@ export type RunnerProfile = {
   capabilities?: Partial<Record<KernelLanguage, KernelCapabilities>>
   csvFiles?: true
   reuseParquet?: true
+  materializeViews?: true
   pythonFunctions?: true
   pythonSessionFunctions?: true
   rustFunctions?: true
@@ -50,6 +53,13 @@ export class RunnerRequestError extends Error {
 }
 
 export interface ExecutionPort {
+  runWithRelation?(
+    source: string,
+    inputs: KernelInputs,
+    relation: RelationPlan,
+    files: Record<string, File>,
+    signal?: AbortSignal,
+  ): Promise<KernelResult>
   run(
     language: KernelLanguage,
     source: string,
@@ -64,6 +74,7 @@ export interface ExecutionPort {
 }
 
 export type Calculation = {
+  relation?: RelationPlan
   allowPreview?: true
   ticket?: string
   publication?: string
@@ -93,6 +104,7 @@ export interface ProfileExecution extends ExecutionPort {
   queryKernel?: InteractiveKernels['query']
 }
 export class IsolatedExecution implements ProfileExecution {
+  readonly runWithRelation?: ExecutionPort['runWithRelation']
   private pending?: AbortController
   private readonly interactive: InteractiveKernels
   private readonly linkedFiles: LinkedFiles
@@ -103,6 +115,10 @@ export class IsolatedExecution implements ProfileExecution {
   ) {
     this.interactive = new InteractiveKernels(profile, gateway)
     this.linkedFiles = new LinkedFiles(profile, gateway)
+    if (profile.materializeViews && profile.capabilities?.python?.parquet) {
+      this.runWithRelation = (source, inputs, relation, files, signal) =>
+        this.calculate({ language: 'python', source, inputs, relation, files }, false, undefined, signal)
+    }
   }
   async queryKernel(...args: Parameters<InteractiveKernels['query']>) {
     if (!this.pending) return this.interactive.query(...args)
@@ -117,6 +133,26 @@ export class IsolatedExecution implements ProfileExecution {
     allowPreview = false,
     signal?: AbortSignal,
   ) {
+    return this.calculate(
+      {
+        language,
+        source,
+        inputs,
+        files,
+        ...(language === 'duckdb' && allowPreview && { allowPreview: true }),
+      },
+      interactive,
+      bindings,
+      signal,
+    )
+  }
+  private async calculate(
+    request: Calculation,
+    interactive: boolean,
+    bindings?: FunctionBinding[],
+    signal?: AbortSignal,
+  ) {
+    const { language, inputs, files, source } = request
     signal?.throwIfAborted()
     if (this.pending) throw new Error('Un calcul isolé est déjà en cours.')
     if (!this.profile.languages.includes(language))
@@ -154,13 +190,6 @@ export class IsolatedExecution implements ProfileExecution {
     try {
       if (interactive)
         return await this.interactive.run({ language, source, inputs, files }, controller.signal)
-      const request: Calculation = {
-        language,
-        source,
-        inputs,
-        files,
-        ...(language === 'duckdb' && allowPreview && { allowPreview: true }),
-      }
       if (attachments.length && this.profile.reuseParquet)
         return await this.linkedFiles.execute(request, controller.signal)
       const ticket = language === 'rust' ? this.builds.get(source) : undefined

@@ -230,8 +230,13 @@ describe('Vues DuckDB entre cellules', () => {
         await expect(session.run(reader.id)).rejects.toThrow()
         expect(output(reader).error).toMatch(/vue DuckDB/)
       }
-      await expect(session.run(script.id)).rejects.toThrow()
-      expect(output(script).error).toMatch(/vue DuckDB/)
+      if (explicit) {
+        await expect(session.run(script.id)).rejects.toThrow(/environnement Podman avec Python/)
+        expect(output(script)).toBeUndefined()
+      } else {
+        await expect(session.run(script.id)).rejects.toThrow()
+        expect(output(script).error).toMatch(/vue DuckDB.*Utiliser comme vue/)
+      }
       expect(run).toHaveBeenCalledTimes(1)
     },
     15000,
