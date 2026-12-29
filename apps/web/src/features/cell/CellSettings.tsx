@@ -96,8 +96,8 @@ export function CellSettings({
           <span>
             <span className="block font-medium text-heading">Utiliser comme vue</span>
             <span className="mt-0.5 block text-cell text-subtle">
-              Toujours afficher un aperçu de 50 lignes maximum, même pour les petits résultats. DuckDB
-              réexécute le SELECT à chaque lecture de la vue.
+              Afficher jusqu’à 50 lignes. DuckDB réexécute le SELECT pour chaque lecture en SQL ou en
+              Python avec Podman.
             </span>
           </span>
         </label>
@@ -114,8 +114,19 @@ function inputHint(type: Cell['type'], options: Cell[]) {
     return 'Après FROM, tapez @ et sélectionnez une vue pour interroger toutes ses lignes avec DuckDB.'
   if (type === 'sql')
     return 'Les tableaux deviennent des tables SQL. Insérez un paramètre avec @ ou (SELECT value FROM nom).'
-  if (type === 'python' && options.some((c) => linkedFormat(c)))
-    return 'Avec Jupyter en mode reproductible, un fichier lié devient une relation DuckDB. Pour compter les lignes, utilisez ventes.count("*").fetchone()[0] en adaptant le nom.'
+  if (type === 'python') {
+    const view = options.find((c) => c.view)
+    const source = view ?? options.find((c) => linkedFormat(c))
+    if (source)
+      return (
+        (view
+          ? 'Liez une seule vue. Python reçoit son résultat complet dans un fichier temporaire, sans ses fichiers sources.'
+          : 'Un fichier lié devient une relation DuckDB.') +
+        ' Avec Podman en mode reproductible, comptez les lignes avec ' +
+        source.name +
+        '.count("*").fetchone()[0].'
+      )
+  }
   if (type === 'rust')
     return 'Tapez @ pour ajouter une entrée sous la forme inputs["nom"]. Déclarez une fonction avec pub fn pour l’appeler depuis JavaScript ou TypeScript.'
   if (
@@ -160,7 +171,7 @@ function InputChoices({
               {c.name}
               {c.view && (
                 <span className={ui.muted}>
-                  {cell.type === 'sql' ? 'Vue DuckDB' : 'Vue DuckDB (SQL uniquement)'}
+                  {cell.type === 'python' ? 'Vue DuckDB (Podman)' : 'Vue DuckDB'}
                 </span>
               )}
               {linkedFormat(c) && <span className={ui.muted}>{linkedLabel(c)}</span>}

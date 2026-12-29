@@ -143,7 +143,9 @@ function referenceOption(current: Current, target: Cell, explicit: boolean): Com
     label: (explicit ? '@' : '') + target.name,
     detail:
       format && cell.type === 'python'
-        ? format + ' avec Python Jupyter'
+        ? view
+          ? 'Vue DuckDB complète avec Podman'
+          : format + ' avec Python sur Podman'
         : (format ?? types[target.type]) +
           (target.disabled
             ? ' (désactivée)'
@@ -389,7 +391,9 @@ function notebookCompletions(current: () => Props): CompletionSource {
         .filter(
           (target) =>
             !functionInputs.has(target.id) &&
-            (cell.type === 'sql' || !outputs?.[target.id]?.view) &&
+            (cell.type === 'sql' ||
+              !outputs?.[target.id]?.view ||
+              (cell.type === 'python' && target.view)) &&
             !namespaces.has(target.name) &&
             target.name.startsWith(ref.query),
         )
@@ -405,8 +409,7 @@ function notebookCompletions(current: () => Props): CompletionSource {
     const options = doc.cells
       .filter(
         (target) =>
-          !target.view &&
-          !outputs?.[target.id]?.view &&
+          ((!target.view && !outputs?.[target.id]?.view) || (cell.type === 'python' && target.view)) &&
           !functionInputs.has(target.id) &&
           cell.dependsOn.includes(target.id),
       )

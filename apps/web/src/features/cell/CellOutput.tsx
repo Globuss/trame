@@ -138,7 +138,9 @@ export function CellOutput({
             {ready && 'Les calculs SQL relisent toutes les lignes à la demande.'}
             {ready &&
               !reading &&
-              ' Pour les compter, choisissez « Interroger en SQL » puis « Nombre de lignes ».'}
+              (cell.view && !out.lake && view.isolated
+                ? ' En Python avec Podman, insérez @' + cell.name + ' pour lire la vue complète.'
+                : ' Pour les compter, choisissez « Interroger en SQL » puis « Nombre de lignes ».')}
           </p>
         )}
         <RenderedOutput

@@ -115,6 +115,29 @@ describe('Autorisation au premier calcul', () => {
     expect(html).not.toContain('mean(')
   })
 
+  it('explique la projection sans divulguer le SELECT ni proposer les anciens profils', () => {
+    const sales = {
+      ...makeCell('sql', 'ventes', 'SELECT montant_prive FROM source_csv'),
+      engine: 'duckdb' as const,
+      view: true as const,
+    }
+    const reader = makeCell('python', 'n', 'ventes.count("*").fetchone()[0]', [sales.id])
+    const old: RunnerProfile = {
+      ...profile,
+      languages: ['duckdb', 'python'],
+      capabilities: {
+        python: { parquet: true, interactive: false, completion: false, inspection: false },
+      },
+    }
+    const catalog = { available: true, enabled: true, profiles: [old] }
+    expect(prompt(catalog, [sales, reader])).toContain('reconstruisez les images')
+    const active = { ...old, materializeViews: true as const }
+    const html = prompt({ ...catalog, profiles: [old, active] }, [sales, reader])
+    expect(html).toContain('Lire la vue complète dans Python')
+    expect(html).toContain('sans accès aux fichiers sources')
+    expect(html).not.toMatch(/type="radio"|montant_prive|source_csv/)
+  })
+
   it('propose le seul profil compatible sans lancer le calcul ni exposer le code', () => {
     const html = prompt({ available: true, enabled: true, profiles: [profile] })
     expect(html).toContain('Exécuter Rust sur le serveur local')

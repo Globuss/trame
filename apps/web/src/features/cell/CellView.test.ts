@@ -202,7 +202,8 @@ describe('Vues DuckDB', () => {
 
   it('affiche le mode de sortie et impose DuckDB dans les réglages du lecteur', () => {
     const reader = makeCell('sql', 'total', 'SELECT count(*) FROM mutations', [view.id])
-    const session = new Session(blank('Carnet', [view, reader]), false, {
+    const python = makeCell('python', 'bilan', '', [view.id])
+    const session = new Session(blank('Carnet', [view, reader, python]), false, {
       run: vi.fn(),
       dispose: vi.fn(),
     })
@@ -214,6 +215,9 @@ describe('Vues DuckDB', () => {
     const form = settings(reader)
     expect(form).toMatch(/type="radio"[^>]*disabled=""[^>]*value="sqlite"/)
     expect(form).toContain('Vue DuckDB')
+    const settingsPython = settings(python)
+    expect(settingsPython).toContain('Vue DuckDB (Podman)')
+    expect(settingsPython).toContain('mutations.count(&quot;*&quot;).fetchone()[0]')
   })
 })
 

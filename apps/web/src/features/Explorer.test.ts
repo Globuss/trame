@@ -33,6 +33,23 @@ function renderExplorer(openDetail = false, session = dataSession(), index = 0) 
 }
 
 describe('Navigation dans les variables', () => {
+  it('distingue la relecture d’une vue d’une valeur conservée', async () => {
+    const view = {
+      ...makeCell('sql', 'ventes', 'SELECT 10 AS montant'),
+      engine: 'duckdb' as const,
+      view: true as const,
+    }
+    const total = {
+      ...makeCell('sql', 'bilan', 'SELECT sum(montant) FROM ventes', [view.id]),
+      engine: 'duckdb' as const,
+    }
+    const session = new Session(blank('Carnet', [view, total]), false, {
+      run: async () => ({ value: [{ montant: 10 }], stdout: '' }),
+      dispose: vi.fn(),
+    })
+    await session.run(total.id)
+    expect(renderExplorer(true, session, 1).body).toContain('Vue relue n° 1')
+  })
   it.each(['automatique', 'explicite'])(
     'interroge la vue DuckDB %s et limite les statistiques et les copies à l’aperçu',
     async (mode) => {

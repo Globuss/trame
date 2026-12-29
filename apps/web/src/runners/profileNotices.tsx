@@ -1,6 +1,6 @@
 import { KERNEL_IDLE_MS, type LinkedFileFormat } from '@trame/execution-contract'
 import type { Cell } from '@trame/domain'
-import { callsPython, callsRust, labels } from './application/capabilities'
+import { callsPython, callsRust, labels, needsPythonView } from './application/capabilities'
 import { shortcutText } from '@/lib/shortcuts'
 import type { RunnerProfile } from './application/execution'
 
@@ -68,6 +68,8 @@ export function pythonNotice(profile: RunnerProfile) {
 }
 
 export function unavailableNotice(cells: Cell[], profiles: RunnerProfile[]) {
+  if (needsPythonView(cells) && !profiles.some((profile) => profile.materializeViews))
+    return 'Pour lire une vue complète dans Python, reconstruisez les images du profil Analyse ou Jupyter puis redémarrez Trame.'
   if (cells.some(callsPython) && !profiles.some((profile) => profile.pythonFunctions))
     return 'Aucun profil ne permet les appels Python. Reconstruisez les images Podman puis redémarrez Trame.'
   if (cells.some(callsRust) && !profiles.some((profile) => profile.rustFunctions))

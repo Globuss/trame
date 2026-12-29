@@ -481,7 +481,10 @@ describe('Choisir une version SQL après le nom de la table', () => {
       const suggestions = await complete('sql', source, undefined, asView)
       expect(suggestions.labels).toEqual([])
     }
-    for (const type of ['python', 'markdown', 'typescript'] as const) {
+    const python = await complete('python', '@ven', undefined, asView)
+    expect(python.choose('@ventes', 'Vue DuckDB complète avec Podman')).toBe('ventes')
+    expect(python.onReference).toHaveBeenCalledWith('prices')
+    for (const type of ['markdown', 'typescript'] as const) {
       expect((await complete(type, '@ven', undefined, asView)).labels).not.toContain('@ventes')
     }
   })

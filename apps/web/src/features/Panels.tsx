@@ -238,10 +238,16 @@ function PrivacyGuide() {
         variables et les tables peuvent rester accessibles aux calculs suivants du même langage. Avec
         Podman, le serveur reçoit le code des cellules exécutées et leurs entrées, y compris les fichiers
         liés complets dès l’aperçu. Par défaut, il supprime les copies en fin de calcul. Les profils avec
-        réutilisation conservent le dernier lot pour DuckDB et, si disponible, Python Jupyter en mode
+        réutilisation conservent le dernier lot pour DuckDB et, si disponible, Python en mode
         reproductible. Il expire à la fermeture du carnet ou après {KERNEL_IDLE_MS / 60_000} minutes
         d’inactivité. Un arrêt brutal peut laisser des fichiers temporaires. N’exécutez que du code de
         confiance.
+      </p>
+      <p>
+        Pour transmettre une vue DuckDB à Python, activez « Utiliser comme vue » dans les réglages SQL.
+        En mode reproductible, insérez la vue avec @ dans la cellule Python. DuckDB relit la requête.
+        Python reçoit son résultat complet dans un Parquet temporaire en lecture seule. Le serveur
+        supprime ce fichier en fin de calcul.
       </p>
       <p>
         La détection du langage reste dans le navigateur. En mode interactif avec Podman, les suggestions

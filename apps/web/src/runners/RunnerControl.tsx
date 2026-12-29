@@ -20,6 +20,7 @@ import {
   interactiveLabels,
   labels,
   missingKernel,
+  needsPythonView,
 } from './application/capabilities'
 import type { RunnerProfile } from './application/execution'
 import {
@@ -231,6 +232,7 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
     useRunWithProfile(session, cells)
   const needsPythonFunctions = cells.some(callsPython)
   const needsRustFunctions = cells.some(callsRust)
+  const readsView = needsPythonView(cells)
   const replaceProfile = environment && needsRustFunctions && !environment.rustFunctions
   const required = cells.map((cell) => missingKernel(cell)).find((language) => language)
   return (
@@ -239,15 +241,19 @@ export function RunWithProfile({ session, cells, close, run }: RunWithProfilePro
         <DialogTitle>
           {replaceProfile
             ? 'Changer de profil pour appeler Rust ?'
-            : 'Exécuter ' + (required ? labels[required] : 'le calcul') + ' sur le serveur local ?'}
+            : readsView
+              ? 'Lire la vue complète dans Python ?'
+              : 'Exécuter ' + (required ? labels[required] : 'le calcul') + ' sur le serveur local ?'}
         </DialogTitle>
         <DialogDescription>
           {replaceProfile &&
             'La version active du profil « ' +
               environment.label +
               ' » ne permet pas les appels de fonctions Rust. '}
-          Le serveur recevra le code exécuté et les entrées liées. Autoriser un profil réinitialise les
-          résultats de ce carnet dans cet onglet.
+          Le serveur recevra le code exécuté et les entrées liées.{' '}
+          {readsView &&
+            'DuckDB prépare toutes les lignes sélectionnées dans un fichier temporaire. Python le lit sans accès aux fichiers sources. '}
+          Autoriser un profil réinitialise les résultats de ce carnet dans cet onglet.
         </DialogDescription>
         <CatalogStatus
           catalog={catalog}

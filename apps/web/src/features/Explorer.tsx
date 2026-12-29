@@ -87,7 +87,9 @@ export function Explorer({
           {context && <small>{context.label}</small>}
           {source?.name ?? context?.name ?? cells.find((c) => c.id === input.cellId)?.name ?? 'Entrée'}
         </span>
-        <small>Résultat n° {input.revision}</small>
+        <small>
+          {source?.view ? 'Vue relue' : 'Résultat'} n° {input.revision}
+        </small>
         {source ? (
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         ) : (
