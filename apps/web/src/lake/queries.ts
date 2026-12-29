@@ -134,7 +134,10 @@ export function planTableRead(
       }
       if (revision === 0) throw new Error('Choisissez une version à partir de @v1.')
       versions.add(revision)
-      if (revision !== undefined) return '"' + name + '"'
+      // Le runner expose l'instantané dans le schéma main. Une CTE homonyme
+      // peut masquer le nom simple, même entre guillemets. La qualification
+      // préserve aussi les références ventes.colonne et les alias de l'auteur.
+      if (revision !== undefined) return 'main."' + name + '"'
     })
     if (direct && !refs.some((ref) => ref.name === sourceName))
       throw new Error('Utilisez FROM "' + sourceName + '" pour lire la table versionnée.')

@@ -84,6 +84,22 @@ await withLakeTest(
     assert.deepEqual(verdicts(session), [0, 1, 1])
     await restart()
     const version = corrected.version
+    // Trois valeurs distinctes permettent de détecter aussi bien la lecture
+    // du dernier instantané (60) que la capture par la CTE locale (123).
+    const pinned = {
+      ...makeCell(
+        'sql',
+        'total_initial',
+        `WITH ventes AS (SELECT 123 AS prix)
+        SELECT SUM(t.prix) AS total FROM ventes@v1 t`,
+        [source.id],
+      ),
+      engine: 'duckdb',
+    }
+    const collision = open(blank('Historique', [source, pinned]))
+    await collision.run(pinned.id)
+    assert.deepEqual(collision.snapshot().results[pinned.id].value, [{ total: 40 }])
+    assert.equal(collision.registry.latest(pinned.id).lake.version, original.version)
     const result = await read('', version)
     assert.deepEqual(await compareVersions('', source.lakeId, result, { read }), {
       previous: original.version,

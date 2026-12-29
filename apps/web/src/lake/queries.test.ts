@@ -144,7 +144,7 @@ describe('Requêtes sur une table versionnée', () => {
       'local/' + source.id,
       tableId,
       1,
-      'SELECT nature FROM "ventes" WHERE nature <> \'ventes@v2\'',
+      'SELECT nature FROM main."ventes" WHERE nature <> \'ventes@v2\'',
       'ventes',
       expect.any(AbortSignal),
     )
@@ -184,6 +184,27 @@ describe('Requêtes sur une table versionnée', () => {
     expect(restored.sqlHistory.snapshots(tableId)).toEqual([2, 1])
     expect(run).not.toHaveBeenCalled()
   })
+  it('résout la table historique même sous une CTE homonyme, avec ou sans alias', async () => {
+    const pinned = sql(
+      'montants',
+      `WITH "Ventes" AS (SELECT 123 AS montant)
+      SELECT t.montant, (SELECT ventes.montant FROM "ventes" VERSION AS OF 1) AS autre
+      FROM ventes@v1 AS t`,
+    )
+    const { session, query } = setup(pinned)
+    await session.run(pinned.id)
+    const [, , version, statement] = query.mock.calls[0]
+    expect(version).toBe(1)
+    expect(session.registry.latest(pinned.id)?.lake).toEqual({ tableId, version: 1 })
+    vi.stubGlobal('Worker', DuckWorker)
+    try {
+      const { value } = await runDuckDB(statement!, { ventes: [{ montant: 14 }] })
+      expect(value).toEqual([{ montant: 14, autre: 14 }])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }, 15000)
+
   it('réutilise une vue explicitement figée même si la source courante n’est pas chargée', async () => {
     const view = {
       ...sample,
