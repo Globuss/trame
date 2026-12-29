@@ -20,7 +20,7 @@ export function versionChoice({ revision, at, mutation, view }: Revision) {
   const operation = view ? ' (aperçu)' : mutation ? ' (' + mutation.operation + ')' : ''
   return {
     value: String(revision),
-    label: 'Version ' + revision + operation + ' du ' + sqlVersionDate.format(new Date(at)),
+    label: 'Résultat n° ' + revision + operation + ' du ' + sqlVersionDate.format(new Date(at)),
   }
 }
 
@@ -31,7 +31,7 @@ export function SqlVersionField({
   revision,
   latest,
   onChange,
-  label = 'Version des données',
+  label = snapshots ? 'Version de la table' : 'Résultat à lire',
 }: Props) {
   const hint = useId()
   const versions = useMemo(() => history.filter(isQueryVersion), [history])
@@ -58,14 +58,16 @@ export function SqlVersionField({
           {
             value: '',
             disabled: latest === undefined,
-            label: 'Suivre la dernière version' + (latest ? ' (v' + latest + ')' : ''),
+            label: snapshots
+              ? 'Suivre la dernière version' + (latest ? ' (v' + latest + ')' : '')
+              : 'Suivre le dernier résultat' + (latest ? ' (n° ' + latest + ')' : ''),
           },
           ...(missing
             ? [
                 {
                   value: String(revision),
                   disabled: true,
-                  label: 'Version ' + revision + ' indisponible',
+                  label: (snapshots ? 'Version ' : 'Résultat n° ') + revision + ' indisponible',
                 },
               ]
             : []),
@@ -76,11 +78,11 @@ export function SqlVersionField({
         <p id={hint} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
           {snapshots
             ? missing
-              ? 'Ouvrez l’historique de la table pour vérifier ses versions.'
-              : 'Cette version restera fixe après réouverture du carnet local.'
+              ? 'Vérifiez les versions dans « Historique des données ».'
+              : 'Cette version restera sélectionnée à la réouverture de la sauvegarde locale.'
             : missing
-              ? 'Choisissez une version disponible dans cet onglet.'
-              : 'Cette version reste fixe tant que l’historique de cet onglet la conserve.'}
+              ? 'Choisissez un résultat disponible dans cet onglet.'
+              : 'Ce choix reste valable tant que cet onglet conserve le résultat.'}
         </p>
       )}
     </div>

@@ -27,12 +27,12 @@ export function SqlSources({ view }: { view: CellViewState }) {
         variant="ghost"
         size="sm"
         className="shrink-0 gap-1.5 px-2 text-xs text-primary [&_svg]:size-3.5"
-        aria-label="Versions des sources"
+        aria-label="Choisir les données à lire"
         aria-haspopup="dialog"
         disabled={!!view.running}
         onClick={() => setOpen(true)}
       >
-        <History /> Versions<span className="@max-[545px]:hidden">des sources</span>
+        <History /> Choisir les données<span className="@max-[545px]:hidden">à lire</span>
       </Button>
       {open && <SourcePicker view={view} close={() => setOpen(false)} />}
     </>
@@ -75,6 +75,7 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
   const { session, cell, results, doc } = view
   const { registry, sqlHistory } = session
   const [{ refs, target }] = useState(() => versionedInputs(cell, doc.cells, results))
+  const writesToLake = target && doc.cells.some((c) => c.name === target.name && c.lakeId)
   const [index, choose] = useState(0)
   const [choices, setChoices] = useState(() => refs.map((r) => r.revision))
   const [error, setError] = useState('')
@@ -108,7 +109,7 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
       })
       if (missing >= 0) {
         choose(missing)
-        throw new Error('Choisissez une version disponible pour « ' + refs[missing].name + ' ».')
+        throw new Error('Les données choisies pour « ' + refs[missing].name + ' » sont indisponibles.')
       }
       if (source !== cell.source || detached) {
         session.dispatch({ type: 'update', id: cell.id, patch: { source } })
@@ -121,25 +122,26 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
   }
   return (
     <Modal
-      title="Versions des sources"
+      title="Choisir les données à lire"
       close={close}
       body={
-        target
-          ? 'Les versions historiques sont en lecture seule. Avec DuckDB, chaque écriture réussie crée une version de « ' +
-            target.name +
-            ' » à partir de la dernière.' +
-            (selected ? ' Vous pouvez choisir les versions des tables lues par la requête.' : '')
-          : selected
-            ? 'Choisissez les données à lire lors de la prochaine exécution. Le tableau d’origine reste inchangé.'
-            : 'Utilisez @ après FROM ou JOIN pour lier un tableau. Pour une vue ou un fichier lié, seul l’aperçu est conservé. Pour choisir une version, utilisez le résultat d’une requête SQL.'
+        writesToLake
+          ? 'Cette table est en lecture seule en SQL. Pour la modifier, ouvrez « Historique des données » puis « Remplacer une valeur ».'
+          : target
+            ? 'Chaque écriture réussie avec DuckDB crée un nouveau résultat pour « ' +
+              target.name +
+              ' » à partir du dernier. Les précédents restent en lecture seule.'
+            : selected
+              ? 'Lisez les données les plus récentes ou gardez celles d’un calcul précis.'
+              : 'Tapez @ après FROM ou JOIN pour choisir un tableau. Les vues et fichiers liés ne conservent qu’un aperçu.'
       }
     >
       {selected && (
         <>
           {detached && (
             <p className="text-sm text-warning">
-              L’historique d’origine est absent. En appliquant ce choix, vous relierez la requête aux
-              données de cette session.
+              L’historique d’origine est absent. Vérifiez les données avant de relier la requête à cette
+              session.
             </p>
           )}
           {refs.length > 1 && (
@@ -152,12 +154,12 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
               }}
               options={refs.map((t, i) => ({
                 value: String(i),
-                label: i + 1 + '. ' + t.name + (choices[i] ? ' (v' + choices[i] + ')' : ' (dernière)'),
+                label: i + 1 + '. ' + t.name + (choices[i] ? '@v' + choices[i] : ' (dernières données)'),
               }))}
             />
           )}
           <SqlVersionField
-            label={'Version de ' + selected.name}
+            label={(tableId ? 'Version de ' : 'Résultat de ') + selected.name}
             history={history}
             snapshots={snapshots}
             metadata={tableId ? sqlHistory.snapshotInfo(tableId) : undefined}
@@ -176,7 +178,7 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
           />
           {snapshots && !snapshots.length && (
             <p className="text-sm text-subtle">
-              Exécutez la table ou ouvrez son historique pour retrouver les versions disponibles.
+              Exécutez la cellule ou ouvrez « Historique des données » pour voir les versions.
             </p>
           )}
           <pre className={ui.queryPreview} aria-label="Requête SQL">

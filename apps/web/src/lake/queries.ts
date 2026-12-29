@@ -115,7 +115,7 @@ export function planTableRead(
   function statement(reader: Cell) {
     if (/^\s*(?:update|delete|insert)\b/i.test(reader.source))
       throw new Error(
-        'Modifiez la table dans « Historique » puis « Remplacer une valeur ». Les cellules SQL sont en lecture seule sur les tables versionnées.',
+        'Modifiez la table dans « Historique des données » puis « Remplacer une valeur ». Les cellules SQL sont en lecture seule sur les tables versionnées.',
       )
     const sql = sqlViewQuery(reader.source)
     const refs = sqlTables(sql)

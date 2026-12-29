@@ -87,11 +87,11 @@ export function Explorer({
           {context && <small>{context.label}</small>}
           {source?.name ?? context?.name ?? cells.find((c) => c.id === input.cellId)?.name ?? 'Entrée'}
         </span>
-        <code>v{input.revision}</code>
+        <small>Résultat n° {input.revision}</small>
         {source ? (
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         ) : (
-          <small>Expirée</small>
+          <small>Expiré</small>
         )}
       </button>
     )
@@ -162,32 +162,31 @@ export function Explorer({
           {!!history.length && (
             <Select
               className="mt-3"
-              label="Version du résultat"
+              label="Historique des résultats"
               value={String(selected.revision ?? '')}
               onValueChange={(value) => changeRevision(Number(value) || undefined)}
               options={[
-                { value: '', label: 'Dernier résultat (v' + history[0].revision + ')' },
+                { value: '', label: 'Dernier résultat (n° ' + history[0].revision + ')' },
                 ...choices,
                 ...(!version
-                  ? [{ value: String(selected.revision), label: 'Version expirée', disabled: true }]
+                  ? [{ value: String(selected.revision), label: 'Résultat expiré', disabled: true }]
                   : []),
               ]}
             />
           )}
           {version?.lake && (
             <p className="mt-2 text-xs text-subtle">
-              Table versionnée,{' '}
               {version.lake.previousVersion
-                ? 'sources v' + version.lake.previousVersion + ' et v'
-                : 'source v'}
+                ? 'Table utilisée aux versions ' + version.lake.previousVersion + ' et '
+                : 'Table utilisée en version '}
               {version.lake.version}
             </p>
           )}
           {!version ? (
             <p>
               {selected.revision
-                ? 'Cette version a expiré.'
-                : 'Aucune version disponible. Exécutez cette cellule pour enregistrer son résultat.'}
+                ? 'Ce résultat a expiré.'
+                : 'Exécutez la cellule pour voir son premier résultat.'}
             </p>
           ) : (
             <>
@@ -214,7 +213,7 @@ export function Explorer({
               </p>
               {!valid && (
                 <div className="mr-1 text-xs text-warning @max-[545px]:text-caption">
-                  Vous consultez une ancienne version. Le résultat actif reste inchangé.
+                  Vous consultez un ancien résultat. Le calcul actuel reste inchangé.
                 </div>
               )}
               {version.calls && <FunctionCalls calls={version.calls} registry={registry} />}
@@ -238,7 +237,7 @@ export function Explorer({
                   {valid && current?.publication && (
                     <p>
                       Les appels utilisent les imports et les variables actuelles de la session Python.
-                      La version identifie la définition de la fonction.
+                      Le numéro du résultat identifie la définition de la fonction.
                     </p>
                   )}
                   {version.functions.map((fn) => (
@@ -290,7 +289,7 @@ export function Explorer({
                           >
                             <Database />{' '}
                             {fixed
-                              ? 'Interroger la v' + version.revision + ' en SQL'
+                              ? 'Interroger le résultat n° ' + version.revision + ' en SQL'
                               : 'Interroger en SQL'}
                           </Button>
                         )}
@@ -358,7 +357,7 @@ export function Explorer({
               )}
               {!!version.inputs.length && (
                 <>
-                  <h3>Versions utilisées</h3>
+                  <h3>Résultats utilisés</h3>
                   {version.inputs.map((input) => showInput(input))}
                 </>
               )}

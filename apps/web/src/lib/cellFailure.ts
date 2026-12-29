@@ -80,18 +80,18 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
     detail.startsWith('La table d’origine a été remplacée')
   )
     return {
-      title: 'Table versionnée indisponible',
-      hint: 'Ouvrez la sauvegarde locale d’origine dans le même navigateur ou vérifiez l’historique de la table en vue Édition.',
+      title: 'Table indisponible',
+      hint: 'Rouvrez la sauvegarde locale d’origine dans le même navigateur ou consultez « Historique des données » en vue Édition.',
     }
   if (detail.startsWith('Limite de calcul ou de taille atteinte.'))
     return {
       title: 'Limite de calcul DuckLake atteinte',
       hint: 'Réduisez le nombre de colonnes ou filtrez les lignes avant le tri ou le regroupement. Le contrôle n’a pas pu aboutir sur toutes les données.',
     }
-  if (detail.startsWith('Modifiez la table dans « Historique »'))
+  if (detail.startsWith('Modifiez la table dans « Historique'))
     return {
-      title: 'Table versionnée en lecture seule dans cette cellule',
-      hint: 'Dans la cellule de données, ouvrez « Historique » puis « Remplacer une valeur ».',
+      title: 'Table en lecture seule dans cette cellule',
+      hint: 'Dans la cellule de données, ouvrez « Historique des données » puis « Remplacer une valeur ».',
     }
   if (
     detail.startsWith('Utilisez une seule version de la table') ||
@@ -134,7 +134,7 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
   if (detail.startsWith('Une écriture a périmé'))
     return {
       title: 'Une entrée a changé pendant le calcul',
-      hint: 'Actualisez les résultats ou déplacez la lecture après l’écriture. Pour garder les données initiales, indiquez leur version avec @v.',
+      hint: 'Actualisez les résultats ou déplacez la lecture après l’écriture. Pour garder le résultat initial, ajoutez @v suivi de son numéro.',
     }
   if (callsPython(cell)) {
     if (
@@ -182,7 +182,7 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
     if (detail.startsWith('Une vue DuckDB ne conserve'))
       return {
         title: 'Vue sans instantané complet',
-        hint: 'Retirez le numéro de version pour interroger la vue courante. Le registre conserve seulement son aperçu.',
+        hint: 'Retirez le suffixe @v et son numéro pour interroger la vue courante. Seul l’aperçu reste en mémoire.',
       }
     if (detail.startsWith('Une vue accepte un seul SELECT'))
       return {
@@ -196,8 +196,8 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
       }
     if (detail.startsWith('Cet historique a été effacé ou appartient à une autre session'))
       return {
-        title: 'Versions SQL à relier',
-        hint: 'En mode Édition, ouvrez « Versions des sources ». Vérifiez les données de cette session avant de choisir « Relier à cette session ».',
+        title: 'Résultats SQL à relier',
+        hint: 'Dans « Choisir les données à lire », vérifiez les données avant de choisir « Relier à cette session ».',
       }
     if (detail.startsWith('Sélectionnez DuckDB pour retrouver les colonnes'))
       return {
@@ -206,8 +206,8 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
       }
     if (detail.startsWith('Les versions historiques sont en lecture seule'))
       return {
-        title: 'Version en lecture seule',
-        hint: 'Retirez le numéro de version de la table à modifier. Les versions précédentes restent consultables.',
+        title: 'Résultat en lecture seule',
+        hint: 'Retirez le suffixe @v et son numéro de la table à modifier. Les résultats précédents restent consultables.',
       }
     if (
       detail.startsWith('Un fichier lié reste en lecture seule') ||
@@ -225,7 +225,7 @@ export function diagnose(cell: Cell, error: unknown): Diagnostic {
     if (detail.startsWith('Pour créer une version de la table'))
       return {
         title: 'Plusieurs instructions SQL',
-        hint: 'Placez chaque écriture dans une cellule distincte pour créer une version par opération.',
+        hint: 'Placez chaque écriture dans une cellule distincte pour obtenir un résultat par opération.',
       }
     if (/no such table|table .* does not exist|^Liez « .* » aux entrées/i.test(detail))
       return {

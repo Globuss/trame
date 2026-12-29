@@ -54,7 +54,7 @@ describe('Transmettre une analyse', () => {
       const query = makeCell('sql', 'total', 'SELECT * FROM ' + reference, [data.id])
       const doc = blank('Test', [data, query])
       const html = renderToStaticMarkup(createElement(SqlSharingNotice, { doc, includeData: true }))
-      expect(html).toContain('Versions des sources')
+      expect(html).toContain('Choisir les données à lire')
       expect(html).toContain('Relier à cette session')
       expect(html).not.toMatch(/SELECT|ventes|lignes supprimées/)
     },

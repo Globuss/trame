@@ -30,7 +30,7 @@ import { exportMarkdown } from '@/lib/exportMarkdown'
 const formats = {
   json: {
     title: 'Carnet Trame',
-    description: 'Conserver le code et les données intégrées d’origine.',
+    description: 'Code et données intégrées d’origine.',
     icon: FileJson2,
     serialize: serializeNotebook,
     suffix: '.trame.json',
@@ -38,7 +38,7 @@ const formats = {
   },
   template: {
     title: 'Modèle Trame',
-    description: 'Réutiliser la méthode avec des cellules de données vides.',
+    description: 'Réutiliser l’analyse avec des tableaux vides.',
     icon: Layers3,
     serialize: serializeTemplate,
     suffix: '-modele.trame.json',
@@ -46,7 +46,7 @@ const formats = {
   },
   ipynb: {
     title: 'Jupyter',
-    description: 'Carnet .ipynb avec un noyau principal.',
+    description: 'Fichier .ipynb avec un noyau principal.',
     icon: NotebookText,
     serialize: exportJupyter,
     suffix: '.ipynb',
@@ -90,20 +90,19 @@ export function SqlSharingNotice({
               même les lignes supprimées en SQL.{' '}
             </strong>
           )}
-          L’historique reste dans cet onglet. Relancez les requêtes SQL pour retrouver les modifications.
+          Relancez les requêtes SQL pour retrouver les modifications de cet onglet.
         </p>
       )}
       {versioned && (
         <p>
-          Les tables versionnées restent sur le serveur local. Le fichier exporté ne contient ni ces
-          données ni leurs clés d’accès. Utilisez les versions locales du carnet pour retrouver ces
-          tables.
+          Les tables du serveur local et leurs clés sont exclues. Retrouvez-les via « Historique du
+          carnet » dans ce navigateur.
         </p>
       )}
       {pinned && (
         <p>
-          Pour les versions de session, recalculez les sources en mode Édition à la réouverture. Dans «
-          Versions des sources », vérifiez les données puis choisissez « Relier à cette session ».
+          À la réouverture, recalculez les sources en mode Édition. Dans « Choisir les données à lire »,
+          vérifiez les résultats puis cliquez sur « Relier à cette session ».
         </p>
       )}
     </div>
@@ -135,13 +134,12 @@ export function Sharing({
     <>
       {doc.cells.some((c) => c.disabled) && (
         <p className="text-xs leading-relaxed text-subtle">
-          Les cellules désactivées restent dans les fichiers de travail et les applications. Le rapport
-          PDF les exclut.
+          Seul le rapport PDF exclut les cellules désactivées.
         </p>
       )}
       {doc.cells.some((c) => c.images) && (
         <p className="text-xs leading-relaxed text-subtle">
-          Les images des notes sont incluses, y compris leurs éventuelles métadonnées de localisation.
+          Les images des notes peuvent inclure leur localisation.
         </p>
       )}
     </>
@@ -167,7 +165,7 @@ export function Sharing({
       <Modal
         title="Partager une application"
         close={close}
-        body="Votre collègue importe le fichier dans Trame, renseigne les champs et lance le calcul. Le code reste consultable en mode Édition."
+        body="Le destinataire ouvre le fichier dans Trame et remplit le formulaire. Le code reste visible en mode Édition."
       >
         <div className="space-y-3 text-ui">
           <div className="rounded-lg bg-paper p-3">
@@ -211,13 +209,13 @@ export function Sharing({
                 checked={includeData}
                 onChange={(e) => include(e.target.checked)}
               />
-              Inclure les données intégrées dans le fichier
+              Inclure les données du carnet
             </label>
           )}
           <SqlSharingNotice doc={doc} application includeData={includeData} />
           <p className="leading-relaxed text-muted-foreground">
-            Les notes, le code et les valeurs des paramètres sont toujours inclus. Relisez-les avant de
-            partager. Les résultats, le journal et les fichiers liés restent ici.
+            Vérifiez les notes, le code et les paramètres inclus. Les résultats, le journal et les
+            fichiers liés restent ici.
           </p>
         </div>
         {notice}
@@ -226,7 +224,7 @@ export function Sharing({
             Retour
           </Button>
           <Button variant="outline" onClick={preview}>
-            Voir la vue Application
+            Aperçu
           </Button>
           <Button onClick={() => save('app')}>
             <ArrowDownToLine /> Télécharger
@@ -238,7 +236,7 @@ export function Sharing({
     <Modal
       title="Partager et exporter"
       close={close}
-      body="Choisissez ce que la personne pourra faire avec votre travail. Aucun fichier n’est envoyé automatiquement."
+      body="Vous téléchargez un fichier. Trame ne l’envoie à personne."
     >
       {notice}
       <div className="grid gap-2">
@@ -246,7 +244,7 @@ export function Sharing({
           <AppWindow />
           <span>
             <b>Application Trame</b>
-            <small>Remplir les champs et actualiser les résultats sans éditer le code.</small>
+            <small>Actualiser les résultats à partir d’un formulaire.</small>
           </span>
           <ChevronRight />
         </button>
@@ -257,7 +255,7 @@ export function Sharing({
             <small>
               {running
                 ? 'Attendez la fin du calcul.'
-                : 'Choisir les notes et les résultats à imprimer, sans les sources.'}
+                : 'Imprimer les notes et résultats choisis, sans le code.'}
             </small>
           </span>
           <ChevronRight />
@@ -283,8 +281,7 @@ export function Sharing({
         })}
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Vérifiez les notes, le code et les paramètres avant tout partage. Un modèle les conserve
-        également.
+        Vérifiez les notes, le code et les paramètres, même dans un modèle.
       </p>
     </Modal>
   )

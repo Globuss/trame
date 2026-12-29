@@ -87,10 +87,10 @@ export function CellOutput({
             <Button
               variant="outline"
               size="sm"
-              aria-label={'Voir les versions de ' + mutation.tableName}
+              aria-label={'Voir les résultats de ' + mutation.tableName}
               onClick={() => actions.explore(mutation.tableId)}
             >
-              <History /> Versions de la table
+              <History /> Résultats de la table
             </Button>
           )}
         </div>
@@ -153,10 +153,10 @@ export function CellOutput({
                 size="sm"
                 variant="ghost"
                 className={ui.visualizeBtn}
-                aria-label={'Voir les versions de ' + cell.name + ', version ' + mutation.revision}
+                aria-label={'Voir les résultats de ' + cell.name + ', résultat n° ' + mutation.revision}
                 onClick={() => actions.explore(cell.id)}
               >
-                <History /> v{mutation.revision}
+                <History /> Résultat n° {mutation.revision}
               </Button>
             )}
             <span className="wrap-anywhere">

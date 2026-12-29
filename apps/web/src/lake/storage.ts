@@ -66,7 +66,7 @@ function key(binding: string) {
   const id = localStorage.getItem(slot(binding))
   if (!isSessionId(id))
     throw new Error(
-      'Table absente de ce navigateur. Ouvrez le carnet dans ses versions locales d’origine.',
+      'Table absente de ce navigateur. Rouvrez la sauvegarde du carnet dans le navigateur d’origine.',
     )
   return id
 }

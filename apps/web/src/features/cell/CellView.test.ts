@@ -244,28 +244,28 @@ describe('Afficher une cellule sans exposer de code en lecture', () => {
     }
     const receipt = { ms: 1, stdout: '', mutation, value: { previousRevision: 4 } }
     const html = render(writer, false, receipt)
-    expect(html).toContain('de v4 à v5')
+    expect(html).toContain('du résultat n° 4 au n° 5')
     expect(html).toContain('28 lignes au total')
-    expect(html).toContain('Voir les versions de cultures')
+    expect(html).toContain('Voir les résultats de cultures')
     expect(html).not.toMatch(/previousRevision|Arbre|28 lignes modifiées/)
     const reading = render(writer, true, receipt)
     expect(reading).toContain('Mise à jour dans')
-    expect(reading).not.toMatch(/Versions de la table|UPDATE|previousRevision/)
+    expect(reading).not.toMatch(/Résultats de la table|UPDATE|previousRevision/)
     const output = { ...receipt, revision: 5, value: [{ Nature: 'LOL' }] }
     const data = render(table, false, output)
     expect(data).toContain('LOL')
-    expect(data).not.toContain('Versions de la table')
+    expect(data).not.toContain('Résultats de la table')
     expect(data).toMatch(/Table modifiée par .*correction/)
-    expect(data.match(/Voir les versions de cultures/g)).toHaveLength(1)
+    expect(data.match(/Voir les résultats de cultures/g)).toHaveLength(1)
     const source = { ...table, type: 'data' as const, source: '[{"Nature":"L"}]' }
     const grid = render(source, false, output)
     expect(grid).toContain('LOL')
     expect(grid).toContain('pour cette session')
-    expect(grid).toContain('Voir les versions de cultures, version 5')
+    expect(grid).toContain('Voir les résultats de cultures, résultat n° 5')
     expect(grid).toContain('rétablit ses données d’origine')
     expect(grid).toContain('« Tout exécuter » rejoue ensuite les écritures')
     expect(grid).not.toContain('Modifier Nature, valeur')
-    expect(render(source, true, output)).not.toMatch(/correction|données d’origine|Voir les versions/)
+    expect(render(source, true, output)).not.toMatch(/correction|données d’origine|Voir les résultats/)
   })
 
   it('remplace une sortie obsolète par un avis sans afficher la source ni les résultats', () => {

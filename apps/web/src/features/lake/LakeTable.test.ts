@@ -68,7 +68,7 @@ function renderSource(
 describe('Copie DuckLake liée au carnet', () => {
   it('propose la copie uniquement pour un fichier et un serveur compatibles en édition', () => {
     const html = renderSource(false, true)
-    expect(html).toContain('Versionner la table')
+    expect(html).toContain('Activer l’historique des données')
     expect(html).toContain('après fermeture')
     expect(renderSource(false, false)).toBe('')
     expect(renderSource(false, true, false, true)).toBe('')
@@ -80,12 +80,12 @@ describe('Copie DuckLake liée au carnet', () => {
     expect(html).toContain('Ouvrir la copie')
     expect(html).toContain('serveur local')
     expect(html).toContain('aria-expanded="false"')
-    expect(html).not.toContain('Versionner la table')
+    expect(html).not.toContain('Activer l’historique des données')
   })
 
   it('laisse l’historique accessible sans fichier, même sans clé ni serveur', () => {
     expect(renderSource(false, false, false, true, true)).toContain('Table absente de ce navigateur')
-    expect(renderSource(true, true, false, true, true)).toContain('Historique')
+    expect(renderSource(true, true, false, true, true)).toContain('Historique des données')
     expect(renderSource(true, true, true, true, true)).toBe('')
   })
 
@@ -140,7 +140,7 @@ describe('Lecture des versions DuckLake', () => {
     expect(html).toContain('1 ligne modifiée dans la version 4')
     expect(html).toMatch(/5\s242\s879 lignes au total/)
     expect(html).toContain('Remplacer une valeur')
-    expect(html).toContain('Comparer à la v1')
+    expect(html).toContain('Comparer à la version 1')
     expect(html).toContain('ventes@v4')
     expect(html).not.toMatch(/Interroger la copie|<textarea|LOL|cellule indépendante/)
   })
@@ -158,8 +158,8 @@ describe('Lecture des versions DuckLake', () => {
     const html = renderRows(current, true, detail)
     expect(html).toMatch(/45\s406 lignes modifiées/)
     expect(html).not.toContain('Exemple sur une ligne modifiée')
-    expect(html).toContain('Avant (v1)')
-    expect(html).toContain('Après (v4)')
+    expect(html).toContain('Avant (version 1)')
+    expect(html).toContain('Après (version 4)')
     expect(html).toContain('>L<')
     expect(html).toContain('>LOL<')
     expect(renderRows(current, true, { ...detail, count: 1 })).toContain('1 ligne modifiée')

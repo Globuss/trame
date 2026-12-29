@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { RevisionRegistry } from '@trame/domain'
 import { makeCell } from '@/lib/templates'
 import { QueryDialog } from './QueryDialog'
+import { SqlVersionField } from './SqlVersionField'
 
 // Le portail de Radix nécessite un navigateur. Vérifier son contenu indépendamment.
 vi.mock('./Panels', () => ({ Modal: ({ children }: { children: ReactNode }) => children }))
@@ -20,6 +21,26 @@ function setup() {
 }
 
 describe('Version des données dans le formulaire SQL', () => {
+  it('distingue le résultat d’un calcul de la version de table de même numéro', () => {
+    const { props } = setup()
+    const history = props.registry.history(props.table.id)
+    const render = (snapshots?: number[], revision?: number) =>
+      renderToStaticMarkup(
+        createElement(SqlVersionField, { history, latest: 2, snapshots, revision, onChange: vi.fn() }),
+      )
+    const result = render(undefined, 2)
+    expect(result).toContain('Résultat n° 2 du')
+    expect(result).toContain('cet onglet')
+    expect(result).not.toContain('sauvegarde locale')
+    const table = render([2, 1], 2)
+    expect(table).toContain('Version 2')
+    expect(table).toContain('sauvegarde locale')
+    expect(table).not.toContain('Résultat n°')
+    expect(render([2, 1])).toContain('Suivre la dernière version (v2)')
+    expect(render([], 2)).toContain('Version 2 indisponible')
+    expect(render([], 2)).toContain('Historique des données')
+  })
+
   it('compte la vue automatique entière et permet de relire une ancienne révision complète', () => {
     const { props, output } = setup()
     const table = { ...props.table, type: 'sql' as const, engine: 'duckdb' as const }
@@ -33,7 +54,7 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(current).toContain('Le calcul porte sur toutes les lignes de la vue.')
     expect(current).toContain('SELECT COUNT(*)')
     expect(current).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
-    expect(current).not.toMatch(/Suivre la dernière version|@v|LIMIT/)
+    expect(current).not.toMatch(/Suivre la dernière version|Suivre le dernier résultat|@v|LIMIT/)
     expect(render(1)).toContain('@v1 AS t')
     expect(render(3)).not.toContain('Créer et exécuter')
   })
@@ -55,7 +76,9 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(html).toContain('FROM &quot;ventes&quot; AS t;')
     expect(html).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
     expect(html).toMatch(/<input [^>]+checked=""[^>]+value="duckdb"/)
-    expect(html).not.toMatch(/Suivre la dernière version|@v|LIMIT 50|LIMIT 100/)
+    expect(html).not.toMatch(
+      /Suivre la dernière version|Suivre le dernier résultat|@v|LIMIT 50|LIMIT 100/,
+    )
     expect(render(1)).not.toContain('Créer et exécuter')
   })
 
@@ -73,7 +96,7 @@ describe('Version des données dans le formulaire SQL', () => {
     )
     const output = { value: [], revision: 3, emptySchema: target.emptySchema, ms: 1, stdout: '' }
     const latest = renderToStaticMarkup(createElement(QueryDialog, { ...props, output }))
-    expect(latest).toContain('Suivre la dernière version (v3)')
+    expect(latest).toContain('Suivre le dernier résultat (n° 3)')
     expect(latest).toContain('DuckDB conserve les colonnes')
     expect(latest).toContain('prix_actuel')
     expect(latest).toContain('Créer et exécuter')
@@ -85,12 +108,12 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(fixed).not.toContain('nouveau')
   })
 
-  it('suit la dernière par défaut et peut figer cette même version', () => {
+  it('suit le dernier résultat par défaut et peut figer ce même résultat', () => {
     const { props, output } = setup()
     const render = (initialRevision?: number) =>
       renderToStaticMarkup(createElement(QueryDialog, { ...props, output, initialRevision }))
     const latest = render()
-    expect(latest).toContain('Suivre la dernière version (v2)')
+    expect(latest).toContain('Suivre le dernier résultat (n° 2)')
     expect(latest).toContain('prix_actuel')
     expect(latest).not.toContain('@v')
     expect(render(2)).toContain('@v2 AS t')
@@ -108,17 +131,17 @@ describe('Version des données dans le formulaire SQL', () => {
     expect(read.mock.calls).toEqual([[table.id, 1]])
     expect(html).toContain('ancien_prix')
     expect(html).not.toContain('prix_actuel')
-    expect(html).not.toMatch(/Version (3|4) du/)
+    expect(html).not.toMatch(/Résultat n° (3|4) du/)
     expect(html).toContain('@v1 AS t')
   })
 
-  it('bloque une version expirée sans revenir à la dernière', () => {
+  it('bloque un résultat expiré sans revenir au dernier', () => {
     const { props, output } = setup()
     props.registry.clear()
     const html = renderToStaticMarkup(
       createElement(QueryDialog, { ...props, output, initialRevision: 1 }),
     )
-    expect(html).toContain('Version 1 indisponible')
+    expect(html).toContain('Résultat n° 1 indisponible')
     expect(html).not.toContain('Créer et exécuter')
     expect(html).not.toContain('prix_actuel')
   })
@@ -136,7 +159,7 @@ describe('Version des données dans le formulaire SQL', () => {
       expect(html).not.toContain('LIMIT')
       expect(html).toMatch(/<input [^>]+disabled=""[^>]+value="sqlite"/)
       expect(html).toMatch(/<input [^>]+checked=""[^>]+value="duckdb"/)
-      expect(html).not.toMatch(/Parquet|Suivre la dernière version|@v/)
+      expect(html).not.toMatch(/Parquet|Suivre la dernière version|Suivre le dernier résultat|@v/)
       expect(render(1)).not.toContain('Créer et exécuter')
     },
   )

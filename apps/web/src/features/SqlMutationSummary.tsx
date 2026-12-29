@@ -22,7 +22,7 @@ export function SqlMutationSummary({ mutation, reading }: { mutation: Mutation; 
       )}
       <code className="wrap-anywhere text-heading">{tableName}</code>
       <span className="whitespace-nowrap">
-        de v{previousRevision} à v{revision}
+        du résultat n° {previousRevision} au n° {revision}
       </span>
       <span className="text-xs text-muted-foreground">
         {tableNumber(rows)} ligne{rows > 1 ? 's' : ''} au total

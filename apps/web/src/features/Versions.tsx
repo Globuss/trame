@@ -36,7 +36,7 @@ function Environments() {
       <div className="mt-3 space-y-3 text-muted-foreground">
         <p>
           Dans le navigateur, chaque cellule repart par défaut de zéro avec les entrées choisies. Le mode
-          interactif conserve un état en mémoire par langage. Cet état reste hors des versions.
+          interactif conserve un état en mémoire par langage. La sauvegarde exclut cet état.
         </p>
         <dl className="space-y-2 [&_dt]:font-medium [&_dt]:text-foreground">
           <div>
@@ -69,7 +69,7 @@ function Environments() {
         </p>
         <p>
           Pour Podman, le profil choisi dans « Environnement » indique les moteurs et leurs limites. La
-          réouverture d’une version utilise toujours le navigateur.
+          réouverture d’une sauvegarde utilise toujours le navigateur.
         </p>
         <p>Exécutez uniquement du code de confiance.</p>
       </div>
@@ -85,7 +85,7 @@ function Comparison({ saved, current }: { saved: Notebook; current: Notebook }) 
         <p>Le contenu est identique.</p>
       ) : (
         <>
-          <p className="font-medium">Version enregistrée → carnet actif</p>
+          <p className="font-medium">Changements depuis la sauvegarde</p>
           <p className="text-muted-foreground">
             {changes.length} écart{changes.length === 1 ? '' : 's'}. Les extraits montrent le premier
             changement de chaque contenu.
@@ -167,14 +167,14 @@ export function Versions({
         const saved = await saveVersion(action.doc, label, localNotebookId)
         onSaved(action.doc, saved.id)
         setVersions((items) => [saved, ...items])
-        toast.success('Version enregistrée dans ce navigateur.')
+        toast.success('Sauvegarde créée dans ce navigateur.')
       } else {
         const id = action.version.id
         await deleteVersion(id)
         onDelete(id)
         setVersions((items) => items.filter((item) => item.id !== id))
         if (selected?.id === id) setSelected(undefined)
-        toast.success('Version supprimée.')
+        toast.success('Sauvegarde supprimée.')
       }
       setAction(undefined)
     } catch {
@@ -198,7 +198,7 @@ export function Versions({
       if (compare) setSelected({ id, doc: saved })
       else onRestore(saved, version)
     } catch {
-      toast.error('Lecture impossible. Cette version est indisponible ou invalide.')
+      toast.error('Impossible de lire cette sauvegarde.')
     } finally {
       setBusy(false)
     }
@@ -206,16 +206,16 @@ export function Versions({
 
   return (
     <PanelFrame
-      title="Versions locales"
+      title="Historique du carnet"
       icon={History}
       close={onClose}
-      closeLabel="Fermer les versions"
+      closeLabel="Fermer l’historique du carnet"
       bodyClass="px-4 pt-4 pb-6 text-cell leading-5 wrap-anywhere"
     >
       <DraftPanel drafts={drafts} doc={doc} onRecover={onRestore} />
-      <h3 className="mb-1 font-medium">Versions manuelles</h3>
+      <h3 className="mb-1 font-medium">Sauvegardes manuelles</h3>
       <p className="mb-3 text-muted-foreground">
-        Gardez une étape pour la comparer au carnet actif ou en ouvrir une copie.
+        Comparez une sauvegarde au carnet actuel ou ouvrez une copie.
       </p>
       <Button
         size="sm"
@@ -227,7 +227,7 @@ export function Versions({
         }}
       >
         <Plus />
-        Enregistrer une version
+        Créer une sauvegarde
       </Button>
       <Environments />
       <h3 className="mt-4 font-medium">Dans ce navigateur</h3>
@@ -238,7 +238,7 @@ export function Versions({
       ) : (
         !versions.length && (
           <p className="mt-2 text-muted-foreground" role="status">
-            {busy ? 'Lecture des versions…' : 'Aucune version enregistrée sur ce site.'}
+            {busy ? 'Lecture des sauvegardes…' : 'Aucune sauvegarde sur ce site.'}
           </p>
         )
       )}
@@ -258,7 +258,7 @@ export function Versions({
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label={'Supprimer la version ' + (version.label || version.title)}
+              aria-label={'Supprimer la sauvegarde ' + (version.label || version.title)}
               disabled={busy}
               onClick={() => setAction({ type: 'delete', version })}
             >
@@ -285,35 +285,39 @@ export function Versions({
       ))}
       {action?.type === 'save' && (
         <Modal
-          title="Enregistrer dans ce navigateur ?"
+          title="Créer une sauvegarde locale"
           body={
-            '« ' +
+            'Toute personne utilisant ce profil de navigateur pourra lire « ' +
             action.doc.title +
-            ' » sera conservé en clair sur ce site, dans ce profil de navigateur.'
+            ' » en clair, données intégrées comprises.'
           }
           dismissible={!busy}
           close={() => !busy && setAction(undefined)}
         >
           <label className={ui.formField}>
-            Nom de la version (facultatif)
+            Nom de la sauvegarde (facultatif)
             <input
+              name="nom-sauvegarde"
               autoComplete="off"
               className="mt-2 block h-9 w-full rounded-md border bg-background px-3 text-sm font-normal"
               value={label}
-              placeholder="Avant la nouvelle règle"
+              placeholder="Avant la nouvelle règle…"
               maxLength={80}
               onChange={(event) => setLabel(event.target.value)}
             />
           </label>
           <p className={ui.muted}>
-            Les notes, le code, les paramètres et les données incluses seront conservés, y compris les
-            informations sensibles saisies dans ces champs. Les résultats, le journal et les clés de
-            configuration sont exclus.
+            Effacer les données du site peut supprimer cette sauvegarde. Pour une copie indépendante,
+            exportez le carnet.
           </p>
-          <p className={ui.muted}>
-            Quiconque utilise ce profil pourra lire la version. Effacer les données du site peut la
-            supprimer. Exportez un fichier pour garder une sauvegarde indépendante.
-          </p>
+          <details className="border-t pt-2 text-ui">
+            <Summary>Contenu et confidentialité</Summary>
+            <p className={ui.muted}>
+              La sauvegarde contient les notes, le code, les paramètres et les données intégrées, y
+              compris les informations sensibles. Elle exclut les résultats, le journal et les clés de
+              configuration.
+            </p>
+          </details>
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="outline" disabled={busy}>
@@ -321,14 +325,14 @@ export function Versions({
               </Button>
             </DialogClose>
             <Button disabled={busy} onClick={confirm}>
-              Enregistrer ici
+              Créer la sauvegarde
             </Button>
           </DialogFooter>
         </Modal>
       )}
       {action?.type === 'delete' && (
         <Modal
-          title="Supprimer cette version ?"
+          title="Supprimer cette sauvegarde ?"
           body={
             'Cette action supprimera définitivement « ' +
             (action.version.label || action.version.title) +

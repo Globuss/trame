@@ -41,7 +41,7 @@ describe('Messages de calcul', () => {
     [
       'sql',
       'Cet historique a été effacé ou appartient à une autre session.',
-      'Versions SQL à relier',
+      'Résultats SQL à relier',
       'Relier à cette session',
     ],
     ['typescript', 'Durée maximale dépassée (30 s).', 'Délai', 'volume'],

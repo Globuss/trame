@@ -85,8 +85,8 @@ export function DraftStatus({
       variant="ghost"
       size="xs"
       className={state?.phase === 'error' ? 'text-destructive' : 'text-muted-foreground'}
-      aria-label={label + '. Ouvrir les versions locales'}
-      title="Brouillons et versions locales"
+      aria-label={label + '. Ouvrir l’historique du carnet'}
+      title="Historique du carnet"
       onClick={onClick}
     >
       <Icon />
@@ -259,7 +259,7 @@ export function DraftPanel({
                 action.info.title +
                 ' » du ' +
                 date.format(new Date(action.info.savedAt)) +
-                ' sera supprimée et sa sauvegarde automatique arrêtée. Les carnets ouverts et les versions manuelles resteront intacts.'
+                ' sera supprimée et sa sauvegarde automatique arrêtée. Les carnets ouverts et les sauvegardes manuelles resteront intacts.'
           }
           dismissible={!busy}
           close={() => !busy && setAction(undefined)}

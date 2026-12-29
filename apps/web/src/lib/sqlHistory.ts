@@ -100,7 +100,7 @@ export class SqlHistory {
   requireAttached(cell: Cell) {
     if (this.detached(cell))
       throw new Error(
-        'Cet historique a été effacé ou appartient à une autre session. Recalculez la source puis ouvrez « Versions des sources » pour choisir les données de cette session.',
+        'Cet historique a été effacé ou appartient à une autre session. Recalculez la source puis ouvrez « Choisir les données à lire ».',
       )
   }
 
@@ -235,7 +235,7 @@ function resolveVersions(
     const cellId = allowed.get(name)
     if (!cellId)
       throw new Error(
-        'Liez « ' + name + ' » aux entrées de cette cellule SQL avant de choisir une version.',
+        'Liez « ' + name + ' » aux entrées de cette cellule SQL avant de choisir un résultat.',
       )
     const entry = registry.get(cellId, revision)
     if (entry?.view || cells.get(cellId)?.view)
@@ -245,15 +245,15 @@ function resolveVersions(
       throw new Error(
         'Le registre conserve seulement un aperçu ' +
           format +
-          '. Interrogez une version du résultat SQL du fichier.',
+          '. Interrogez un résultat SQL obtenu à partir du fichier.',
       )
     if (!entry?.available)
       throw new Error(
-        'La version ' +
+        'Le résultat n° ' +
           revision +
           ' de « ' +
           name +
-          ' » est indisponible dans cet onglet. Choisissez une autre version.',
+          ' » est indisponible dans cet onglet. Choisissez un autre résultat.',
       )
     if (!entry.tabular) throw new Error('« ' + key + ' » ne contient pas de tableau.')
     if (inputs.length + live.dependsOn.length >= 500)

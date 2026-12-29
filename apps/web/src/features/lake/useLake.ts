@@ -50,7 +50,7 @@ export function useLake(binding: string, session: Session, cell: Cell, running: 
       actual.lakeId !== cell.lakeId ||
       (actual.lakeId && actual.lakeId !== snapshot.identity)
     )
-      throw new Error('La source a changé. Rouvrez l’historique de la table.')
+      throw new Error('La source a changé. Rouvrez « Historique des données ».')
     session.activateVersionedTable(cell.id, snapshot.identity, snapshot.table)
     return snapshot
   }

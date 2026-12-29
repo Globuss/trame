@@ -96,7 +96,7 @@ export function Inspector({
                     : c.lakeId && r?.lake
                       ? 'Version ' + r.lake.version
                       : r?.revision
-                        ? 'Version ' + r.revision
+                        ? 'Résultat n° ' + r.revision
                         : 'À exécuter'}
           </span>
         </small>
@@ -110,10 +110,10 @@ export function Inspector({
               : 'Dernier calcul sur la table en version ' + version.lake.version}
           </small>
         ) : recorded.length > 1 ? (
-          <small>Dernier calcul avec les versions {recorded.map((n) => 'v' + n).join(', ')}</small>
+          <small>Dernier calcul avec les résultats {recorded.map((n) => 'n° ' + n).join(', ')}</small>
         ) : (
           recorded.length === 1 &&
-          recorded[0] !== r?.revision && <small>Dernier calcul avec la version {recorded[0]}</small>
+          recorded[0] !== r?.revision && <small>Dernier calcul avec le résultat n° {recorded[0]}</small>
         )}
       </button>
     )
@@ -152,14 +152,15 @@ export function Inspector({
             </p>
             {mutation?.tableId === cell.id && (
               <p className="mt-1 text-xs text-subtle">
-                {mutation.operation} de v{mutation.previousRevision} à v{mutation.revision} par{' '}
-                <code className="text-heading">{mutation.writerName}</code> (v{mutation.writerRevision})
+                {mutation.operation} du résultat n° {mutation.previousRevision} au n° {mutation.revision}{' '}
+                par <code className="text-heading">{mutation.writerName}</code> (résultat n°{' '}
+                {mutation.writerRevision})
               </p>
             )}
             {version && (
               <Button variant="outline" className="mt-3" size="sm" onClick={() => explore(cell.id)}>
                 <History />
-                Résultat et versions <span>v{version.revision}</span>
+                Voir le résultat n° {version.revision}
               </Button>
             )}
           </div>
@@ -211,19 +212,19 @@ function PrivacyGuide() {
     <>
       <h3>Historique des résultats</h3>
       <p>
-        Les calculs réussis laissent une version en mémoire. Les plus anciennes valeurs sont retirées
+        Chaque calcul réussi laisse un résultat en mémoire. Les valeurs les plus anciennes sont retirées
         au-delà de 16 Mio par carnet. « Effacer les résultats » vide aussi ce registre, y compris les
-        versions des cellules supprimées. L’export des métadonnées contient les noms des cellules, les
+        résultats des cellules supprimées. L’export des métadonnées contient les noms des cellules, les
         dates et les liens entre calculs. La trace des appels entre langages reste dans cet onglet. Elle
         indique le nombre d’appels réussis et les types du dernier échange, sans recopier les valeurs.
       </p>
-      <h3>Versions locales</h3>
+      <h3>Historique du carnet</h3>
       <p>
-        Dans « Outils du carnet », ouvrez « Versions locales » pour enregistrer une copie dans ce
+        Dans « Outils du carnet », ouvrez « Historique du carnet » pour enregistrer une copie dans ce
         navigateur (IndexedDB). Activez « Brouillon automatique » pour sauvegarder ce carnet après une
         pause de frappe. Chaque copie inclut les données intégrées et les paramètres, sans les résultats.
         Toute personne utilisant ce profil peut la consulter. Vous pouvez la supprimer dans ce panneau.
-        Effacer les données du site peut aussi supprimer vos versions.
+        Effacer les données du site peut aussi supprimer vos sauvegardes.
       </p>
       <h3>Fichiers partagés</h3>
       <p>
@@ -286,13 +287,16 @@ function QuickGuide() {
         <kbd>@</kbd> après JOIN pour lier une autre table. Pour un fichier lié, la requête porte sur
         toutes ses lignes. L’historique conserve seulement l’aperçu et les résultats des calculs.
       </p>
-      <h3>Choisir la version d’un tableau</h3>
+      <h3>Choisir les données à lire en SQL</h3>
       <p>
-        Sous la cellule SQL, ouvrez « Versions des sources ». L’option « Suivre la dernière version »
-        actualise les données au prochain calcul. Pour garder la deuxième version en mémoire,
-        choisissez-la dans la liste ou écrivez <code>FROM ventes@v2</code> sur une table liée. Le
-        registre de cet onglet est temporaire. Pour conserver le tableau dans le fichier, ouvrez «
-        Variables », sélectionnez la version et choisissez « Copier dans le carnet ».
+        Sous la cellule SQL, ouvrez « Choisir les données à lire ». Par défaut, la requête suit les
+        données les plus récentes. Vous pouvez aussi fixer un numéro dans la liste ou écrire{' '}
+        <code>FROM ventes@v2</code>.
+      </p>
+      <p>
+        Pour une table avec « Historique des données », ce numéro désigne la version 2 du serveur local.
+        Pour un résultat en mémoire, il désigne le résultat n° 2 dans cet onglet. Pour conserver ce
+        tableau, ouvrez « Variables », sélectionnez le résultat puis « Copier dans le carnet ».
       </p>
       <h3>Écrire et convertir</h3>
       <p>
@@ -343,11 +347,11 @@ function QuickGuide() {
       </p>
       <h3>Retrouver une valeur ou une fonction</h3>
       <p>
-        Ouvrez « Variables » ou choisissez « Versions » dans le menu du tableau ou du graphique. Pour
-        appeler une fonction Python depuis TypeScript ou JavaScript, exécutez sa définition puis
-        sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Par défaut, la fonction doit
-        être autonome. Pour utiliser ses imports et ses variables, activez le mode interactif dans le
-        navigateur ou avec le profil Jupyter, puis exécutez le carnet dans l’ordre.
+        Ouvrez « Variables » ou choisissez « Voir les résultats » dans le menu du tableau ou du
+        graphique. Pour appeler une fonction Python depuis TypeScript ou JavaScript, exécutez sa
+        définition puis sélectionnez la fonction avec <kbd>@</kbd> dans la cellule d’appel. Par défaut,
+        la fonction doit être autonome. Pour utiliser ses imports et ses variables, activez le mode
+        interactif dans le navigateur ou avec le profil Jupyter, puis exécutez le carnet dans l’ordre.
       </p>
       <h3>Lire ou utiliser le carnet</h3>
       <p>
@@ -371,8 +375,8 @@ function QuickGuide() {
       </p>
       <h3>Conserver son travail</h3>
       <p>
-        Exportez le carnet en JSON pour le rouvrir ailleurs. Dans « Outils du carnet », ouvrez « Versions
-        locales » pour enregistrer une copie, la comparer au carnet courant ou la rouvrir.
+        Exportez le carnet en JSON pour le rouvrir ailleurs. Dans « Outils du carnet », ouvrez «
+        Historique du carnet » pour enregistrer une copie, la comparer au carnet courant ou la rouvrir.
       </p>
       <h3>Raccourcis</h3>
       <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-2 text-[13px]">

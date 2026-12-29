@@ -6,7 +6,7 @@ Prévoir 3 à 5 séances individuelles de 30 à 45 minutes avec des personnes qu
 
 1. Sur un poste d’essai, ouvrir Trame dans un profil de navigateur vierge, sans IA. Vérifier la provenance et le contenu du [carnet de facturation](./participant/facturation.app.trame.json) avant la séance. Il comprend six lignes fictives, une vue DuckDB, un total et deux contrôles. Le navigateur suffit.
 2. Donner uniquement [la mission de mars](./participant/mission.txt) et le carnet. Réserver [avril.csv](./participant/avril.csv) pour la deuxième partie. Garder ce guide et le dépôt hors de vue.
-3. Pour observer l’usage de DuckLake, préparer séparément un carnet local sur le poste de test avec `npm run trame -- --lake`. Y lier [mars.csv](./mars.csv), nommer la source `factures`, puis choisir **Versionner la table** et **Créer et utiliser la table versionnée**. Enregistrer une version locale. Garder ce carnet fermé jusqu’à la dernière partie. L’accès à la table reste sur ce poste.
+3. Pour observer l’usage de DuckLake, préparer séparément un carnet local sur le poste de test avec `npm run trame -- --lake`. Y lier [mars.csv](./mars.csv), nommer la source `factures`, puis choisir **Activer l’historique des données** et **Créer et utiliser la copie**. Enregistrer une sauvegarde dans **Historique du carnet**. Garder ce carnet fermé jusqu’à la dernière partie. L’accès à la table reste sur ce poste.
 
 ## Déroulé
 

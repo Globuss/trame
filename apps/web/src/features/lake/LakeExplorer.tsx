@@ -47,7 +47,7 @@ export function LakeExplorer({ state, snapshot, active, name, copy }: Props) {
             Utiliser dans le carnet
           </Button>
           <p className={ui.muted}>
-            Les cellules SQL liront la dernière version de cette table à la place du fichier lié.
+            Les requêtes SQL utiliseront la dernière version de la table à la place du fichier.
           </p>
         </div>
       )}
@@ -77,7 +77,7 @@ export function LakeExplorer({ state, snapshot, active, name, copy }: Props) {
             aria-expanded={!!comparison}
             onClick={state.compare}
           >
-            <Columns2 /> {comparison ? 'Masquer la comparaison' : 'Comparer à la v' + previous}
+            <Columns2 /> {comparison ? 'Masquer la comparaison' : 'Comparer à la version ' + previous}
           </Button>
         )}
         {canEdit && (
@@ -98,7 +98,7 @@ export function LakeExplorer({ state, snapshot, active, name, copy }: Props) {
       <div className="space-y-2 px-4">
         {active && (
           <div className="flex flex-wrap items-center gap-1 text-xs text-subtle">
-            Pour figer cette version dans une cellule SQL, utilisez
+            Pour relire cette version en SQL, utilisez
             <code className="select-all wrap-anywhere text-heading">{reference}</code>
             <Button
               size="icon-xs"
@@ -169,11 +169,11 @@ function ChangeSummary({ detail, version }: { detail: Comparison; version: numbe
       </p>
       <dl className="grid gap-3 @min-[400px]:grid-cols-2 [&_dt]:text-xs [&_dt]:text-subtle [&_dd]:wrap-anywhere [&_dd]:whitespace-pre-wrap">
         <div>
-          <dt>Avant (v{detail.previous})</dt>
+          <dt>Avant (version {detail.previous})</dt>
           <dd>{detail.before}</dd>
         </div>
         <div>
-          <dt>Après (v{version})</dt>
+          <dt>Après (version {version})</dt>
           <dd>{detail.after}</dd>
         </div>
       </dl>
@@ -228,7 +228,7 @@ function ReplaceForm({ table, state }: { table: LakeResult; state: Controls }) {
               className="size-4 shrink-0 accent-primary"
               onChange={(event) => setMissing(event.target.checked)}
             />
-            Valeurs manquantes (NULL)
+            Valeurs manquantes
           </label>
         </div>
         <label className={ui.formField}>
@@ -245,10 +245,10 @@ function ReplaceForm({ table, state }: { table: LakeResult; state: Controls }) {
       </div>
       <p className="text-xs text-subtle">
         {missing
-          ? 'Seules les valeurs NULL seront remplacées. Les textes vides resteront inchangés.'
+          ? 'Les textes vides resteront inchangés.'
           : from === ''
-            ? 'La valeur vide cible le texte vide. Pour une donnée absente, cochez « Valeurs manquantes ».'
-            : 'Toutes les lignes qui correspondent seront modifiées.'}{' '}
+            ? 'Ce champ vide cible les textes vides. Pour les données absentes, cochez « Valeurs manquantes ».'
+            : 'Toutes les lignes correspondantes seront modifiées.'}{' '}
         La version {table.version} restera consultable.
       </p>
       <Button size="sm" type="submit" disabled={disabled}>

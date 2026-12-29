@@ -47,7 +47,11 @@ function LakePanel({ binding, view }: { binding: string; view: LakeSource }) {
           onClick={state.toggle}
         >
           {active ? <History /> : <Database />}
-          {active ? 'Historique' : bound ? 'Ouvrir la copie' : 'Versionner la table'}
+          {active
+            ? 'Historique des données'
+            : bound
+              ? 'Ouvrir la copie'
+              : 'Activer l’historique des données'}
           <ChevronRight className="group-aria-expanded/lake:rotate-90 motion-safe:transition-transform motion-safe:duration-150" />
         </Button>
         <span role="status" className={missing ? 'text-xs text-warning' : 'text-xs text-subtle'}>
@@ -56,10 +60,10 @@ function LakePanel({ binding, view }: { binding: string; view: LakeSource }) {
             : missing
               ? 'Table absente de ce navigateur'
               : active
-                ? 'Table versionnée sur le serveur local'
+                ? 'Table sur le serveur local'
                 : bound
                   ? 'Copie disponible sur le serveur local'
-                  : 'Retrouver les données et leurs versions après fermeture'}
+                  : 'Conserver la table sur le serveur local après fermeture'}
         </span>
       </div>
       <Disclosure open={open} id={id}>
@@ -91,15 +95,14 @@ function LakePanel({ binding, view }: { binding: string; view: LakeSource }) {
           ) : !bound && file && format ? (
             <div className="space-y-2 px-4">
               <p className={ui.muted}>
-                Le serveur local conservera le fichier complet et ses versions jusqu’à leur suppression.
-                Les cellules SQL liront la table versionnée. Enregistrez le carnet dans ce navigateur
-                pour retrouver la table.
+                Le serveur local conserve le fichier complet et ses versions jusqu’à leur suppression.
+                Les requêtes SQL utiliseront cette copie. Sauvegardez le carnet ici pour la retrouver.
               </p>
               {file.size > MAX_LAKE_FILE ? (
                 <p className="text-warning">La table est limitée à 512 Mio par fichier.</p>
               ) : (
                 <Button size="sm" disabled={busy} onClick={() => state.create(file, format)}>
-                  Créer et utiliser la table versionnée
+                  Créer et utiliser la copie
                 </Button>
               )}
             </div>
@@ -156,7 +159,7 @@ function TableActions({ state, active }: { state: LakeState; active: boolean }) 
               className="text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
               onClick={() => ask(true)}
             >
-              <Trash2 /> Supprimer la table versionnée
+              <Trash2 /> Supprimer la table du serveur
             </Button>
           )}
         </>

@@ -276,7 +276,7 @@ describe('Écritures versionnées avec DuckDB', () => {
     const read = sql('avant', 'SELECT * FROM ventes@v1', table)
     const exported = serializeNotebook(blank('Ventes', [table, insert, read]))
     const { session, run, output } = notebook(...openNotebook(exported).notebook.cells)
-    await expect(session.run()).rejects.toThrow(/Versions SQL à relier/)
+    await expect(session.run()).rejects.toThrow(/Résultats SQL à relier/)
     expect(run).not.toHaveBeenCalled()
     expect(session.registry.history()).toEqual([])
     await session.run(table.id)

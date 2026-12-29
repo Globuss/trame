@@ -80,17 +80,12 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
       <div className="ml-auto flex items-center gap-px @max-[545px]:gap-0 [&_button[data-size=icon-sm]]:size-7.5 @max-[545px]:[&_button[data-size=icon-sm]]:size-7">
         {!isMd && out?.revision && (
           <button
-            className="mr-1 min-h-7 rounded-md px-1.5 font-mono text-caption text-muted-foreground hover:bg-active hover:text-primary focus-visible:bg-active @max-[545px]:mr-0 @max-[545px]:px-1"
-            aria-label={
-              'Voir les versions de ' +
-              cell.name +
-              ', version ' +
-              (cell.lakeId && out.lake ? out.lake.version : out.revision)
-            }
-            title={out.view ? 'Historique des aperçus' : 'Historique du résultat'}
+            className="mr-1 min-h-7 shrink-0 rounded-md px-1.5 text-caption text-subtle tabular-nums transition-colors hover:bg-active hover:text-primary focus-visible:bg-active @max-[545px]:mr-0 @max-[545px]:px-1"
+            aria-label={'Voir les résultats de ' + cell.name + ', résultat n° ' + out.revision}
+            title={out.view ? 'Historique des aperçus' : 'Historique des résultats'}
             onClick={() => explore(cell.id)}
           >
-            v{cell.lakeId && out.lake ? out.lake.version : out.revision}
+            <span className="@max-[600px]:hidden">Résultat </span>n° {out.revision}
           </button>
         )}
         {executing ? (

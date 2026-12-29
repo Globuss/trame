@@ -58,7 +58,7 @@ export function SqlEngineField({
         {requireDuckDB
           ? 'DuckDB lit les vues et les fichiers liés sans modifier leurs données.'
           : engine === 'duckdb'
-            ? 'Les écritures sur une table du carnet créent une nouvelle version dans cet onglet.'
+            ? 'Chaque écriture sur une table du carnet crée un résultat dans cet onglet.'
             : 'Moteur par défaut. Dans le navigateur, le mode interactif conserve les tables créées.'}
       </p>
     </fieldset>
@@ -149,8 +149,7 @@ export function QueryDialog({
         />
       ) : (
         <p role="alert" className="text-sm text-destructive">
-          Aucun tableau exploitable pour cette version. Choisissez une autre version ou actualisez la
-          source.
+          Aucun tableau disponible. Modifiez la sélection ou actualisez la source.
         </p>
       )}
     </Modal>

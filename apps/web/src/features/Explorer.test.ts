@@ -78,7 +78,7 @@ describe('Navigation dans les variables', () => {
     expect(result).toContain('Modification par la cellule')
     expect(result).toContain('correction')
     expect(result).toContain('-input-' + writer.id + ':1')
-    expect(result).toContain('de v1 à v2')
+    expect(result).toContain('du résultat n° 1 au n° 2')
     expect(result).toContain('montant')
     const receipt = renderExplorer(true, session, 1).body
     expect(receipt).toContain('Table après modification')

@@ -87,7 +87,7 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
             </DropdownMenuItem>
             {view.out?.revision && (
               <DropdownMenuItem onSelect={() => actions.explore(cell.id)}>
-                <History /> Versions (v{view.out.revision})
+                <History /> Voir les résultats (n° {view.out.revision})
               </DropdownMenuItem>
             )}
             {cell.type === 'data' && !linkedFormat(cell) && (
