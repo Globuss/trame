@@ -17,6 +17,11 @@ SELECT cell_name, revision, sql_engine, parquet_preview, executed_at, ms
 FROM trame_latest
 ORDER BY cell_name;
 
+SELECT cell_name, revision, input_name, input_revision, input_preview_rows,
+       transferred_rows, transferred_bytes
+FROM trame_provenance((SELECT max(executed_at) FROM trame_revisions))
+WHERE transferred_rows IS NOT NULL;
+
 SELECT cell_id, cell_name, revision, available_at_export
 FROM trame_at('2026-03-01T10:08:00Z')
 ORDER BY cell_id;
@@ -47,6 +52,12 @@ with duckdb.connect(":memory:") as db:
     print(db.execute("SELECT cell_name, revision FROM trame_latest").fetchall())
     print(db.execute("SELECT * FROM trame_provenance(?)", [instant]).fetchall())
 ```
+
+## Comparer l’aperçu au volume transmis
+
+Une ligne de provenance peut indiquer 50 lignes d’aperçu et plusieurs millions de lignes transmises. `transferred_rows` compte les lignes du Parquet fourni à Python. `transferred_bytes` mesure la taille du fichier. Ces mesures concernent uniquement la vue relue et ne permettent pas de savoir combien de lignes le script a effectivement parcourues. Une ancienne image sans reçu laisse ces deux champs à `NULL`.
+
+Dans `trame_revisions`, `resource_kind` distingue tables, listes, objets, scalaires et reçus d’écriture. `resource_storage` distingue un résultat complet en mémoire (`inline`), une vue, un fichier lié et une source DuckLake. `total_rows` reste à `NULL` si le total est inconnu. `preview_rows` compte les lignes de l’aperçu. `observed_rows` indique combien de lignes ont servi à estimer les types JSON. `schema_format`, `described_columns` et `schema_truncated` résument le schéma sans exporter les noms ni les types de colonnes.
 
 ## Lire le résultat
 

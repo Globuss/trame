@@ -125,8 +125,9 @@ export const ExplorerList = memo(function ExplorerList({ state, registry, term, 
       <details className="mt-5 space-y-3 border-t pt-4 text-xs text-muted-foreground">
         <Summary className="text-ui text-foreground">Historique et métadonnées</Summary>
         <p>
-          Le fichier JSON contient les noms, les dates et les liens entre versions, y compris pour les
-          cellules supprimées encore en mémoire. Les valeurs et le code en sont exclus.
+          Le fichier JSON contient les noms des cellules, les dates, les volumes et les liens entre
+          versions, y compris pour les cellules supprimées encore en mémoire. Il exclut les valeurs, le
+          code et les noms des colonnes.
         </p>
         <Button
           variant="outline"
