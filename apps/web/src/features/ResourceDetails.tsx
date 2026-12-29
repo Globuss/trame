@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { ChevronRight, Columns3 } from 'lucide-react'
-import type { Revision } from '@trame/domain'
+import { typeLabels } from './labels'
+import { logicalColumns, type Revision } from '@trame/domain'
 import type { TableSchema } from '@trame/execution-contract'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -47,6 +48,29 @@ export function schemaChanges(current: TableSchema, previous?: TableSchema) {
   }
   for (const name of before.keys()) changes.push({ name, label: 'Colonne retirée' })
   return changes
+}
+
+function ColumnList({ schema }: { schema: TableSchema }) {
+  return (
+    <dl className="divide-y">
+      {logicalColumns(schema).map(({ name, nativeType, kind, nullable }) => (
+        <div className="flex items-baseline justify-between gap-3 py-1.5" key={name}>
+          <dt className="min-w-0 wrap-anywhere font-mono">{name}</dt>
+          <dd className="max-w-1/2 text-right wrap-anywhere">
+            {typeLabels[kind]}
+            <code className="ml-1.5 text-subtle">{nativeType}</code>
+            {nullable !== 'unknown' && (
+              <span className="sr-only">
+                {nullable
+                  ? ' Valeurs nulles permises dans le résultat.'
+                  : ' Valeurs nulles exclues du résultat.'}
+              </span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
 }
 
 function Columns({
@@ -104,14 +128,7 @@ function Columns({
             </div>
           )}
           <p className="mb-1 text-subtle">{origin(schema, observedRows)}</p>
-          <dl className="divide-y">
-            {schema.columns.map(({ name, type }) => (
-              <div className="flex items-baseline justify-between gap-3 py-1.5 font-mono" key={name}>
-                <dt className="min-w-0 wrap-anywhere">{name}</dt>
-                <dd className="max-w-1/2 text-right wrap-anywhere text-subtle">{type}</dd>
-              </div>
-            ))}
-          </dl>
+          <ColumnList schema={schema} />
           {schema.truncated && (
             <p className="mt-1 text-muted-foreground">
               Certaines colonnes ne figurent pas dans le registre. Les données restent inchangées.
@@ -151,8 +168,9 @@ export function TransferDetails({ transfer }: { transfer: NonNullable<Revision['
         {lines(transfer.rows)} {transfer.rows > 1 ? 'transmises' : 'transmise'} à Python
       </p>
       <p className="text-subtle">
-        Vue <code>{transfer.name}</code> relue depuis le résultat n° {transfer.revision}. Fichier Parquet
-        de <span title={french.format(transfer.bytes) + ' octets'}>{volume(transfer.bytes)}</span>.
+        Vue <code>{transfer.name}</code>, résultat n° {transfer.revision}.
+        {transfer.lake && <> DuckLake a ouvert la version {transfer.lake.version}.</>} Fichier Parquet de{' '}
+        <span title={french.format(transfer.bytes) + ' octets'}>{volume(transfer.bytes)}</span>.
       </p>
       <Columns schema={transfer.schema} />
     </section>

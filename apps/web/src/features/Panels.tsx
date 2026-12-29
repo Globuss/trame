@@ -246,8 +246,10 @@ function PrivacyGuide() {
       <p>
         Pour transmettre une vue DuckDB à Python, activez « Utiliser comme vue » dans les réglages SQL.
         En mode reproductible, insérez la vue avec @ dans la cellule Python. DuckDB relit la requête.
-        Python reçoit son résultat complet dans un Parquet temporaire en lecture seule. Le serveur
-        supprime ce fichier en fin de calcul.
+        Avec DuckLake, la vue conserve la version choisie pour ce calcul. Pour figer la lecture, indiquez
+        par exemple <code>FROM ventes@v1</code> dans la requête de la vue. Python reçoit son résultat
+        complet dans un Parquet temporaire en lecture seule. Le serveur supprime ce fichier en fin de
+        calcul.
       </p>
       <p>
         La détection du langage reste dans le navigateur. En mode interactif avec Podman, les suggestions

@@ -57,6 +57,7 @@ describe('Navigation dans les variables', () => {
     expect(body).toContain('Schéma de la table')
     expect(body).toContain('Depuis le résultat n° 1')
     expect(body).toContain('De BIGINT à DECIMAL(14,2)')
+    expect(body).toContain('Décimal')
     expect(body).toContain('Colonne ajoutée')
     expect(body).toContain('Colonne retirée')
     expect(body).toContain('Interroger le résultat n° 2 en SQL')
@@ -72,15 +73,18 @@ describe('Navigation dans les variables', () => {
     const python = makeCell('python', 'total', 'ventes.count("*")', [view.id])
     const session = new Session(blank('Carnet', [view, python]), false)
     const schema = { format: 'duckdb' as const, columns: [{ name: 'montant', type: 'BIGINT' }] }
-    session.registry.record(view, { value: [{ montant: 42 }], schema, ms: 1 }, [])
+    const lake = { tableId: 'a'.repeat(64), version: 7 }
+    session.registry.record(view, { value: [{ montant: 42 }], schema, ms: 1 }, [], { lake })
     session.registry.record(
       python,
-      { value: 125, transfer: { name: 'ventes', rows: 125, bytes: 3145728, schema }, ms: 2 },
+      { value: 125, transfer: { name: 'ventes', rows: 125, bytes: 3145728, schema, lake }, ms: 2 },
       [{ cellId: view.id, revision: 1 }],
     )
     const { body } = renderExplorer(true, session, 1)
     expect(body).toContain('125 lignes transmises à Python')
     expect(body).toContain('3 Mio')
+    expect(body).toContain('DuckLake a ouvert la version 7')
+    expect(body).not.toContain(lake.tableId)
     expect(body).toContain('Vue relue n° 1')
     expect(body).toContain('<code>ventes</code>')
   })

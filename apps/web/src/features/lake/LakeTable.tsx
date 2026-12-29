@@ -34,6 +34,10 @@ function LakePanel({ binding, view }: { binding: string; view: LakeSource }) {
   const format = linkedFormat(cell)
   if (!active && !bound && (!enabled.data || !file || !format)) return null
   const missing = active && !bound
+  const directPython =
+    open &&
+    !active &&
+    session.snapshot().doc.cells.some((c) => c.type === 'python' && c.dependsOn.includes(cell.id))
   return (
     <div className="@container border-t text-ui print:hidden">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5">
@@ -71,6 +75,12 @@ function LakePanel({ binding, view }: { binding: string; view: LakeSource }) {
           {error && (
             <p role="alert" className="px-4 text-destructive">
               {error.message}
+            </p>
+          )}
+          {directPython && enabled.data && (
+            <p className="px-4 text-xs text-warning">
+              Une cellule Python lit directement ce fichier. Avant d’utiliser la copie versionnée, créez
+              une vue SQL DuckDB sur <code>{cell.name}</code> et liez cette vue à Python avec @.
             </p>
           )}
           {missing ? (

@@ -187,7 +187,7 @@ export function Explorer({
               ]}
             />
           )}
-          {version?.lake && (
+          {version?.lake && !version.transfer?.lake && (
             <p className="mt-2 text-xs text-subtle">
               {version.lake.previousVersion
                 ? 'Table utilisée aux versions ' + version.lake.previousVersion + ' et '
