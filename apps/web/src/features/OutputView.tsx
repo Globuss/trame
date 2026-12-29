@@ -155,7 +155,12 @@ export function OutputView({
     )
   const simple = typeof value === 'number',
     text = typeof value === 'string'
-  const format = output.view || (cell.view && !output.stale) ? 'de la vue' : linkedLabel(cell)
+  const format =
+    output.view || (cell.view && !output.stale)
+      ? 'de la vue'
+      : cell.lakeId
+        ? 'de la table'
+        : linkedLabel(cell)
   const small = rows && rows.length <= 1000 && !output.stale && !format ? rows : null
   const graph = suggestChart(small)
   const fields = Object.keys(small?.[0] ?? {})

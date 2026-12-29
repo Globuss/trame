@@ -16,7 +16,7 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
   const { doc, results, running } = state
   const fields = doc.cells.filter((c) => c.type === 'parameter' && !c.disabled)
   const files = doc.cells.filter((c) => c.type === 'data' && !c.disabled)
-  const attached = (cell: Cell) => !!cell.source.trim() || session.hasFile(cell.id)
+  const attached = (cell: Cell) => !!cell.lakeId || !!cell.source.trim() || session.hasFile(cell.id)
   const missing = files.filter((c) => !attached(c)).length
   const stale = doc.cells.some((c) => results[c.id]?.stale)
   return (
@@ -58,18 +58,20 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
               const result = results[cell.id]
               const ready = attached(cell)
               const format = linkedLabel(cell)
-              const label = !ready
-                ? format
-                  ? format + ' attendu'
-                  : 'CSV, TSV, Excel, JSON, GeoJSON ou SQLite'
-                : format
-                  ? format + ' lié'
-                  : result?.stale
-                    ? 'Données modifiées'
-                    : Array.isArray(result?.value)
-                      ? result.value.length.toLocaleString('fr-FR') +
-                        (result.value.length === 1 ? ' ligne' : ' lignes')
-                      : 'Données incluses'
+              const label = cell.lakeId
+                ? 'Table versionnée locale'
+                : !ready
+                  ? format
+                    ? format + ' attendu'
+                    : 'CSV, TSV, Excel, JSON, GeoJSON ou SQLite'
+                  : format
+                    ? format + ' lié'
+                    : result?.stale
+                      ? 'Données modifiées'
+                      : Array.isArray(result?.value)
+                        ? result.value.length.toLocaleString('fr-FR') +
+                          (result.value.length === 1 ? ' ligne' : ' lignes')
+                        : 'Données incluses'
               return (
                 <div
                   key={cell.id}
@@ -89,16 +91,18 @@ export function ApplicationForm({ session, state, untrusted, upload }: Props) {
                         : label}
                     </p>
                   </div>
-                  <FileButton
-                    className="min-w-28 @max-[370px]:col-span-2"
-                    replace={ready}
-                    variant={ready ? 'outline' : 'default'}
-                    disabled={!!running}
-                    aria-label={(ready ? 'Remplacer ' : 'Charger ') + cell.name}
-                    onClick={() => upload(cell)}
-                  >
-                    {ready ? 'Remplacer' : 'Charger'}
-                  </FileButton>
+                  {!cell.lakeId && (
+                    <FileButton
+                      className="min-w-28 @max-[370px]:col-span-2"
+                      replace={ready}
+                      variant={ready ? 'outline' : 'default'}
+                      disabled={!!running}
+                      aria-label={(ready ? 'Remplacer ' : 'Charger ') + cell.name}
+                      onClick={() => upload(cell)}
+                    >
+                      {ready ? 'Remplacer' : 'Charger'}
+                    </FileButton>
+                  )}
                 </div>
               )
             })}

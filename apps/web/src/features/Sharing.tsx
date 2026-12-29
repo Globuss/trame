@@ -74,8 +74,12 @@ export function SqlSharingNotice({
   const writes = doc.cells.some(
     (c) => c.type === 'sql' && c.engine === 'duckdb' && sqlMutationTarget(c.source),
   )
-  const pinned = doc.cells.some((c) => versionedSources(c).some((ref) => ref.revision))
-  if (!writes && !pinned) return null
+  const tables = new Set(doc.cells.filter((c) => c.lakeId).map((c) => c.name))
+  const pinned = doc.cells.some((c) =>
+    versionedSources(c).some((ref) => ref.revision && !tables.has(ref.name)),
+  )
+  const versioned = doc.cells.some((c) => c.lakeId)
+  if (!writes && !pinned && !versioned) return null
   return (
     <div className="space-y-1 rounded-lg bg-paper px-3 py-2 text-xs leading-relaxed text-subtle">
       {writes && (
@@ -89,10 +93,17 @@ export function SqlSharingNotice({
           L’historique reste dans cet onglet. Relancez les requêtes SQL pour retrouver les modifications.
         </p>
       )}
+      {versioned && (
+        <p>
+          Les tables versionnées restent sur le serveur local. Le fichier exporté ne contient ni ces
+          données ni leurs clés d’accès. Utilisez les versions locales du carnet pour retrouver ces
+          tables.
+        </p>
+      )}
       {pinned && (
         <p>
-          À la réouverture, recalculez les sources en mode Édition. Dans « Versions des sources »,
-          vérifiez les données puis choisissez « Relier à cette session ».
+          Pour les versions de session, recalculez les sources en mode Édition à la réouverture. Dans «
+          Versions des sources », vérifiez les données puis choisissez « Relier à cette session ».
         </p>
       )}
     </div>
@@ -179,11 +190,13 @@ export function Sharing({
                     <span className="shrink-0 text-muted-foreground">
                       {c.disabled
                         ? 'Désactivé'
-                        : linkedLabel(c)
-                          ? linkedLabel(c) + ' à relier'
-                          : includeData && c.source.trim()
-                            ? 'Inclus'
-                            : 'Tableau à fournir'}
+                        : c.lakeId
+                          ? 'Table locale non incluse'
+                          : linkedLabel(c)
+                            ? linkedLabel(c) + ' à relier'
+                            : includeData && c.source.trim()
+                              ? 'Inclus'
+                              : 'Tableau à fournir'}
                     </span>
                   </li>
                 ))}

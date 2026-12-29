@@ -88,7 +88,16 @@ export function CellOutput({
     }
     return (
       <>
-        {format && ready && (
+        {out.lake && ready && (
+          <p className={ui.muted + ' px-4 py-2 tabular-nums'}>
+            <span className="font-medium text-heading">
+              {isData ? 'Table versionnée' : 'Source du calcul'} v{out.lake.version}
+            </span>{' '}
+            {out.lake.total.toLocaleString('fr-FR')} {out.lake.total === 1 ? 'ligne' : 'lignes'} dans la
+            table
+          </p>
+        )}
+        {format && ready && !out.lake && (
           <p className={ui.muted + ' px-4 py-2'}>
             <span className="font-medium text-heading">Fichier lié.</span> Les calculs utilisent tout le
             fichier.{' '}

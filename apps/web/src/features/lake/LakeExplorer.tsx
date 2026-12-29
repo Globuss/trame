@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Copy, RefreshCw, Replace } from 'lucide-react'
-import { LakeQueryForm } from './LakeQueryForm'
+import { Columns2, Copy, RefreshCw, Replace } from 'lucide-react'
+import { toast } from 'sonner'
 import type { LakeResult } from '@trame/execution-contract'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -9,30 +9,50 @@ import { Select } from '@/components/ui/select'
 import { tableNumber } from '@/lib/numbers'
 import { DataTable } from '../table/DataTable'
 import type { LakeState } from './useLake'
+import type { Comparison } from '@/lake/compareVersions'
 
-type Controls = Pick<LakeState, 'busy' | 'error' | 'read' | 'replace'>
+type Controls = Pick<LakeState, 'busy' | 'error' | 'read' | 'replace' | 'activateTable' | 'compare'>
 
 type Props = {
   state: Controls
   snapshot: NonNullable<LakeState['current']>
+  active: boolean
   name: string
-  copy?: (name: string, rows: LakeResult['rows']) => void
+  copy: (name: string, rows: LakeResult['rows']) => void
 }
 
-export function LakeExplorer({ state, snapshot, name, copy }: Props) {
-  const { table, query } = snapshot
+export function LakeExplorer({ state, snapshot, active, name, copy }: Props) {
+  const { table, comparison } = snapshot
   const { version, versions, rows, total, changed } = table
   const latest = version === versions[0]
+  const previous = versions[versions.indexOf(version) + 1]
   const [editingVersion, edit] = useState<number>()
   const canEdit = latest && versions.length < 100
   const editing = canEdit && editingVersion === version
-  const disabled = state.busy
-  const label = name + '_v' + version
+  const reference = name + '@v' + version
+  async function copyReference() {
+    try {
+      await navigator.clipboard.writeText(reference)
+      toast.success('Référence SQL copiée.')
+    } catch {
+      toast.error('Sélectionnez la référence SQL pour la copier.')
+    }
+  }
   return (
     <>
+      {!active && (
+        <div className="flex flex-wrap items-center gap-2 px-4">
+          <Button size="sm" onClick={state.activateTable} disabled={state.busy}>
+            Utiliser dans le carnet
+          </Button>
+          <p className={ui.muted}>
+            Les cellules SQL liront la dernière version de cette table à la place du fichier lié.
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 px-4">
         <Select
-          label="Version de la copie"
+          label="Version à consulter"
           hideLabel
           value={String(version)}
           options={versions.map((v, index) => ({
@@ -41,39 +61,60 @@ export function LakeExplorer({ state, snapshot, name, copy }: Props) {
           }))}
           onValueChange={(value) => {
             edit(undefined)
-            state.read(Number(value), query)
+            state.read(Number(value))
           }}
-          disabled={disabled}
+          disabled={state.busy}
         />
         <span className="text-xs text-subtle tabular-nums">
           {tableNumber(total)} ligne{total > 1 ? 's' : ''} au total
         </span>
-        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => state.read()}>
-          <RefreshCw /> Dernier aperçu
-        </Button>
+        {previous && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={state.busy}
+            aria-expanded={!!comparison}
+            onClick={state.compare}
+          >
+            <Columns2 /> {comparison ? 'Masquer la comparaison' : 'Comparer à la v' + previous}
+          </Button>
+        )}
         {canEdit && (
           <Button
             size="sm"
             variant="outline"
             aria-expanded={editing}
-            disabled={disabled}
+            disabled={state.busy}
             onClick={() => edit(editing ? undefined : version)}
           >
             <Replace /> {editing ? 'Annuler' : 'Remplacer une valeur'}
           </Button>
         )}
+        <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => state.read()}>
+          <RefreshCw /> Actualiser
+        </Button>
       </div>
       <div className="space-y-2 px-4">
-        <p className="text-xs text-subtle">
-          Les sauvegardes locales de ce carnet partagent la copie. Les cellules SQL liées au fichier
-          continuent d’interroger l’original.
-        </p>
+        {active && (
+          <div className="flex flex-wrap items-center gap-1 text-xs text-subtle">
+            Pour figer cette version dans une cellule SQL, utilisez
+            <code className="select-all wrap-anywhere text-heading">{reference}</code>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label="Copier la référence SQL"
+              onClick={copyReference}
+            >
+              <Copy />
+            </Button>
+          </div>
+        )}
         {!canEdit && (
           <p className="text-xs text-subtle">
             {latest ? 'La limite de 100 versions est atteinte.' : 'Cette version est en lecture seule.'}
           </p>
         )}
-        {changed !== undefined && (
+        {changed !== undefined && !comparison && (
           <p role="status" className="text-ui text-primary">
             {changed === 0
               ? 'Aucune ligne modifiée.'
@@ -84,35 +125,59 @@ export function LakeExplorer({ state, snapshot, name, copy }: Props) {
                 '.'}
           </p>
         )}
+        <Disclosure open={!!comparison}>
+          {comparison && <ChangeSummary detail={comparison} version={version} />}
+        </Disclosure>
         <Disclosure open={editing}>
           <ReplaceForm key={version} table={table} state={state} />
         </Disclosure>
-        <Disclosure open={!editing}>
-          <LakeQueryForm version={version} state={state} initial={query} />
-        </Disclosure>
       </div>
-      <div className="min-w-0">
-        <p className="mb-2 px-4 text-xs text-subtle">
-          {query ? 'Dernier résultat SQL' : 'Aperçu de la copie'} en version {version}
-        </p>
-        <DataTable
-          key={version + (query ? '-sql' : '-preview')}
-          rows={rows}
-          name={query ? label : label + '_apercu'}
-          preview={query ? undefined : 'DuckLake'}
-        />
-      </div>
-      {query && !editing && rows.length > 0 && copy && !state.error && (
-        <div className="flex flex-wrap items-center gap-2 px-4">
-          <Button size="sm" variant="outline" disabled={disabled} onClick={() => copy(label, rows)}>
-            <Copy /> Copier dans le carnet
-          </Button>
-          <span className="text-xs text-subtle">
-            Ces lignes seront enregistrées dans une cellule indépendante.
-          </span>
+      {(!latest || !active) && (
+        <div className="min-w-0">
+          <div className="mb-2 flex flex-wrap items-center gap-2 px-4 text-xs text-subtle">
+            Aperçu de la version {version}
+            {rows.length > 0 && rows.length === total && !state.error && (
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={state.busy}
+                onClick={() => copy(name + '_v' + version, rows)}
+              >
+                <Copy /> Copier dans une cellule indépendante
+              </Button>
+            )}
+          </div>
+          <DataTable
+            key={version}
+            rows={rows}
+            name={name + '_v' + version + '_apercu'}
+            preview="DuckLake"
+          />
         </div>
       )}
     </>
+  )
+}
+
+function ChangeSummary({ detail, version }: { detail: Comparison; version: number }) {
+  return (
+    <div role="status" className="space-y-2 rounded-lg border bg-paper px-3 py-2.5">
+      <p className="font-medium text-heading">
+        {tableNumber(detail.count)} {detail.count > 1 ? 'lignes modifiées' : 'ligne modifiée'} dans{' '}
+        <code className="wrap-anywhere">{detail.column}</code>
+      </p>
+      {detail.count > 1 && <p className={ui.muted}>Exemple sur une ligne modifiée</p>}
+      <dl className="grid gap-3 @min-[400px]:grid-cols-2 [&_dt]:text-xs [&_dt]:text-subtle [&_dd]:wrap-anywhere [&_dd]:whitespace-pre-wrap">
+        <div>
+          <dt>Avant (v{detail.previous})</dt>
+          <dd>{detail.before}</dd>
+        </div>
+        <div>
+          <dt>Après (v{version})</dt>
+          <dd>{detail.after}</dd>
+        </div>
+      </dl>
+    </div>
   )
 }
 
@@ -161,8 +226,8 @@ function ReplaceForm({ table, state }: { table: LakeResult; state: Controls }) {
         </label>
       </div>
       <p className="text-xs text-subtle">
-        Toutes les lignes de la copie qui correspondent seront modifiées. La version {table.version}{' '}
-        restera consultable.
+        Toutes les lignes qui correspondent seront modifiées. La version {table.version} restera
+        consultable.
       </p>
       <Button size="sm" type="submit" disabled={disabled}>
         Créer une version

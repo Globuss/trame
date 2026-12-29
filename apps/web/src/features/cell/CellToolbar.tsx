@@ -40,7 +40,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
     isData = cell.type === 'data',
     isChart = cell.type === 'chart'
   const isParam = cell.type === 'parameter'
-  const format = linkedLabel(cell)
+  const format = cell.lakeId ? 'Table' : linkedLabel(cell)
   const kind = isChart ? readConfig(cell).kind : undefined
   return (
     <div className="flex h-11 items-center gap-1.5 border-b bg-background animate-in fade-in duration-150 ease-paper px-2.5 text-xs last:border-0 @max-[545px]:gap-1 @max-[545px]:px-1.5">
@@ -81,11 +81,16 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
         {!isMd && out?.revision && (
           <button
             className="mr-1 min-h-7 rounded-md px-1.5 font-mono text-caption text-muted-foreground hover:bg-active hover:text-primary focus-visible:bg-active @max-[545px]:mr-0 @max-[545px]:px-1"
-            aria-label={'Voir les versions de ' + cell.name + ', version ' + out.revision}
+            aria-label={
+              'Voir les versions de ' +
+              cell.name +
+              ', version ' +
+              (cell.lakeId && out.lake ? out.lake.version : out.revision)
+            }
             title={out.view ? 'Historique des aperçus' : 'Historique du résultat'}
             onClick={() => explore(cell.id)}
           >
-            v{out.revision}
+            v{cell.lakeId && out.lake ? out.lake.version : out.revision}
           </button>
         )}
         {executing ? (
@@ -138,7 +143,7 @@ export function CellToolbar({ view, children }: { view: CellViewState; children:
             ))}
           </div>
         )}
-        {isData && (
+        {isData && !cell.lakeId && (
           <>
             <IconButton label="Remplacer les données" disabled={!!cell.disabled} onClick={replace}>
               <FileInput />

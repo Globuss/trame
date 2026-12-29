@@ -78,7 +78,7 @@ export function useCellView({
     reading || collapsed || execution !== 'idle' || (cell.type === 'data' && !editing),
     (text) => applyFormat.current?.(text),
   )
-  const hasData = !!cell.source.trim() || session.hasFile(cell.id)
+  const hasData = !!cell.lakeId || !!cell.source.trim() || session.hasFile(cell.id)
   const executing = execution === 'running'
   const consumers = links.consumers.get(cell.id) ?? []
   const inputs = cell.dependsOn

@@ -128,7 +128,7 @@ export function CellMenu({ view, compact = false }: { view: CellViewState; compa
             Demander à l’assistant
           </DropdownMenuItem>
         )}
-        {cell.type === 'data' && (
+        {cell.type === 'data' && !cell.lakeId && (
           <DropdownMenuItem onSelect={replace} disabled={!!cell.disabled}>
             <FileInput />
             Remplacer les données
