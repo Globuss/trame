@@ -4,6 +4,8 @@ export { applyCommand } from './commands'
 export { checkImage, imageMime, imageReferences, validateImage, MAX_IMAGE_BYTES } from './images'
 export { affectedCells, disabledSources, planExecution } from './graph'
 export { parseParameter, defaultParameter, parameterKinds, type Parameter } from './parameter'
+export { defaultQuality, isQualitySource, parseQuality, type QualityRule } from './quality'
+export { anomaliesSql, qualitySql } from './qualitySql'
 export {
   isValidCellName,
   parseNotebook,

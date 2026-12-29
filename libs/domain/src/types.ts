@@ -1,7 +1,7 @@
 import type { CellLanguage, FunctionReference } from '../../execution-contract/src'
 
 export type Language = CellLanguage
-export type CellType = Language | 'markdown' | 'data' | 'chart' | 'parameter'
+export type CellType = Language | 'markdown' | 'data' | 'chart' | 'parameter' | 'quality'
 export const coverColors = ['blue', 'green', 'orange', 'iris', 'rose', 'slate'] as const
 export type CoverColor = (typeof coverColors)[number]
 

@@ -1,3 +1,4 @@
+import { isQualitySource } from './quality'
 import { linkedFormat, linkedLabel, type Cell, type Notebook } from './types'
 
 function indexCells(doc: Notebook): Map<string, Cell> {
@@ -35,14 +36,19 @@ function visitInOrder(doc: Notebook, targetId: string | undefined, accept: (cell
     if (cell.type === 'chart' && cell.dependsOn.length > 1) {
       throw new Error('Un graphique ne peut avoir qu’une seule source.')
     }
+    if (cell.type === 'quality' && cell.dependsOn.length > 1)
+      throw new Error('Un contrôle qualité ne peut avoir qu’une seule source.')
 
     if (cell.bindings?.length) validateFunctions(cell, cells)
     pending.add(cell.id)
     for (const id of cell.dependsOn) {
       const input = lookup(cells, id)
+      if (cell.type === 'quality' && !isQualitySource(input))
+        throw new Error('Choisissez un tableau comme source du contrôle qualité.')
       if (
         linkedFormat(input) &&
         cell.type !== 'python' &&
+        cell.type !== 'quality' &&
         (cell.type !== 'sql' || cell.engine !== 'duckdb')
       )
         throw new Error(
@@ -125,7 +131,7 @@ function validateFunctions(cell: Cell, cells: Map<string, Cell>) {
 
 /** Include the edited cell, then all consumers of its previous result. */
 export function affectedCells(
-  doc: Notebook,
+  doc: Pick<Notebook, 'cells'>,
   changedId: string,
   inputs: (cell: Cell) => readonly string[] = (cell) => cell.dependsOn,
 ): string[] {

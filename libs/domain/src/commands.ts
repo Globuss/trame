@@ -104,7 +104,7 @@ export function applyCommand(
       for (const { id, source } of command.changes) {
         const index = position(next.cells, id)
         const current = next.cells[index]
-        if (['data', 'parameter', 'chart'].includes(current.type))
+        if (['data', 'parameter', 'chart', 'quality'].includes(current.type))
           throw new Error('Modifiez cette cellule depuis ses réglages.')
         next.cells[index] = { ...current, source }
         for (const target of affectedCells(doc, id)) invalidated.add(target)

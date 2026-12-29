@@ -10,6 +10,7 @@ import {
 import { planExecution } from './graph'
 import { imageFieldBytes, readImages } from './images'
 import { parseParameter } from './parameter'
+import { parseQuality } from './quality'
 import { coverColors, isLakeId, type Cell, type CellType, type Notebook } from './types'
 
 const MAX_FILE = 8 * MiB
@@ -21,6 +22,7 @@ const cellTypes: ReadonlySet<string> = new Set<CellType>([
   'data',
   'chart',
   'parameter',
+  'quality',
 ])
 
 function assertSize(value: string, limit: number, message: string): void {
@@ -130,6 +132,7 @@ function readCell(input: unknown): Cell {
   if (typeof source !== 'string') throw new Error('Contenu de cellule invalide.')
   assertSize(source, MAX_SOURCE, 'Le contenu de la cellule dépasse 2 Mio.')
   if (type === 'parameter') parseParameter(source)
+  if (type === 'quality') parseQuality(source)
   if (
     !Array.isArray(dependsOn) ||
     dependsOn.length > MAX_CELLS ||

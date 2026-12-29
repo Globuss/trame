@@ -1,5 +1,6 @@
 import { callProvenance, declaredTypes, type RevisionCall } from './calls'
 import type { CallSummary, PublishedFunction } from '../../execution-contract/src/functions'
+import { parseQuality } from './quality'
 import type { SqlMutation } from './sqlTables'
 import { isLakeId, linkedFormat, type Cell, type CellType } from './types'
 
@@ -15,7 +16,7 @@ type Output = {
   functions?: readonly RevisionFunction[]
   calls?: readonly CallSummary[]
 }
-type LakeSnapshot = { tableId: string; version: number }
+type LakeSnapshot = { tableId: string; version: number; previousVersion?: number }
 type Options = { interactive?: boolean; runner?: Runner; lake?: LakeSnapshot }
 type Mutation = {
   operation: SqlMutation['operation']
@@ -122,16 +123,25 @@ function identity(id: string) {
   return id
 }
 
-function lakeSnapshot(cell: Cell, { tableId, version }: LakeSnapshot): LakeSnapshot {
+function lakeSnapshot(cell: Cell, { tableId, version, previousVersion }: LakeSnapshot): LakeSnapshot {
   const linked = cell.type === 'data' && linkedFormat(cell) && cell.lakeId === tableId
   if (
-    (!linked && cell.type !== 'sql') ||
+    (!linked && cell.type !== 'sql' && cell.type !== 'quality') ||
     !isLakeId(tableId) ||
     !Number.isSafeInteger(version) ||
     version < 1
   )
     throw new Error('Référence de version DuckLake invalide.')
-  return { tableId, version }
+  if (previousVersion === undefined) return { tableId, version }
+  if (
+    cell.type !== 'quality' ||
+    parseQuality(cell.source).kind !== 'variation' ||
+    !Number.isSafeInteger(previousVersion) ||
+    previousVersion < 1 ||
+    previousVersion >= version
+  )
+    throw new Error('Référence de version précédente DuckLake invalide.')
+  return { tableId, version, previousVersion }
 }
 
 function provenance(inputs: readonly RevisionInput[]) {
@@ -306,7 +316,13 @@ export class RevisionRegistry {
       revision,
       name: cell.name,
       type: cell.type,
-      engine: change?.engine ?? (cell.type === 'sql' ? (cell.engine ?? 'sqlite') : undefined),
+      engine:
+        change?.engine ??
+        (cell.type === 'quality'
+          ? 'duckdb'
+          : cell.type === 'sql'
+            ? (cell.engine ?? 'sqlite')
+            : undefined),
       view: cell.view,
       ...(cell.parquet ? { parquet: true } : {}),
       ...(cell.delimited && { delimited: cell.delimited }),
