@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Session } from '@/lib/session'
 import { blank, makeCell } from '@/lib/templates'
+import { schemaChanges } from './ResourceDetails'
 import { Explorer } from './Explorer'
 
 function dataSession() {
@@ -33,6 +34,57 @@ function renderExplorer(openDetail = false, session = dataSession(), index = 0) 
 }
 
 describe('Navigation dans les variables', () => {
+  it('montre le schéma même sans lignes et signale les différences entre résultats comparables', () => {
+    const cell = makeCell('sql', 'ventes', 'SELECT 1 WHERE FALSE')
+    cell.engine = 'duckdb'
+    const session = new Session(blank('Carnet', [cell]), false)
+    const first = {
+      format: 'duckdb' as const,
+      columns: [
+        { name: 'montant', type: 'BIGINT' },
+        { name: 'avant', type: 'DATE' },
+      ],
+    }
+    const second = {
+      format: 'duckdb' as const,
+      columns: [
+        { name: 'montant', type: 'DECIMAL(14,2)' },
+        { name: 'apres', type: 'DATE' },
+      ],
+    }
+    for (const schema of [first, second]) session.registry.record(cell, { value: [], ms: 1, schema }, [])
+    const { body } = renderExplorer(true, session)
+    expect(body).toContain('Schéma de la table')
+    expect(body).toContain('Depuis le résultat n° 1')
+    expect(body).toContain('De BIGINT à DECIMAL(14,2)')
+    expect(body).toContain('Colonne ajoutée')
+    expect(body).toContain('Colonne retirée')
+    expect(body).toContain('Interroger le résultat n° 2 en SQL')
+    expect(schemaChanges({ ...second, truncated: true }, first)).toEqual([])
+    expect(schemaChanges(second, { ...first, format: 'arrow' })).toEqual([])
+    expect(schemaChanges({ ...second, format: 'json' }, { ...first, format: 'json' })).toEqual([])
+  })
+
+  it('indique le volume fourni à Python même si son résultat est un scalaire', () => {
+    const view = makeCell('sql', 'ventes', 'SELECT montant FROM source')
+    view.view = true
+    view.engine = 'duckdb'
+    const python = makeCell('python', 'total', 'ventes.count("*")', [view.id])
+    const session = new Session(blank('Carnet', [view, python]), false)
+    const schema = { format: 'duckdb' as const, columns: [{ name: 'montant', type: 'BIGINT' }] }
+    session.registry.record(view, { value: [{ montant: 42 }], schema, ms: 1 }, [])
+    session.registry.record(
+      python,
+      { value: 125, transfer: { name: 'ventes', rows: 125, bytes: 3145728, schema }, ms: 2 },
+      [{ cellId: view.id, revision: 1 }],
+    )
+    const { body } = renderExplorer(true, session, 1)
+    expect(body).toContain('125 lignes transmises à Python')
+    expect(body).toContain('3 Mio')
+    expect(body).toContain('Vue relue n° 1')
+    expect(body).toContain('<code>ventes</code>')
+  })
+
   it('distingue la relecture d’une vue d’une valeur conservée', async () => {
     const view = {
       ...makeCell('sql', 'ventes', 'SELECT 10 AS montant'),

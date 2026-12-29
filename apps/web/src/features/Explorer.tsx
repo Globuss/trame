@@ -1,6 +1,14 @@
+import { ResourceDetails, TransferDetails } from './ResourceDetails'
 import { FunctionCalls } from './FunctionCalls'
 import * as ui from '@/components/ui/notebook'
-import { useDeferredValue, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  Fragment,
+  useDeferredValue,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { ArrowLeft, ArrowUpRight, Copy, Database, ChevronRight, List, Search } from 'lucide-react'
 import { linkedLabel, type Cell, type RevisionInput } from '@trame/domain'
 import { Select } from '@/components/ui/select'
@@ -55,7 +63,10 @@ export function Explorer({
   )
   const choices = useMemo(() => history.map(versionChoice), [history])
   const current = selected && results[selected.cellId]
-  const version = selected?.revision ? history.find((r) => r.revision === selected.revision) : history[0]
+  const versionIndex = selected?.revision
+    ? history.findIndex((r) => r.revision === selected.revision)
+    : 0
+  const version = history[versionIndex]
   const mutation = version?.mutation
   const receipt = !!mutation && mutation.writerId === version?.cellId
   const valid = !!version && current?.revision === version.revision && !current.stale && !current.error
@@ -218,6 +229,11 @@ export function Explorer({
                   Vous consultez un ancien résultat. Le calcul actuel reste inchangé.
                 </div>
               )}
+              <ResourceDetails
+                key={version.cellId + ':' + version.revision}
+                version={version}
+                previous={history[versionIndex + 1]}
+              />
               {version.calls && <FunctionCalls calls={version.calls} registry={registry} />}
               {mutation && (
                 <div className="my-3 space-y-1">
@@ -360,7 +376,24 @@ export function Explorer({
               {!!version.inputs.length && (
                 <>
                   <h3>Résultats utilisés</h3>
-                  {version.inputs.map((input) => showInput(input))}
+                  {version.inputs.map((input) => {
+                    const transfer =
+                      version.transfer?.cellId === input.cellId &&
+                      version.transfer.revision === input.revision
+                        ? version.transfer
+                        : undefined
+                    return (
+                      <Fragment key={input.cellId + ':' + input.revision}>
+                        {showInput(input)}
+                        {transfer && (
+                          <TransferDetails
+                            key={version.cellId + ':' + version.revision}
+                            transfer={transfer}
+                          />
+                        )}
+                      </Fragment>
+                    )
+                  })}
                 </>
               )}
               {version.interactive && (
