@@ -160,6 +160,16 @@ La requête HTTP ajoute un champ `relation` avec `name`, `source` et `inputs`. L
 
 Le profil **Analyse** retransmet les fichiers liés à chaque lecture. Pour un gros CSV, le profil **Jupyter** avec réutilisation permet un seul envoi du même lot. Les règles d’expiration de la source restent indépendantes de la suppression du Parquet intermédiaire. Un arrêt brutal du serveur peut laisser des fichiers temporaires. Cette séparation des entrées ne constitue pas un contrôle d’accès multi-utilisateur.
 
+### Retrouver les colonnes et les volumes d’un calcul
+
+Dans **Variables et fonctions**, ouvrir un résultat puis déplier ses colonnes. DuckDB fournit ses types natifs sur le serveur et les types Arrow dans le navigateur, même si le résultat est vide. Le panneau signale les colonnes ajoutées, retirées ou dont le type a changé depuis le résultat précédent lorsque les deux schémas sont complets et comparables. L’éditeur utilise le schéma du résultat choisi pour les références comme `ventes@v1`. Une version DuckLake non chargée ne déclenche aucune requête de découverte.
+
+Le registre décrit au plus 128 colonnes et 32 Kio de schéma par table. Il ne conserve ni les valeurs d’énumération ni le détail des types imbriqués. En l’absence de schéma du moteur, les types JSON sont une observation des 50 premières lignes au maximum. Une table DuckDB vide dont le schéma est complet peut être réutilisée en SQL pour les entiers jusqu’à 64 bits, les flottants, les décimaux, le texte, les booléens et les dates. Les autres types restent consultables. Pour les réutiliser à vide, choisir un type simple avec `CAST` ou définir une vue.
+
+Pour une vue relue par Python, **Résultats utilisés** indique la révision de la vue, les lignes transmises, la taille et les colonnes du Parquet. Le compteur mesure les lignes mises à disposition, même si le code Python n’en lit qu’une partie. DuckDB lit ces informations dans les métadonnées du fichier après écriture. Le serveur mesure la taille. La table affichée dans le carnet reste un aperçu, sans total inventé. Les anciennes images peuvent omettre ces informations. Relancer `npm run runners:build -- --jupyter` et redémarrer Trame pour en bénéficier.
+
+Les noms et les types des colonnes restent dans le registre en mémoire de l’onglet, même si les lignes ont été évincées. **Exporter les métadonnées** conserve des compteurs et les liens entre révisions. Avec [les vues DuckDB du registre](../tools/registry.sql), interroger `trame_revisions` pour distinguer `preview_rows`, `total_rows`, `transferred_rows` et `transferred_bytes`. Une mesure inconnue reste à `NULL`.
+
 ### Signatures et appels
 
 Un producteur Python annoté complète `name`, `signature` et `documentation` par `params` (types dans l’ordre des paramètres) et `returns`. Pour une annotation manquante, il indique `unknown`. Un ancien moteur peut omettre les deux champs.

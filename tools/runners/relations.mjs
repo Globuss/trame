@@ -35,10 +35,9 @@ const python = makeCell(
   `import os
 assert os.listdir('/inputs') == ['ventes.parquet']
 assert 'source_csv' not in globals()
-assert ventes.columns == ['cle', 'prix', 'jour', 'vide']
-assert [str(t) for t in ventes.types] == ['BIGINT', 'DECIMAL(14,2)', 'DATE', 'VARCHAR']
+columns = [{"name": name, "type": str(kind)} for name, kind in zip(ventes.columns, ventes.types)]
 count, total, day, filled = ventes.aggregate("count(*), sum(prix), min(jour), count(vide)").fetchone()
-[count, str(total), day.isoformat(), filled, os.stat('/inputs/ventes.parquet').st_size]`,
+[count, str(total), day.isoformat(), filled, os.stat('/inputs/ventes.parquet').st_size, columns]`,
   [view.id],
 )
 
@@ -65,15 +64,34 @@ async function verify(profile, http, transfers, size) {
     await session.run(python.id)
     const { results } = session.snapshot()
     assert.equal(results[view.id].value.length, 50)
-    const [count, total, day, filled, bytes] = results[python.id].value
+    const [count, total, day, filled, bytes, columns] = results[python.id].value
     // Le premier enregistrement de salesCsv est exclu du calcul par le filtre.
     assert.equal(count, rows - 1)
     assert.equal(total, ((rows - 1) * 12000.25).toFixed(2))
     assert.equal(day, '2026-01-17')
     assert.equal(filled, 0)
     assert.ok(bytes > 2 * MiB)
-    assert.deepEqual(session.registry.latest(python.id).inputs, [{ cellId: view.id, revision: 1 }])
-    assert.deepEqual(session.registry.latest(view.id).inputs, [{ cellId: source.id, revision: 1 }])
+    assert.deepEqual(columns, [
+      { name: 'cle', type: 'BIGINT' },
+      { name: 'prix', type: 'DECIMAL(14,2)' },
+      { name: 'jour', type: 'DATE' },
+      { name: 'vide', type: 'VARCHAR' },
+    ])
+    // La vue conserve l’aperçu. Le reçu décrit le fichier réellement lu par Python.
+    const schema = { format: 'duckdb', columns }
+    const projection = session.registry.latest(view.id)
+    const calculation = session.registry.latest(python.id)
+    assert.deepEqual(projection.inputs, [{ cellId: source.id, revision: 1 }])
+    assert.deepEqual(projection.resource, { kind: 'table', storage: 'view', previewRows: 50, schema })
+    assert.deepEqual(calculation.inputs, [{ cellId: view.id, revision: 1 }])
+    assert.deepEqual(calculation.transfer, {
+      name: view.name,
+      cellId: view.id,
+      revision: 1,
+      rows: count,
+      bytes,
+      schema,
+    })
     assert.equal(transfers.length, 3)
     assert.equal(transfers.filter(({ sent }) => sent >= size).length, profile.reuseParquet ? 1 : 3)
     assert.ok(transfers.every(({ received }) => received > 0 && received < 64 * 1024))

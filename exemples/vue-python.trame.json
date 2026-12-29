@@ -8,7 +8,7 @@
       "id": "guide",
       "type": "markdown",
       "name": "guide",
-      "source": "Choisissez **Analyse** ou **Jupyter** avec Podman en mode **Reproductible**, puis cliquez sur **Tout exécuter**. La vue SQL génère un million de ventes fictives à 12,50 € et affiche 50 lignes. Python lit la vue entière. Le total attendu est de **12 500 000 €**.",
+      "source": "Choisissez **Analyse** ou **Jupyter** avec Podman en mode **Reproductible**, puis cliquez sur **Tout exécuter**. La vue SQL génère un million de ventes fictives à 12,50 € et affiche 50 lignes. Python lit la vue entière. Le total attendu est de **12 500 000 €**.\n\nOuvrez **Variables et fonctions**. Dans **ventes**, dépliez les colonnes pour voir les types SQL. Dans **bilan**, consultez **Résultats utilisés** pour vérifier le million de lignes transmises à Python et la taille du fichier Parquet.",
       "dependsOn": []
     },
     {
