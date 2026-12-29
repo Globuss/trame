@@ -1,6 +1,7 @@
 import {
   isLakeResult,
   isSessionId,
+  isValidCellName,
   type LakeCommand,
   type LakeRequest,
   type LakeResult,
@@ -32,10 +33,11 @@ export function parseRequest(value: unknown, size: number): LakeRequest {
     return { id, action, format }
   }
   if (action === 'read') {
-    const { sql, version: requested } = exact(value, ['action', 'id', 'version', 'sql'])
+    const { sql, alias, version: requested } = exact(value, ['action', 'id', 'version', 'sql', 'alias'])
     if (requested !== undefined && !version(requested)) reject('invalid')
     if (sql !== undefined && (!text(sql, 16384) || !sql.trim())) reject('invalid')
-    return { id, action, version: requested, sql }
+    if (alias !== undefined && (!sql || !isValidCellName(alias))) reject('invalid')
+    return { id, action, version: requested, sql, alias }
   }
   if (action === 'replace') {
     const { operationId, expected, column, from, to } = exact(value, [
@@ -71,10 +73,11 @@ export function lakeResult(bytes: Buffer, command: LakeCommand): LakeResult {
     if (error === 'query') reject('invalid')
     reject('failure')
   }
-  const { version, versions, total, columns, rows, changed } = result
+  const { version, versions, total, columns, rows, changed, truncated } = result
   if (command.action === 'read' && command.version && version !== command.version) reject('failure')
   if (command.action !== 'read' && version !== versions[0]) reject('failure')
   if ((command.action === 'replace') !== (changed !== undefined)) reject('failure')
   if (rows.length > 50 && !(command.action === 'read' && command.sql)) reject('failure')
-  return { version, versions, total, columns, rows, changed }
+  if (truncated && !(command.action === 'read' && command.alias && command.sql)) reject('failure')
+  return { version, versions, total, columns, rows, changed, ...(truncated && { truncated }) }
 }

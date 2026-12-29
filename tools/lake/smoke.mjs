@@ -88,12 +88,31 @@ try {
     const query = await post({
       action: 'read',
       version,
-      sql: "SELECT nature, count(*) AS nb FROM donnees WHERE nature <> 'S' GROUP BY nature",
+      alias: 'ventes',
+      sql: `WITH base AS (SELECT ventes.nature FROM ventes)
+        SELECT nature, count(*) AS nb FROM base GROUP BY nature ORDER BY nb`,
     })
-    assert.deepEqual(query.rows, [{ nature, nb: 1 }])
+    assert.deepEqual(query.rows, [
+      { nature, nb: 1 },
+      { nature: 'S', nb: total - 1 },
+    ])
     assert.equal(query.version, version)
     assert.deepEqual(query.versions, next.versions)
   }
+  const preview = await post({ action: 'read', alias: 'ventes', sql: 'SELECT * FROM ventes' })
+  assert.equal(preview.truncated, true)
+  assert.equal(preview.rows.length, 50)
+  const changes = await post({
+    action: 'read',
+    version: next.version,
+    sql: `SELECT change_type, id, nature FROM lac.table_changes('donnees', ${next.version}, ${next.version})
+      ORDER BY change_type`,
+  })
+  assert.deepEqual(changes.rows, [
+    { change_type: 'update_postimage', id: 10000000, nature: 'LOL' },
+    { change_type: 'update_preimage', id: 10000000, nature: 'L' },
+  ])
+  console.log('Agrégats du carnet, aperçu borné et valeurs avant et après correction vérifiés.')
   await post({ action: 'read', sql: 'DELETE FROM donnees' }, 400)
   console.log('Reprise, versions, correction unique, conflit et lecture seule vérifiés.')
 } finally {

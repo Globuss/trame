@@ -6,6 +6,7 @@ import math
 import re
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import UUID
 
 import duckdb
@@ -30,13 +31,16 @@ def require(condition, reason="invalid"):
 def validate(job):
     require(isinstance(job, dict))
     action = job.get("action")
+    if "alias" in job:
+        require(action == "read" and "sql" in job)
+        require(isinstance(job["alias"], str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", job["alias"]))
     if action == "import":
         require(job.get("format") in ("csv", "tsv", "parquet"))
     elif action == "read":
         if "version" in job:
             require(type(job["version"]) is int and 0 < job["version"] < 2**53)
         if "sql" in job:
-            require(isinstance(job["sql"], str) and 0 < len(job["sql"]) <= 16384)
+            require(isinstance(job["sql"], str) and len(job["sql"]) <= 16384 and job["sql"].strip())
     elif action == "replace":
         require(type(job.get("expected")) is int and 0 < job["expected"] < 2**53)
         operation = job.get("operationId")
@@ -76,39 +80,44 @@ def fields(cursor):
     return names
 
 
-def read_rows(cursor):
+def read_rows(cursor, output, allow_preview=False):
     names = fields(cursor)
-    rows = []
-    size = 0
+    rows = output["rows"]
+    remaining = LIMIT - len(encode(output))
+    preview_count = 0
     while (values := cursor.fetchone()) is not None:
         row = dict(zip(names, map(scalar, values)))
-        size += len(encode(row)) + 1
-        require(size <= LIMIT and len(rows) < 1000, "limit")
+        remaining -= len(encode(row)) + bool(rows)
+        if remaining < 0 or len(rows) == 1000:
+            require(allow_preview and preview_count, "limit")
+            output.update(rows=rows[:preview_count], truncated=True)
+            return
         rows.append(row)
-    return rows
+        # Réserver le marqueur seulement si une ligne supplémentaire déborde.
+        if len(rows) <= 50 and remaining >= len(b',"truncated":true'):
+            preview_count = len(rows)
 
 
-def projection(db, sql=None):
+def projection(db, sql=None, *, allow_preview=False, **metadata):
     columns = fields(db.execute("SELECT * FROM donnees LIMIT 0"))
     total = db.execute("SELECT count(*) FROM donnees").fetchone()[0]
+    output = {"total": total, "columns": columns, "rows": [], **metadata}
     if sql is None:
-        rows = read_rows(db.execute("SELECT * FROM donnees LIMIT 50"))
+        read_rows(db.execute("SELECT * FROM donnees LIMIT 50"), output)
     else:
         try:
             tokens = duckdb.tokenize(sql)
             require(tokens and re.match(rb"(?i)(select|from|with)\b", sql.encode()[tokens[0][0]:]), "query")
             statements = db.extract_statements(sql)
             require(len(statements) == 1 and statements[0].type == duckdb.StatementType.SELECT, "query")
-            rows = read_rows(db.execute(statements[0]))
+            read_rows(db.execute(statements[0]), output, allow_preview)
         except duckdb.Error:
             raise Rejected("query") from None
-    return {"total": total, "columns": columns, "rows": rows}
+    return output
 
 
-def result(output, version, versions, changed=None):
-    output.update(version=version, versions=versions)
-    if changed is not None:
-        output["changed"] = changed
+def result(output, **metadata):
+    output.update(metadata)
     payload = encode(output)
     require(len(payload) <= LIMIT, "limit")
     return payload
@@ -127,10 +136,14 @@ def import_source(db, inputs, fmt):
     relation.create("donnees")
 
 
+def identifier(name):
+    return '"' + name.replace('"', '""') + '"'
+
+
 def replace(db, job):
     column = job["column"]
     require(column in fields(db.execute("SELECT * FROM donnees LIMIT 0")))
-    name = '"' + column.replace('"', '""') + '"'
+    name = identifier(column)
     # L'égalité suit le texte affiché. Une conversion vers la même valeur
     # typée ne doit pas créer un instantané inutile.
     return db.execute(
@@ -152,7 +165,7 @@ def write(db, job, inputs, history):
             receipt = json.loads(metadata) if metadata else {}
             if receipt.get("id") == job["operationId"]:
                 require(n == versions[0] and receipt["previous"] == job["expected"], "conflict")
-                return result(projection(db), n, versions, changed=receipt["count"])
+                return result(projection(db), version=n, versions=versions, changed=receipt["count"])
         require(versions[0] == job["expected"], "conflict")
     require(len(versions) < MAX_VERSIONS, "limit")
     db.execute("BEGIN")
@@ -163,7 +176,7 @@ def write(db, job, inputs, history):
         changed = replace(db, job)
         if not changed:
             db.execute("ROLLBACK")
-            return result(projection(db), versions[0], versions, changed=0)
+            return result(projection(db), version=versions[0], versions=versions, changed=0)
         receipt = {"id": job["operationId"], "previous": job["expected"], "count": changed}
         db.execute("CALL lac.set_commit_message('Trame', 'UPDATE', extra_info => ?)", [json.dumps(receipt)])
 
@@ -173,7 +186,9 @@ def write(db, job, inputs, history):
     require(len(encode(preview)) + len(encode(versions)) + 128 <= LIMIT, "limit")
     db.execute("COMMIT")
     committed = db.execute("FROM lac.last_committed_snapshot()").fetchone()[0]
-    return result(preview, committed, [committed, *versions], changed=changed)
+    if changed is not None:
+        preview["changed"] = changed
+    return result(preview, version=committed, versions=[committed, *versions])
 
 
 def execute(job, root=ROOT, inputs=INPUTS, extensions=EXTENSIONS):
@@ -182,12 +197,14 @@ def execute(job, root=ROOT, inputs=INPUTS, extensions=EXTENSIONS):
     reading = action == "read"
     if action != "import":
         require(catalog.is_file(), "conflict")
-    with duckdb.connect(config={
+    # DuckDB peut lire son dossier temporaire même après désactivation des accès
+    # externes. Le réserver à cette commande sans exposer les autres fichiers.
+    with TemporaryDirectory() as work, duckdb.connect(config={
         "extension_directory": str(extensions), "threads": 1, "memory_limit": "192MB",
         "allow_unsigned_extensions": False, "allow_community_extensions": False,
         "autoinstall_known_extensions": False, "autoload_known_extensions": False,
         "preserve_insertion_order": False, "python_enable_replacements": False,
-        "temp_directory": "/tmp", "max_temp_directory_size": "48MB",
+        "temp_directory": work, "max_temp_directory_size": "48MB",
     }) as db:
         db.load_extension("ducklake")
         options = ""
@@ -215,9 +232,16 @@ def execute(job, root=ROOT, inputs=INPUTS, extensions=EXTENSIONS):
         require(selected in versions, "conflict")
         db.execute("SET allowed_directories = ?", [[str(catalog) + ".files/"]])
         db.execute("SET enable_external_access = false; SET lock_configuration = true")
+        # Le nom du carnet désigne l'instantané attaché dans cette connexion.
+        # Ne pas réécrire le SQL de la cellule ni persister sa vue dans le catalogue.
+        alias = job.get("alias")
+        if alias and alias != "donnees":
+            db.execute(f"CREATE TEMP VIEW {identifier(alias)} AS SELECT * FROM lac.main.donnees")
         db.execute("BEGIN TRANSACTION READ ONLY")
         try:
-            return result(projection(db, job.get("sql")), selected, versions)
+            return result(projection(
+                db, job.get("sql"), allow_preview=bool(alias), version=selected, versions=versions,
+            ))
         finally:
             db.execute("ROLLBACK")
 

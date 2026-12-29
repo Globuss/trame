@@ -121,6 +121,27 @@ test('le protocole interdit chemins, scripts en écriture et versions ambiguës'
   assert.throws(() => lakeResult(Buffer.from(JSON.stringify(ok)), replace))
 })
 
+test('seule une requête de cellule peut nommer la table et recevoir un aperçu tronqué', () => {
+  const query = { ...read, alias: 'ventes_2', version: 2, sql: 'SELECT * FROM ventes_2' }
+  assert.deepEqual(parseRequest(query, 0), query)
+  for (const alias of [null, 1, '', 't'.repeat(65), 'import', 'T', 't.a', 't"']) {
+    assert.throws(() => parseRequest({ ...query, alias }, 0))
+  }
+  assert.throws(() => parseRequest({ ...read, alias: 'ventes' }, 0))
+  assert.throws(() => parseRequest({ ...replace, alias: 'ventes' }, 0))
+  const sample = { ...ok, truncated: true }
+  const bytes = Buffer.from(JSON.stringify(sample))
+  assert.equal(lakeResult(bytes, query).truncated, true)
+  assert.throws(() => lakeResult(bytes, { ...read, sql: 'FROM donnees' }))
+  for (const invalid of [
+    { ...sample, rows: [] },
+    { ...sample, rows: Array(51).fill({}) },
+    { ...sample, truncated: 'yes' },
+    { ...sample, changed: 1 },
+  ])
+    assert.throws(() => lakeResult(Buffer.from(JSON.stringify(invalid)), query))
+})
+
 test('une nouvelle opération attend la libération de la table après interruption', async () => {
   let release!: () => void
   const pause = new Promise<void>((resolve) => {

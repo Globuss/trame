@@ -78,6 +78,43 @@ class TableTest(unittest.TestCase):
         self.assertEqual(self.send()["versions"], [2, 1])
         self.assertEqual(self.send(version=1)["total"], 3)
 
+    def test_cell_alias_uses_only_the_requested_snapshot(self):
+        self.send("import", format="csv")
+        self.send("replace", **self.change)
+        query = """
+            /* état de la table */
+            WITH lignes AS (SELECT ventes.nature FROM "ventes")
+            SELECT count(*) AS nb FROM (SELECT * FROM lignes WHERE nature='L')
+        """
+        self.assertEqual(self.send(sql=query, alias="ventes", version=1)["rows"], [{"nb": 2}])
+        self.assertEqual(self.send(sql=query, alias="ventes")["rows"], [{"nb": 0}])
+        self.assertEqual(self.send(sql=query), {"error": "query"})
+        for alias in ("donnees", "select", "lac", "table_1", "t"*64):
+            sql = f'SELECT count(*) AS nb FROM "{alias}"'
+            self.assertEqual(self.send(alias=alias, sql=sql)["rows"], [{"nb": 3}])
+        self.assertEqual(self.send(alias="ventes"), {"error": "invalid"})
+        for alias in ("", "T", "t"*65, 't"', None):
+            self.assertEqual(self.send(alias=alias, sql=query), {"error": "invalid"})
+        for sql in ("DELETE FROM ventes", "FROM ventes; DROP TABLE donnees",
+                    f"SELECT * FROM read_text('{self.csv}')"):
+            self.assertEqual(self.send(alias="ventes", sql=sql), {"error": "query"})
+        self.assertEqual(self.send()["versions"], [2, 1])
+
+    def test_cell_preview_preserves_small_results_and_refuses_an_oversized_first_row(self):
+        self.send("import", format="csv")
+        full = self.send(alias="ventes", sql="FROM range(1000)")
+        self.assertEqual(len(full["rows"]), 1000)
+        self.assertNotIn("truncated", full)
+        preview = self.send(alias="ventes", sql="FROM range(1001) ORDER BY 1")
+        self.assertTrue(preview["truncated"])
+        self.assertEqual(preview["rows"], [{"range": i} for i in range(50)])
+        with patch.object(runner, "LIMIT", 500):
+            narrow = self.send(alias="ventes", sql="SELECT repeat('é', 80) AS x FROM ventes")
+            self.assertTrue(narrow["truncated"])
+            self.assertEqual(narrow["rows"], [{"x": "é"*80}] * 2)
+            self.assertEqual(self.send(alias="ventes", sql="SELECT repeat('é', 250) AS x"),
+                             {"error": "limit"})
+
     def test_declared_columns_and_literal_values(self):
         self.csv.write_text('id,"le ""nom"""\n1,L\n2,S\n', encoding="utf-8")
         self.send("import", format="csv")

@@ -7,7 +7,7 @@ const errors: Partial<Record<Problem, [number, string]>> = {
   unavailable: [503, 'DuckLake est désactivé. Démarrez Trame avec npm run trame -- --lake.'],
   invalid: [
     400,
-    'Vérifiez le fichier, les valeurs ou la requête. Seul un SELECT sur donnees est accepté en lecture.',
+    'Vérifiez le fichier, les valeurs ou la requête. Une lecture accepte un seul SELECT sur la table.',
   ],
   limit: [
     413,

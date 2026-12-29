@@ -10,7 +10,7 @@ export type LakeChange = {
 
 export type LakeCommand =
   | { action: 'import'; format: LinkedFileFormat }
-  | { action: 'read'; version?: number; sql?: string }
+  | { action: 'read'; version?: number; sql?: string; alias?: string }
   | ({ action: 'replace' } & LakeChange)
 
 // La clé d'accès n'est jamais transmise au moteur ni intégrée au document.
@@ -24,6 +24,7 @@ export type LakeResult = {
   columns: string[]
   rows: Record<string, unknown>[]
   changed?: number
+  truncated?: true
 }
 
 function positive(n: unknown): n is number {
@@ -32,7 +33,7 @@ function positive(n: unknown): n is number {
 
 export function isLakeResult(data: unknown): data is LakeResult {
   if (!data || typeof data !== 'object') return false
-  const { version, versions, total, columns, rows, changed } = data as Partial<LakeResult>
+  const { version, versions, total, columns, rows, changed, truncated } = data as Partial<LakeResult>
   return (
     positive(version) &&
     Array.isArray(versions) &&
@@ -46,6 +47,8 @@ export function isLakeResult(data: unknown): data is LakeResult {
     columns.every((name) => typeof name === 'string') &&
     Array.isArray(rows) &&
     rows.length <= 1000 &&
+    (truncated === undefined ||
+      (truncated === true && changed === undefined && rows.length > 0 && rows.length <= 50)) &&
     rows.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))
   )
 }
