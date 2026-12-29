@@ -26,6 +26,7 @@ import { ArrowRightLeft, Table2, X } from 'lucide-react'
 import {
   linkedLabel,
   sqlMutationTarget,
+  sqlTables,
   writableTable,
   type Cell,
   type CellType,
@@ -37,6 +38,7 @@ import {
   matchingCommands,
   referenceCandidates,
   referenceText,
+  sqlColumns,
   sqlIdentifier,
   tableColumns,
 } from '../lib/detection'
@@ -168,22 +170,33 @@ function referenceOption(current: Current, target: Cell, explicit: boolean): Com
   }
 }
 
-// Repérer les alias de FROM et JOIN dans la requête en cours, sans utiliser
-// les chaînes de caractères ou commentaires comme des noms de tables.
+// Les positions du lexer incluent @vN et VERSION AS OF. CodeMirror repère
+// l'alias suivant, y compris si une même table apparaît sous deux versions.
 function sqlAliases(ctx: CompletionContext) {
-  const aliases = new Map<string, string>()
+  const aliases = new Map<string, Map<string, number | undefined>>()
   let node = syntaxTree(ctx.state).resolveInner(ctx.pos, -1)
   while (node.parent && node.name !== 'Statement') node = node.parent
-  for (let item = node.firstChild; item; item = item.nextSibling) {
-    if (item.name !== 'Keyword' || !/^(from|join)$/i.test(ctx.state.sliceDoc(item.from, item.to)))
-      continue
-    const table = item.nextSibling
-    if (!table || !['Identifier', 'QuotedIdentifier'].includes(table.name)) continue
-    let alias = table.nextSibling
-    if (alias && /^as$/i.test(ctx.state.sliceDoc(alias.from, alias.to))) alias = alias.nextSibling
-    if (!alias || alias.name !== 'Identifier') continue
-    const name = ctx.state.sliceDoc(table.from, table.to).replace(/^"|"$/g, '').toLowerCase()
-    aliases.set(name, ctx.state.sliceDoc(alias.from, alias.to))
+  if (node.name !== 'Statement') {
+    // L'espace après WHERE peut être en dehors du dernier nœud Statement.
+    const previous = node.childBefore(ctx.pos)
+    if (previous?.name !== 'Statement' || previous.lastChild?.name === ';') return aliases
+    node = previous
+  }
+  for (const { name, revision, to } of sqlTables(ctx.state.sliceDoc(node.from, node.to))) {
+    let token = node.resolveInner(node.from + to, -1).nextSibling
+    while (
+      token &&
+      (token.name.endsWith('Comment') || /^as$/i.test(ctx.state.sliceDoc(token.from, token.to)))
+    )
+      token = token.nextSibling
+    const alias =
+      token && ['Identifier', 'QuotedIdentifier'].includes(token.name)
+        ? ctx.state.sliceDoc(token.from, token.to).replace(/^"|"$/g, '').replaceAll('""', '"')
+        : name
+    const uses = aliases.get(name) ?? new Map<string, number | undefined>()
+    // Une collision de noms ne permet pas de choisir arbitrairement une révision.
+    uses.set(alias, uses.has(alias) && uses.get(alias) !== revision ? 0 : revision)
+    aliases.set(name, uses)
   }
   return aliases
 }
@@ -193,7 +206,8 @@ function sqlCompletions(
   current: Current,
   ref: ReturnType<typeof referencePrefix>,
 ) {
-  const { cell, doc, outputs } = current()
+  const props = current()
+  const { cell, doc, outputs } = props
   const node = syntaxTree(ctx.state).resolveInner(ctx.pos, -1)
   if (['String', 'LineComment', 'BlockComment'].includes(node.name)) return null
   const quoted = node.name === 'QuotedIdentifier' && ctx.state.sliceDoc(node.from, node.from + 1) === '"'
@@ -230,31 +244,38 @@ function sqlCompletions(
     !/\b(?:select|where|by|on)\s+$/i.test(left)
   )
     return null
-  const aliases = sqlAliases(ctx)
+  // SET porte toujours sur la table courante, même si FROM lit une révision.
+  const aliases = assignment ? undefined : sqlAliases(ctx)
   const tables = doc.cells.filter(
     (target) => cell.dependsOn.includes(target.id) && (!assignment || target.name === assignment.name),
   )
-  const fields: { name: string; table: Cell; alias: string }[] = []
+  const fields: { name: string; detail: string; alias: string }[] = []
   const counts = new Map<string, number>()
   for (const table of tables) {
-    const alias = aliases.get(table.name) ?? table.name
-    if (qualifier && alias.toLowerCase() !== qualifier) continue
-    for (const name of tableColumns(outputs?.[table.id]) ?? []) {
-      const key = name.toLowerCase()
-      if (!key.startsWith(query)) continue
-      fields.push({ name, table, alias })
-      counts.set(key, (counts.get(key) ?? 0) + 1)
+    const output = outputs?.[table.id]
+    const uses = aliases?.get(table.name) ?? [[table.name, undefined] as const]
+    for (const [alias, version] of uses) {
+      if (qualifier && alias.toLowerCase() !== qualifier) continue
+      const source =
+        version !== undefined
+          ? 'Colonne de ' + table.name + '@v' + version
+          : table.view || output?.view
+            ? 'Colonne de la vue ' + table.name
+            : 'Colonne de ' + table.name + (table.lakeId ? '' : revision(output))
+      for (const { name, type } of sqlColumns(table, version, props) ?? []) {
+        const key = name.toLowerCase()
+        if (!key.startsWith(query)) continue
+        fields.push({ name, detail: type ? source + ', ' + type : source, alias })
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+      }
     }
   }
-  const options: Completion[] = fields.map(({ name, table, alias }) => {
+  const options: Completion[] = fields.map(({ name, detail, alias }) => {
     const ambiguous = (counts.get(name.toLowerCase()) ?? 0) > 1
     const prefix = ambiguous && !qualifier ? sqlIdentifier(alias) + '.' : ''
     return {
       label: name,
-      detail:
-        table.view || outputs?.[table.id]?.view
-          ? 'Colonne de la vue ' + table.name
-          : 'Colonne de ' + table.name + revision(outputs?.[table.id]),
+      detail,
       type: 'property',
       apply: prefix + sqlIdentifier(name),
     }

@@ -1,9 +1,16 @@
-import { linkedFormat } from '@trame/domain'
 import Papa from 'papaparse'
 import { SQLite } from '@codemirror/lang-sql'
-import { affectedCells, type Cell, type CellType, type Language, type Notebook } from '@trame/domain'
+import {
+  affectedCells,
+  linkedFormat,
+  type Cell,
+  type CellType,
+  type Language,
+  type Notebook,
+} from '@trame/domain'
 import { cellLanguages } from '@trame/execution-contract'
-import type { Output } from './session'
+import type { Output, Session } from './session'
+import { isQueryVersion, isSqlPreview } from './sql-query'
 
 export type Suggestion =
   { kind: 'code'; languages: Language[]; source: string } | { kind: 'table'; source: string }
@@ -178,28 +185,88 @@ export function sqlIdentifier(name: string) {
   return '"' + name.replaceAll('"', '""') + '"'
 }
 
-// Comme le moteur SQLite, prendre l'union des clés de toutes les lignes.
-// Les résultats sont remplacés à chaque calcul. On ne parcourt chaque tableau
-// qu'une seule fois, sans retenir en mémoire les données des anciens calculs.
-const schemas = new WeakMap<unknown[], string[] | null>()
+type Column = { name: string; type?: string }
+// Les résultats sont remplacés à chaque calcul. Ne pas retenir les anciens.
+const schemas = new WeakMap<Output, Column[] | null>()
 
-export function tableColumns(output?: Output): string[] | null {
-  if (!output || output.stale || output.error || !Array.isArray(output.value)) return null
-  if (output.emptySchema) return output.emptySchema.map((column) => column.name)
-  const rows: unknown[] = output.value
-  const known = schemas.get(rows)
+function extendColumns(output: Output, columns: readonly Column[]) {
+  const fields = new Map(columns.map((column) => [column.name, column]))
+  if (output.emptySchema) {
+    for (const column of output.emptySchema)
+      if (!fields.has(column.name)) fields.set(column.name, column)
+  } else if (output.schema?.format !== 'json' && Array.isArray(output.value)) {
+    // Les lignes natives ont toutes les mêmes clés. Le préfixe du registre
+    // garde ses types, les colonnes suivantes gardent uniquement leur nom.
+    const first = output.value[0]
+    if (first && typeof first === 'object' && !Array.isArray(first)) {
+      for (const name of Object.keys(first))
+        if (name && !name.includes('\0') && !fields.has(name)) fields.set(name, { name })
+    }
+  }
+  const result = Array.from(fields.values())
+  schemas.set(output, result)
+  return result
+}
+
+function currentColumns(output?: Output): readonly Column[] | null {
+  if (!output || output.stale || output.error) return null
+  const known = schemas.get(output)
   if (known !== undefined) return known
+  if (output.schema) {
+    const { columns, truncated } = output.schema
+    return truncated ? extendColumns(output, columns) : columns
+  }
+  if (output.emptySchema) return output.emptySchema
+  if (!Array.isArray(output.value)) return null
+  // Comme le moteur SQLite, prendre l'union des clés des objets JSON.
+  const rows: unknown[] = output.value
   const columns = new Set<string>()
   for (const row of rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) {
-      schemas.set(rows, null)
+      schemas.set(output, null)
       return null
     }
     for (const key of Object.keys(row)) {
       if (key && !key.includes('\0')) columns.add(key)
     }
   }
-  const result = [...columns]
-  schemas.set(rows, result)
+  const result = Array.from(columns, (name) => ({ name }))
+  schemas.set(output, result)
   return result
+}
+
+export function tableColumns(output?: Output): string[] | null {
+  return currentColumns(output)?.map(({ name }) => name) ?? null
+}
+
+// Une version de session et un instantané DuckLake ont deux numérotations
+// indépendantes. Ne jamais substituer le dernier résultat à un schéma absent.
+export function sqlColumns(
+  table: Cell,
+  version: number | undefined,
+  context: {
+    cell: Cell
+    outputs?: Record<string, Output>
+    sqlVersions?: Pick<Session, 'registry' | 'sqlHistory'>
+  },
+): readonly Column[] | null {
+  const output = context.outputs?.[table.id]
+  if (version === undefined) return currentColumns(output)
+  if (!version) return null
+  if (table.lakeId) {
+    return output?.lake?.tableId === table.lakeId && output.lake.version === version
+      ? currentColumns(output)
+      : null
+  }
+  const versions = context.sqlVersions
+  if (
+    !versions ||
+    isSqlPreview(table) ||
+    versions.sqlHistory.detachedVersion(context.cell.id, table.name, version)
+  )
+    return null
+  const entry = versions.registry.get(table.id, version)
+  if (!isQueryVersion(entry) || entry.resource.kind !== 'table') return null
+  // Le registre décode les métadonnées seules. Ne pas déréférencer entry.value.
+  return entry.resource.schema?.columns ?? entry.emptySchema ?? null
 }

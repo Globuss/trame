@@ -626,6 +626,208 @@ describe('Choisir une version SQL après le nom de la table', () => {
 })
 
 describe('Écrire une requête sur les tableaux du carnet', () => {
+  function revisedColumns({ cell, doc, outputs, sqlVersions }: ReturnType<typeof fixture>) {
+    cell.dependsOn = ['prices']
+    const table = doc.cells[1]
+    const registry = sqlVersions.registry
+    registry.record(
+      table,
+      {
+        ms: 1,
+        value: [],
+        schema: {
+          format: 'duckdb',
+          columns: [
+            { name: 'id', type: 'BIGINT' },
+            { name: 'Prix net', type: 'DECIMAL(14,2)' },
+          ],
+        },
+      },
+      [],
+    )
+    const latest: Output = {
+      revision: 2,
+      ms: 1,
+      stdout: '',
+      value: [],
+      schema: {
+        format: 'arrow',
+        columns: [
+          { name: 'id', type: 'INT64' },
+          { name: 'jour', type: 'DATE' },
+        ],
+      },
+    }
+    registry.record(table, latest, [])
+    outputs[table.id] = latest
+    vi.spyOn(registry, 'history').mockImplementation(() => {
+      throw new Error('Lecture globale')
+    })
+    const read = registry.get.bind(registry)
+    vi.spyOn(registry, 'get').mockImplementation((id, version) => {
+      const entry = read(id, version)
+      if (entry)
+        Object.defineProperty(entry, 'value', {
+          get() {
+            throw new Error('Valeur décodée')
+          },
+        })
+      return entry
+    })
+  }
+
+  it('propose les types natifs même sur un SELECT vide sans parcourir le tableau', async () => {
+    const editor = await complete('sql', 'SELECT ventes.', undefined, (props) => {
+      revisedColumns(props)
+      Object.defineProperty(props.outputs.prices, 'value', {
+        get() {
+          throw new Error('Lecture de lignes')
+        },
+      })
+    })
+    expect(editor.choose('jour', 'Colonne de ventes (v2), DATE')).toBe('SELECT ventes.jour')
+    expect(editor.sqlVersions.registry.get).not.toHaveBeenCalled()
+    expect(editor.labels).not.toContain('Prix net')
+  })
+
+  it('complète les 128 colonnes typées avec les seules clés de la première ligne native', async () => {
+    const names = Array.from({ length: 140 }, (_, i) => 'champ_' + i)
+    const rows = [Object.fromEntries(names.map((name) => [name, null]))]
+    Object.defineProperty(rows, 1, {
+      get() {
+        throw new Error('Deuxième ligne lue')
+      },
+    })
+    const editor = await complete('sql', 'SELECT ventes.', undefined, (props) => {
+      linkedTable(props)
+      props.outputs.prices.value = rows
+      props.outputs.prices.schema = {
+        format: 'duckdb',
+        truncated: true,
+        columns: names.slice(0, 128).map((name) => ({ name, type: 'BIGINT' })),
+      }
+    })
+    expect(editor.labels.filter((name) => name.startsWith('champ_'))).toEqual(names)
+    expect(editor.options.find((option) => option.label === 'champ_127')?.detail).toContain('BIGINT')
+    expect(editor.choose('champ_139', 'Colonne de ventes')).toBe('SELECT ventes.champ_139')
+  })
+
+  it('complète un schéma tronqué de table vide sans écraser ses types natifs', async () => {
+    const editor = await complete('sql', 'SELECT ventes.', undefined, (props) => {
+      linkedTable(props)
+      Object.assign(props.outputs.prices, {
+        value: [],
+        schema: { format: 'arrow', truncated: true, columns: [{ name: 'id', type: 'INT64' }] },
+        emptySchema: [
+          { name: 'id', type: 'BIGINT' },
+          { name: 'prix', type: 'DOUBLE' },
+        ],
+      })
+    })
+    expect(editor.options.find((option) => option.label === 'id')?.detail).toContain('INT64')
+    expect(editor.choose('prix', 'Colonne de ventes, DOUBLE')).toBe('SELECT ventes.prix')
+  })
+
+  it('ne complète jamais un préfixe historique avec les clés du dernier résultat', async () => {
+    const editor = await complete(
+      'sql',
+      'SELECT ventes. FROM ventes@v1',
+      'SELECT ventes.'.length,
+      (props) => {
+        linkedTable(props)
+        props.sqlVersions.registry.record(
+          props.doc.cells[1],
+          {
+            value: [],
+            ms: 1,
+            schema: { format: 'duckdb', truncated: true, columns: [{ name: 'ancien', type: 'DATE' }] },
+          },
+          [],
+        )
+      },
+    )
+    expect(editor.labels).toContain('ancien')
+    expect(editor.labels).not.toContain('Prix TTC')
+  })
+
+  it.each(['ventes@v1', '"VENTES"@V1', 'ventes VERSION AS OF 1'])(
+    'propose les colonnes de %s sans consulter les valeurs ni les autres révisions',
+    async (table) => {
+      const source = 'SELECT v. FROM ' + table + ' AS v'
+      const editor = await complete('sql', source, 'SELECT v.'.length, revisedColumns)
+      expect(editor.labels).not.toContain('jour')
+      expect(editor.choose('Prix net', 'Colonne de ventes@v1, DECIMAL(14,2)')).toBe(
+        source.replace('v.', 'v."Prix net"'),
+      )
+      expect(editor.sqlVersions.registry.get).toHaveBeenCalledExactlyOnceWith('prices', 1)
+    },
+  )
+
+  it('distingue deux versions de la même table jointes par leurs alias', async () => {
+    const suffix = ' FROM ventes@v1 a JOIN ventes@v2 b ON a.id = b.id'
+    const editor = await complete('sql', 'SELECT i' + suffix, 'SELECT i'.length, revisedColumns)
+    expect(editor.choose('id', 'Colonne de ventes@v1, BIGINT')).toBe('SELECT a.id' + suffix)
+    const right = await complete('sql', 'SELECT b.' + suffix, 'SELECT b.'.length, revisedColumns)
+    expect(right.choose('id', 'Colonne de ventes@v2, INT64')).toBe('SELECT b.id' + suffix)
+    expect(right.labels).not.toContain('Prix net')
+  })
+
+  it('respecte la cible courante de SET et ignore les versions dans les commentaires', async () => {
+    const update = 'UPDATE ventes SET  FROM ventes@v1 AS avant'
+    const editor = await complete('sql', update, 'UPDATE ventes SET '.length, revisedColumns)
+    expect(editor.labels).toContain('jour')
+    expect(editor.labels).not.toContain('Prix net')
+    const sql = 'SELECT v. FROM ventes /* JOIN ventes@v1 */ AS v'
+    const current = await complete('sql', sql, 'SELECT v.'.length, revisedColumns)
+    expect(current.labels).toContain('jour')
+    expect(current.sqlVersions.registry.get).not.toHaveBeenCalled()
+  })
+
+  it('ne propose pas de colonnes pour un ancien aperçu ou une révision évincée', async () => {
+    for (const preview of [true, false]) {
+      const source = 'SELECT ventes. FROM ventes@v1'
+      const result = await complete('sql', source, 'SELECT ventes.'.length, (props) => {
+        linkedTable(props)
+        const registry = new RevisionRegistry(preview ? 100 : 0)
+        props.sqlVersions.registry = registry
+        const table = props.doc.cells[1]
+        registry.record(
+          preview ? { ...table, delimited: 'tsv' } : table,
+          { value: [{ ancien: 42 }], ms: 1 },
+          [],
+        )
+      })
+      expect(result.labels).not.toContain('ancien')
+      expect(result.labels).not.toContain('Prix TTC')
+    }
+  })
+
+  it('ignore les versions absentes ou détachées au lieu de suggérer le résultat courant', async () => {
+    for (const version of [0, 1, 3]) {
+      const source = 'SELECT * FROM ventes@v' + version + ' WHERE '
+      const editor = await complete('sql', source, undefined, (props) => {
+        revisedColumns(props)
+        if (version === 1) props.sqlVersions.sqlHistory = new SqlHistory(props.doc)
+      })
+      expect(editor.labels).not.toContain('jour')
+      expect(editor.labels).not.toContain('Prix net')
+    }
+  })
+
+  it('vérifie la version DuckLake indépendamment du numéro de révision en mémoire', async () => {
+    const lake = (props: ReturnType<typeof fixture>) => {
+      revisedColumns(props)
+      const id = 'a'.repeat(64)
+      Object.assign(props.doc.cells[1], { lakeId: id, delimited: 'csv' })
+      props.outputs.prices.lake = { tableId: id, version: 7, versions: [7, 2], total: 0 }
+    }
+    const result = await complete('sql', 'SELECT * FROM ventes@v7 WHERE ', undefined, lake)
+    expect(result.labels).toContain('jour')
+    expect(result.sqlVersions.registry.get).not.toHaveBeenCalled()
+    const missing = await complete('sql', 'SELECT * FROM ventes@v2 WHERE ', undefined, lake)
+    expect(missing.labels).not.toContain('jour')
+  })
+
   it.each(['SELECT * FROM ve', 'SELECT * FROM @ve', 'SELECT * FROM factures JOIN ve'])(
     'propose une table non liée et la relie lors du choix dans %s',
     async (source) => {
