@@ -1,5 +1,6 @@
 """Accès aux seules entrées attribuées à la cellule."""
 import contextlib
+import json
 import os
 import re
 import sqlite3
@@ -8,6 +9,8 @@ import stat
 MAX_TABLE_ROWS = 10_000
 PREVIEW_ROWS = 50
 EXPORT_PATH = "/tmp/trame-result.parquet"
+MAX_SCHEMA_BYTES = 32 * 1024
+MAX_SCHEMA_COLUMNS = 128
 
 
 def identifier(name):
@@ -111,7 +114,59 @@ def select_relation(db, source):
     return db.sql(statements[-1])
 
 
-def export_relation(rows):
+def native_type(sql_type):
+    # L'identifiant logique ne contient ni champs de STRUCT ni valeurs d'ENUM.
+    kind = sql_type.id
+    if kind == "decimal":
+        text = str(sql_type)
+        return text if re.fullmatch(r"DECIMAL\([0-9]{1,2},[0-9]{1,2}\)", text) else "OTHER"
+    if kind == "varchar" and str(sql_type) == "JSON":
+        return "JSON"
+    return kind.upper() if re.fullmatch(r"[a-z][a-z0-9_ ]{0,63}", kind) else "OTHER"
+
+
+def compact_size(value):
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def result_schema(description):
+    columns = []
+    schema = {"format": "duckdb", "columns": columns}
+    size = compact_size(schema)
+    seen = set()
+    for index, (name, sql_type, *_) in enumerate(description):
+        if (index >= MAX_SCHEMA_COLUMNS or not name or len(name.encode()) > 256
+                or re.search(r"[\x00-\x1f\x7f]", name) or name in seen):
+            break
+        column = {"name": name, "type": native_type(sql_type)}
+        size += compact_size(column) + bool(columns)
+        # Réserver le marqueur tant qu'une colonne supplémentaire peut être omise.
+        reserve = len(',"truncated":true') if index + 1 < len(description) else 0
+        if size + reserve > MAX_SCHEMA_BYTES:
+            break
+        columns.append(column)
+        seen.add(name)
+    if len(columns) < len(description):
+        schema["truncated"] = True
+    return schema
+
+
+def parquet_receipt(db):
+    from duckdb import Error
+
+    # Relire uniquement les métadonnées du fichier livré. Un ENUM, par exemple,
+    # devient VARCHAR en Parquet et le SELECT initial peut être non déterministe.
+    try:
+        counts = db.execute("SELECT num_rows FROM parquet_file_metadata(?)", [EXPORT_PATH]).fetchall()
+        description = db.read_parquet(EXPORT_PATH).description
+    except Error:
+        raise ValueError("Métadonnées du transfert Parquet illisibles.") from None
+    if len(counts) != 1 or not description or not isinstance(counts[0][0], int) or counts[0][0] < 0:
+        raise ValueError("Métadonnées du transfert Parquet invalides.")
+    return {"schema": result_schema(description), "rows": counts[0][0]}
+
+
+def export_relation(db, rows, include_metadata=True):
     # Parquet peut renommer silencieusement les doublons à la relecture.
     if len({name.casefold() for name in rows.columns}) != len(rows.columns):
         raise ValueError("Donnez un nom distinct à chaque colonne.")
@@ -120,12 +175,14 @@ def export_relation(rows):
         raise ValueError("Le fichier de transfert doit être vide.")
     # Le serveur monte un seul fichier. Aucun fichier voisin ni renommage.
     rows.write_parquet(EXPORT_PATH, use_tmp_file=False, row_group_size=12288)
+    return parquet_receipt(db) if include_metadata else {}
 
 
 def table_json(cursor, encode, max_bytes, allow_preview):
-    if not cursor.description:
+    description = cursor.description
+    if not description:
         raise ValueError("La requête doit renvoyer un tableau.")
-    fields = [c[0] for c in cursor.description]
+    fields = [c[0] for c in description]
     if len(set(fields)) != len(fields):
         raise ValueError("Donnez un nom distinct à chaque colonne.")
     rows = []
@@ -153,6 +210,8 @@ def query(data, encode, max_bytes):
     language, source, files = data["language"], data["source"], data["files"]
     allow_preview = data.get("allowPreview") is True
     export = data.get("exportRelation") is True
+    # Une ancienne API refuse les champs de réponse inconnus.
+    include_metadata = language == "duckdb" and data.get("tableMetadata") is True
     if export and (language != "duckdb" or allow_preview):
         raise ValueError("Le transfert nécessite une requête DuckDB complète.")
     if allow_preview and language != "duckdb":
@@ -169,8 +228,11 @@ def query(data, encode, max_bytes):
         if language == "sql":
             db.execute("PRAGMA query_only=ON")
         if export:
-            export_relation(select_relation(db, source))
-            return "null", False
+            return "null", export_relation(db, select_relation(db, source), include_metadata)
         # La ligne témoin borne uniquement l'aperçu, jamais le transfert.
         cursor = select_relation(db, source).limit(MAX_TABLE_ROWS + 1) if allow_preview else db.execute(source)
-        return table_json(cursor, encode, max_bytes, allow_preview)
+        metadata = {"schema": result_schema(cursor.description)} if include_metadata else {}
+        text, truncated = table_json(cursor, encode, max_bytes, allow_preview)
+        if truncated:
+            metadata["truncated"] = True
+        return text, metadata

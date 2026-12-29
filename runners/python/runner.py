@@ -65,7 +65,7 @@ def encode(value):
 def execute(data):
     log = Output()
     functions = []
-    truncated = False
+    metadata = {}
     with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
         language = data["language"]
         if language == "python" and not data.get("exportRelation"):
@@ -73,7 +73,7 @@ def execute(data):
                 value, functions = python(data["source"], inputs, data.get("pythonFunctions") is True)
                 result = encode(value)
         elif language in ("duckdb", "sql"):
-            result, truncated = query(data, encode, LIMIT)
+            result, metadata = query(data, encode, LIMIT)
         else:
             raise ValueError("Langage non disponible.")
     stdout = log.getvalue()
@@ -81,11 +81,9 @@ def execute(data):
         raise ValueError("Affichage trop long (64 Kio maximum).")
     if len(result.encode()) > LIMIT:
         raise ValueError("Résultat trop volumineux. Limitez les lignes ou agrégez les données.")
-    metadata = {"stdout": stdout}
+    metadata["stdout"] = stdout
     if functions:
         metadata["functions"] = functions
-    if truncated:
-        metadata["truncated"] = True
     return '{"value":' + result + ',' + json.dumps(metadata, ensure_ascii=False, separators=(",", ":"))[1:]
 
 

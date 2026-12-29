@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tables import python_inputs, query, table_json
+from tables import export_relation, parquet_receipt, python_inputs, query, result_schema, table_json
 
 
 def encode(value):
@@ -58,6 +58,10 @@ class TableOutput(unittest.TestCase):
         self.assertEqual(table_json(cursor, capture, 9, True), ('[{"i":1}]', True))
         self.assertEqual(calls, [{"i": 1}, {"i": 2}])
 
+    def test_sqlite_does_not_invent_native_types(self):
+        request = dict(language="sql", source="SELECT 1 AS n", inputs={}, files=[])
+        self.assertEqual(query(request, encode, 100), ('[{"n":1}]', {}))
+
 
 @unittest.skipIf(
     os.environ.get("TRAME_REQUIRE_DUCKDB") != "1" and not importlib.util.find_spec("duckdb"),
@@ -66,8 +70,70 @@ class TableOutput(unittest.TestCase):
 class DuckDBOutput(unittest.TestCase):
     def read(self, source):
         request = dict(language="duckdb", source=source, inputs={}, files=[], allowPreview=True)
-        result, truncated = query(request, encode, 2 * 1024 * 1024)
-        return json.loads(result), truncated
+        result, metadata = query(request, encode, 2 * 1024 * 1024)
+        return json.loads(result), metadata.get("truncated", False)
+
+    def test_empty_and_truncated_results_keep_native_types_without_nested_details(self):
+        source = (
+            "SELECT 12.30::DECIMAL(14,2) AS prix, DATE '2026-01-02' AS jour, "
+            "struct_pack(confidentiel:=1) AS client, 'secret'::ENUM('secret') AS statut, "
+            "[1,2] AS liste, [1,2]::INT[2] AS tableau, MAP {'secret':1} AS carte, "
+            "union_value(confidentiel:=42) AS choix WHERE false"
+        )
+        request = dict(language="duckdb", source=source, inputs={}, files=[], tableMetadata=True)
+        result, metadata = query(request, encode, 100)
+        self.assertEqual(result, "[]")
+        self.assertEqual(metadata, {"schema": {"format": "duckdb", "columns": [
+            {"name": "prix", "type": "DECIMAL(14,2)"}, {"name": "jour", "type": "DATE"},
+            {"name": "client", "type": "STRUCT"}, {"name": "statut", "type": "ENUM"},
+            {"name": "liste", "type": "LIST"}, {"name": "tableau", "type": "ARRAY"},
+            {"name": "carte", "type": "MAP"}, {"name": "choix", "type": "UNION"},
+        ]}})
+        request.update(source="SELECT range AS n FROM range(10001)", allowPreview=True)
+        result, metadata = query(request, encode, 2 * 1024 * 1024)
+        self.assertEqual(len(json.loads(result)), 50)
+        self.assertEqual(metadata, {
+            "schema": {"format": "duckdb", "columns": [{"name": "n", "type": "BIGINT"}]},
+            "truncated": True,
+        })
+
+    def test_legacy_api_does_not_receive_extra_fields(self):
+        request = dict(language="duckdb", source="SELECT 1 AS n", inputs={}, files=[])
+        self.assertEqual(query(request, encode, 100), ('[{"n":1}]', {}))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.parquet"
+            path.touch()
+            with patch("tables.EXPORT_PATH", str(path)):
+                request["exportRelation"] = True
+                self.assertEqual(query(request, encode, 100), ("null", {}))
+            self.assertGreater(path.stat().st_size, 12)
+
+    def test_schema_is_a_bounded_utf8_prefix(self):
+        import duckdb
+
+        def schema(names):
+            return result_schema([(name, duckdb.sqltypes.VARCHAR) for name in names])
+
+        self.assertNotIn("truncated", schema(["é" * 128]))
+        for invalid in ("", "é" * 129, "x\t", "x\x7f", "x\x00", "prix"):
+            with self.subTest(name=invalid):
+                self.assertEqual(schema(["prix", invalid, "apres"]), {
+                    "format": "duckdb", "columns": [{"name": "prix", "type": "VARCHAR"}],
+                    "truncated": True,
+                })
+        self.assertEqual(schema(["\n"]), {"format": "duckdb", "columns": [], "truncated": True})
+        names = [str(i) for i in range(129)]
+        self.assertNotIn("truncated", schema(names[:128]))
+        self.assertEqual(len(schema(names)["columns"]), 128)
+        self.assertTrue(schema(names)["truncated"])
+        # Les guillemets échappés occupent deux octets dans le JSON du reçu.
+        names = [name + 'é"' * 84 for name in names]
+        meta = schema(names)
+        self.assertLessEqual(len(encode(meta).encode()), 32 * 1024)
+        self.assertTrue(meta["truncated"])
+        self.assertGreater(len(meta["columns"]), 0)
+        self.assertLess(len(meta["columns"]), 128)
+        self.assertEqual([col["name"] for col in meta["columns"]], names[:len(meta["columns"])])
 
     def test_serialize_select_without_opening_a_table(self):
         rows, truncated = self.read(
@@ -99,7 +165,7 @@ class DuckDBOutput(unittest.TestCase):
                 self.read(source)
 
     def transfer(self, path, source, **options):
-        data = dict(language="duckdb", source=source, inputs={}, files=[], exportRelation=True)
+        data = dict(language="duckdb", source=source, inputs={}, files=[], exportRelation=True, tableMetadata=True)
         with patch("tables.EXPORT_PATH", str(path)):
             # Un export ne doit même pas tenter de sérialiser une ligne en JSON.
             return query({**data, **options}, lambda row: self.fail("Conversion JSON"), 1)
@@ -115,7 +181,13 @@ class DuckDBOutput(unittest.TestCase):
                 "md5(n::VARCHAR) AS texte, 12.30::DECIMAL(14,2) AS prix, DATE '2026-01-02' AS jour "
                 "FROM base; SELECT * FROM vue LIMIT 100000"
             )
-            self.assertEqual(self.transfer(path, source), ("null", False))
+            self.assertEqual(self.transfer(path, source), ("null", {
+                "rows": 100000,
+                "schema": {"format": "duckdb", "columns": [
+                    {"name": "id", "type": "BIGINT"}, {"name": "texte", "type": "VARCHAR"},
+                    {"name": "prix", "type": "DECIMAL(14,2)"}, {"name": "jour", "type": "DATE"},
+                ]},
+            }))
             self.assertEqual(path.stat().st_ino, inode)
             self.assertGreater(path.stat().st_size, 2 * 1024 * 1024)
             self.assertEqual(list(Path(directory).iterdir()), [path])
@@ -125,6 +197,29 @@ class DuckDBOutput(unittest.TestCase):
                 rows = inputs["ventes"]
                 self.assertEqual([str(t) for t in rows.types], ["BIGINT", "VARCHAR", "DECIMAL(14,2)", "DATE"])
                 self.assertEqual(rows.aggregate("count(*), min(id)").fetchone(), (100000, 9007199254740993))
+
+    def test_receipt_reads_the_file_instead_of_running_the_select_twice(self):
+        import duckdb
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "result.parquet"
+            path.touch(mode=0o600)
+            with patch("tables.EXPORT_PATH", str(path)), duckdb.connect(":memory:") as db:
+                db.execute("CREATE SEQUENCE compteur")
+                rows = db.sql(
+                    "SELECT nextval('compteur') AS n, 'secret'::ENUM('secret') AS statut FROM range(5)"
+                )
+                self.assertEqual(export_relation(db, rows), {
+                    "rows": 5,
+                    "schema": {"format": "duckdb", "columns": [
+                        {"name": "n", "type": "BIGINT"}, {"name": "statut", "type": "VARCHAR"},
+                    ]},
+                })
+                self.assertEqual(db.execute("SELECT currval('compteur')").fetchone(), (5,))
+                path.write_bytes(b"PAR1invalidPAR1")
+                with self.assertRaisesRegex(ValueError, "illisibles") as error:
+                    parquet_receipt(db)
+                self.assertNotIn(directory, str(error.exception))
 
     def test_export_rejects_scripts_duplicate_names_and_nonempty_destinations(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -155,7 +250,10 @@ class DuckDBOutput(unittest.TestCase):
             other.write_text("prix\n42\n")
             with self.assertRaises(duckdb.PermissionException):
                 self.transfer(path, f"SELECT * FROM read_csv('{other}')")
-            self.transfer(path, "SELECT 1 AS prix WHERE false")
+            self.assertEqual(self.transfer(path, "SELECT 1 AS prix WHERE false"), ("null", {
+                "rows": 0,
+                "schema": {"format": "duckdb", "columns": [{"name": "prix", "type": "INTEGER"}]},
+            }))
             with patch("tables.EXPORT_PATH", str(path)), self.assertRaises(duckdb.PermissionException):
                 self.read(f"SELECT * FROM read_parquet('{path}')")
             with patch("tables.file_paths", return_value={"ventes": str(path)}):
