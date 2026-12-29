@@ -13,6 +13,9 @@ export function useShortcuts({ state: { running }, run, session }: Workspace, na
     )
       return
     const escape = event.key === 'Escape'
+    // En capture, laisser le graphique fermer son infobulle avant de quitter le rapport.
+    if (escape && event.target instanceof Element && event.target.hasAttribute('data-plot-inspecting'))
+      return
     if (overlay) {
       if (overlay === 'report' && escape) close()
       return

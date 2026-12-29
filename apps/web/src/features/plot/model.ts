@@ -15,7 +15,7 @@ const scientific = new Intl.NumberFormat('fr-FR', {
 export function number(n: number, compact = false) {
   const magnitude = Math.abs(n)
   const formatter =
-    n !== 0 && magnitude < 0.0001
+    (n !== 0 && magnitude < 0.0001) || (compact && magnitude >= 1e15)
       ? scientific
       : compact
         ? short
@@ -29,6 +29,24 @@ const step = (max: number) => {
   const raw = (max || 1) / 4
   const p = 10 ** Math.floor(Math.log10(raw))
   return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((i) => i * p >= raw) ?? 10) * p
+}
+function verticalAxis(min: number, max: number, top: number, bottom: number) {
+  // Les deux bornes sont finies, mais leur différence peut déborder. Ramener
+  // les amplitudes extrêmes près de 1 avant de calculer le pas et les pixels.
+  const magnitude = Math.max(-min, max)
+  const scale = magnitude > 1e300 || (magnitude > 0 && magnitude < 1e-300) ? magnitude : 1
+  const stride = step(max / scale - min / scale)
+  const low = Math.floor(min / scale / stride) * stride
+  const high = Math.ceil((max / scale || (!min ? 1 : 0)) / stride) * stride
+  const ticks: number[] = []
+  const count = Math.min(12, 1 + Math.round((high - low) / stride))
+  for (let i = 0; i < count; i++) {
+    const value = low + i * stride
+    const tick = Math.abs(value) < stride * 1e-8 ? 0 : value * scale
+    if (Number.isFinite(tick) && tick !== ticks.at(-1)) ticks.push(tick)
+  }
+  const Y = (v: number) => top + ((high - v / scale) / (high - low)) * (bottom - top)
+  return { ticks, Y }
 }
 function linePath(points: number[][]) {
   return points
@@ -94,14 +112,10 @@ export function buildPlot({ rows, config }: PlotProps, width: number) {
   const series = [first, ...(compare ? [second] : [])]
   const max = Math.max(...first, ...second, 0),
     min = Math.min(...first, ...second, 0)
-  const stride = step(max - min)
-  const low = Math.floor(min / stride) * stride,
-    high = Math.ceil((max || (!min ? 1 : 0)) / stride) * stride
   const h = width > 540 ? 234 : 188
-  const ticks = Array.from({ length: Math.min(12, 1 + Math.round((high - low) / stride)) }, (_, i) => {
-    const v = low + i * stride
-    return Math.abs(v) < stride * 1e-8 ? 0 : v
-  })
+  const bottom = h - 30,
+    top = 12
+  const { ticks, Y } = verticalAxis(min, max, top, bottom)
   const labels = rows.map((row) => {
     const text = String(row[x])
     const iso = /^\d{2}(\d{2})-(\d{2})-(\d{2})$/.exec(text)
@@ -112,9 +126,6 @@ export function buildPlot({ rows, config }: PlotProps, width: number) {
   const lastLabels = series.map((values) => formatValue(values[rows.length - 1], unit))
   const endWidth = Math.max(...lastLabels.map((label) => label.length)) * 8 + 20
   const labelEnds = kind === 'line' && width >= 610 && rows.length > 1 && endWidth <= 124
-  const bottom = h - 30,
-    top = 12
-  const Y = (v: number) => top + ((high - v) * (bottom - top)) / (high - low)
   const ends = series.map((values) => Y(values[rows.length - 1]))
   const showEnds = labelEnds && (ends.length === 1 || Math.abs(ends[1] - ends[0]) >= 20)
   const right = width - (showEnds ? Math.max(endWidth, gap / 2) : gap / 2)

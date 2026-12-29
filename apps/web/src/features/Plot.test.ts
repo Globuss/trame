@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { chartConfig } from '@/lib/session'
 import { examples, makeCell } from '@/lib/templates'
 import { Plot } from './Plot'
+import { plotKey, pointAt } from './plot/interaction'
 import { buildPlot } from './plot/model'
 import { PlotSeries } from './plot/PlotSeries'
 
@@ -97,6 +98,84 @@ describe('Choisir l’indicateur principal du graphique', () => {
 })
 
 describe('Lire le graphique et ses valeurs', () => {
+  it('atteint les extrémités, borne les flèches et laisse le second Échap au rapport', () => {
+    const press = (key: string, active?: number) =>
+      plotKey(
+        { key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false },
+        active,
+        rows.length,
+      )
+    expect(press('Home', 2)).toBe(0)
+    expect(press('End', 0)).toBe(2)
+    expect(press('ArrowRight')).toBe(0)
+    expect(press('ArrowRight', 1)).toBe(2)
+    expect(press('ArrowRight', 2)).toBe(2)
+    expect(press('ArrowLeft')).toBe(2)
+    expect(press('ArrowLeft', 1)).toBe(0)
+    expect(press('ArrowLeft', 0)).toBe(0)
+    expect(press('Escape', 0)).toBe('close')
+    expect(press('Escape')).toBeUndefined()
+    expect(press('Tab')).toBeUndefined()
+  })
+
+  it('respecte les raccourcis du navigateur et du système', () => {
+    const key = { key: 'ArrowLeft', ctrlKey: false, altKey: false, metaKey: false, shiftKey: false }
+    for (const modifier of ['altKey', 'metaKey', 'ctrlKey', 'shiftKey'])
+      expect(plotKey({ ...key, [modifier]: true }, 2, rows.length)).toBeUndefined()
+  })
+
+  it.each(['line', 'bar'] as const)('conserve le bon point en %s sur une feuille étroite', (kind) => {
+    const values = Array.from({ length: 1_000 }, (_, i) => ({
+      mois: 'Vente numéro ' + i,
+      actuel: i - 500,
+      précédent: 1_000 - i,
+    }))
+    const model = buildPlot({ config: { ...config, kind }, rows: values }, 185)
+    expect(model.labelIndices.length).toBeLessThan(4)
+    expect(model.labelIndices.at(-1)).toBe(999)
+    for (const i of [0, 1, 500, 998, 999]) expect(pointAt(model, model.X(i))).toBe(i)
+    expect(pointAt(model, 0)).toBeUndefined()
+    expect(pointAt(model, 185)).toBeUndefined()
+    expect(pointAt(model, Number.NaN)).toBeUndefined()
+    const single = buildPlot({ config: { ...config, kind }, rows: [rows[0]] }, 185)
+    expect(pointAt(single, single.right)).toBe(0)
+    expect(pointAt(single, single.left)).toBe(0)
+  })
+
+  it.each([Number.MIN_VALUE, 1e40, 1e307, Number.MAX_VALUE])(
+    'évite les coordonnées hors cadre et les graduations répétées à ±%s sur petit écran',
+    (value) => {
+      const model = buildPlot(
+        {
+          config: { ...config, kind: 'line', compare: '', indicator: 'none' },
+          rows: [value, -value].map((actuel, i) => ({ mois: 'Vente numéro ' + i, actuel })),
+        },
+        185,
+      )
+      expect(model.left).toBeLessThan(model.right)
+      expect(model.right).toBeLessThan(185)
+      expect(model.Y(value)).toBeLessThan(model.Y(0))
+      expect(model.Y(-value)).toBeGreaterThan(model.Y(0))
+      expect(model.ticks).toContain(0)
+      expect(model.ticks.every(Number.isFinite)).toBe(true)
+      expect(new Set(model.ticks).size).toBe(model.ticks.length)
+      expect(model.paths[0]).not.toMatch(/NaN|Infinity/)
+    },
+  )
+
+  it('imprime la courbe sans le repère ni les données hors écran', () => {
+    const model = buildPlot({ config: { ...config, kind: 'line' }, rows }, 800)
+    const html = renderToStaticMarkup(createElement(PlotSeries, { model, id: 'courbes', active: 0 }))
+    expect(html).toMatch(/<line class="[^"]*print:hidden"/)
+    expect(html.match(/<circle [^>]+print:hidden/g)).toHaveLength(2)
+    expect(html).toContain('print:animate-none')
+    const figure = render('last', rows, config.compare, 'line')
+    expect(figure).toContain('print:break-inside-avoid')
+    expect(figure).toContain('class="sr-only print:hidden"><table>')
+    expect(figure).toContain('aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape"')
+    expect(figure).not.toContain('data-plot-inspecting')
+  })
+
   it('conserve les barres imprimables et superpose uniquement la sélection à l’écran', () => {
     const values = [rows[0], { ...rows[1], actuel: -12, précédent: 0 }, rows[2]]
     const model = buildPlot({ config: { ...config, indicator: 'sum' }, rows: values }, 800)

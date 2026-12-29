@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, useId, useMemo, type PointerEvent } from 'react'
 import { buildPlot, number, formatValue, human, type PlotProps } from './plot/model'
+import { plotKey, pointAt } from './plot/interaction'
 import { PlotSeries } from './plot/PlotSeries'
 import { PlotSummary, Sample } from './plot/PlotSummary'
 
@@ -21,7 +22,6 @@ export function Plot({ config, rows, externalTitle = false }: PlotProps) {
     label,
     main,
     series,
-    span,
     left,
     right,
     top,
@@ -41,11 +41,7 @@ export function Plot({ config, rows, externalTitle = false }: PlotProps) {
   const inspect = (event: PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect()
     const offset = ((event.clientX - bounds.left) * width) / bounds.width
-    setHover(
-      offset < left - 6 || offset > right + 6
-        ? undefined
-        : Math.max(0, Math.min(n - 1, Math.round((offset - X(0)) / span))),
-    )
+    setHover(pointAt(model, offset))
   }
   return (
     <figure
@@ -56,8 +52,9 @@ export function Plot({ config, rows, externalTitle = false }: PlotProps) {
     >
       <PlotSummary model={model} names={names} unit={unit} externalTitle={externalTitle} />
       <div ref={box} className="relative mt-4">
-        <span className="sr-only" id={id + '-help'}>
-          Utilisez les flèches gauche et droite pour lire les valeurs. Échap ferme l’infobulle.
+        <span className="sr-only print:hidden" id={id + '-help'}>
+          Utilisez les flèches gauche et droite pour lire les valeurs. Début et Fin rejoignent les
+          extrémités de la série. Échap ferme l’infobulle.
         </span>
         <svg
           className="block h-auto w-full cursor-crosshair touch-pan-y rounded-sm text-caption fill-muted-foreground @max-[545px]:text-[0.65625rem]"
@@ -65,9 +62,12 @@ export function Plot({ config, rows, externalTitle = false }: PlotProps) {
           role="img"
           aria-label={main === null ? heading : heading + ', ' + label + ' ' + value(main)}
           aria-describedby={id + '-help'}
+          aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape"
+          data-plot-inspecting={active !== undefined ? '' : undefined}
           tabIndex={0}
           onPointerMove={inspect}
           onPointerDown={inspect}
+          onPointerCancel={() => setHover(undefined)}
           onPointerLeave={(event) => {
             if (event.pointerType !== 'touch') setHover(undefined)
           }}
@@ -76,25 +76,10 @@ export function Plot({ config, rows, externalTitle = false }: PlotProps) {
           }}
           onBlur={() => setHover(undefined)}
           onKeyDown={(event) => {
-            switch (event.key) {
-              case 'Home':
-                setHover(0)
-                break
-              case 'End':
-                setHover(n - 1)
-                break
-              case 'ArrowLeft':
-                setHover(Math.max(0, (active ?? n) - 1))
-                break
-              case 'ArrowRight':
-                setHover(Math.min(n - 1, (active ?? -1) + 1))
-                break
-              case 'Escape':
-                setHover(undefined)
-                break
-              default:
-                return
-            }
+            if (event.defaultPrevented || event.nativeEvent.isComposing) return
+            const next = plotKey(event, active, n)
+            if (next === undefined) return
+            setHover(next === 'close' ? undefined : next)
             event.preventDefault()
             event.stopPropagation()
           }}
@@ -138,15 +123,15 @@ export function Plot({ config, rows, externalTitle = false }: PlotProps) {
           {active !== undefined && (
             <div
               className={
-                'absolute top-2.5 w-[min(11rem,100%)] rounded-lg border bg-popover/95 px-3 py-2 text-xs leading-relaxed wrap-anywhere text-popover-foreground shadow-sm motion-safe:animate-in motion-safe:fade-in motion-safe:duration-100 ' +
+                'absolute top-2.5 w-[min(11rem,calc(50%_-_0.5rem))] rounded-lg border bg-popover/95 px-3 py-2 text-xs leading-relaxed wrap-anywhere text-popover-foreground shadow-sm @max-[545px]:px-2 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-100 ' +
                 (X(active) < width / 2 ? 'right-0' : 'left-0')
               }
             >
-              <b className="font-medium">{String(rows[active][x])}</b>
+              <b className="line-clamp-2 font-medium">{String(rows[active][x])}</b>
               {names.map((key, i) => (
                 <div key={i} className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-subtle">
                   <Sample bar={bar} secondary={i > 0} />
-                  <span>{human(key)}</span>
+                  <span className="truncate">{human(key)}</span>
                   <strong className="ml-auto font-mono font-medium text-foreground">
                     {value(series[i][active])}
                   </strong>
@@ -176,7 +161,7 @@ const PlotTable = memo(function PlotTable({
   rows: PlotProps['rows']
 }) {
   return (
-    <div className="sr-only">
+    <div className="sr-only print:hidden">
       <table>
         <caption>
           {heading}
