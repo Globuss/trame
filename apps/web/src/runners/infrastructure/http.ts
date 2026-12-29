@@ -4,6 +4,7 @@ import {
   isPythonManifest,
   isRustManifest,
   MAX_RUST_TICKET,
+  isDuckDbResult,
 } from '@trame/execution-contract'
 import { KernelCellError } from '../application/interactiveKernels'
 import {
@@ -167,6 +168,9 @@ export class HttpRunners implements RunnerGateway {
     if (typeof data?.error === 'string') throw new KernelCellError(data.error)
     if (!data || typeof data.stdout !== 'string' || !Object.hasOwn(data, 'value'))
       throw new Error('Réponse de calcul invalide.')
+    const preview = calculation.language === 'duckdb' && calculation.allowPreview
+    if (preview ? !isDuckDbResult(data.value, data.truncated) : data.truncated !== undefined)
+      throw new Error('Aperçu DuckDB inattendu ou invalide.')
     const rust = calculation.language === 'rust'
     const functions = readFunctions(data.functions, calculation, profile)
     const calls = readCalls(data.calls, calculation)
@@ -174,6 +178,7 @@ export class HttpRunners implements RunnerGateway {
       ...(calls && { calls }),
       value: data.value,
       stdout: data.stdout,
+      ...(data.truncated === true && { truncated: true }),
       ...(functions && { functions }),
     })
     if (rust && typeof data.ticket === 'string' && data.ticket.length <= MAX_RUST_TICKET)

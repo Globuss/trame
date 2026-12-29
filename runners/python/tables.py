@@ -3,6 +3,9 @@ import contextlib
 import re
 import sqlite3
 
+MAX_TABLE_ROWS = 10_000
+PREVIEW_ROWS = 50
+
 
 def identifier(name):
     return '"' + name.replace('"', '""') + '"'
@@ -75,22 +78,64 @@ def duckdb_connection(files, formats):
     return db
 
 
-def query(language, source, inputs, files, formats):
+def preview_cursor(db, source):
+    from duckdb import StatementType
+
+    statements = db.extract_statements(source)
+    if not statements or statements[-1].type != StatementType.SELECT:
+        raise ValueError("Un aperçu nécessite une requête SELECT.")
+    # Trame peut recréer les vues liées et les schémas de tables vides.
+    for prelude in statements[:-1]:
+        if prelude.type != StatementType.CREATE or not re.match(
+            r'\s*CREATE TEMP (VIEW|TABLE) "', prelude.query, re.IGNORECASE
+        ):
+            raise ValueError("Un aperçu nécessite une seule requête SELECT.")
+        db.execute(prelude)
+    # La ligne témoin distingue une table de 10 000 lignes d'un extrait.
+    # La limite porte uniquement sur la lecture finale, jamais sur une vue liée.
+    return db.sql(statements[-1]).limit(MAX_TABLE_ROWS + 1)
+
+
+def table_json(cursor, encode, max_bytes, allow_preview):
+    if not cursor.description:
+        raise ValueError("La requête doit renvoyer un tableau.")
+    fields = [c[0] for c in cursor.description]
+    if len(set(fields)) != len(fields):
+        raise ValueError("Donnez un nom distinct à chaque colonne.")
+    rows = []
+    size = 2
+    while (row := cursor.fetchone()) is not None:
+        if len(rows) == MAX_TABLE_ROWS:
+            if not allow_preview:
+                raise ValueError("Utilisez une agrégation ou LIMIT 10000.")
+            break
+        text = encode(dict(zip(fields, row)))
+        size += len(text.encode()) + bool(rows)
+        if size > max_bytes:
+            if not allow_preview:
+                raise ValueError("Résultat trop volumineux. Limitez les lignes ou agrégez les données.")
+            if not rows:
+                raise ValueError("Première ligne trop volumineuse (2 Mio maximum).")
+            break
+        rows.append(text)
+    else:
+        return "[" + ",".join(rows) + "]", False
+    return "[" + ",".join(rows[:PREVIEW_ROWS]) + "]", True
+
+
+def query(data, encode, max_bytes):
+    language, source, files = data["language"], data["source"], data["files"]
+    allow_preview = data.get("allowPreview") is True
+    if allow_preview and language != "duckdb":
+        raise ValueError("Un aperçu nécessite DuckDB.")
     if language == "sql" and files:
         raise ValueError("Les fichiers liés nécessitent DuckDB.")
+    formats = data.get("fileFormats", {})
     connection = duckdb_connection(files, formats) if language == "duckdb" else sqlite3.connect(":memory:")
     with contextlib.closing(connection) as db:
-        for name, rows in inputs.items():
+        for name, rows in data["inputs"].items():
             bind_table(db, name, rows)
         if language == "sql":
             db.execute("PRAGMA query_only=ON")
-        cursor = db.execute(source)
-        if not cursor.description:
-            raise ValueError("La requête doit renvoyer un tableau.")
-        fields = [c[0] for c in cursor.description]
-        if len(set(fields)) != len(fields):
-            raise ValueError("Donnez un nom distinct à chaque colonne.")
-        rows = cursor.fetchmany(10001)
-        if len(rows) > 10000:
-            raise ValueError("Utilisez une agrégation ou LIMIT 10000.")
-        return [dict(zip(fields, row)) for row in rows]
+        cursor = preview_cursor(db, source) if allow_preview else db.execute(source)
+        return table_json(cursor, encode, max_bytes, allow_preview)

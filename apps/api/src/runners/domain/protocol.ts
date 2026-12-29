@@ -3,6 +3,7 @@ import { resolvePythonBindings, resolvePythonSession } from './python-bindings'
 import { resolveRustModules } from './rust-modules'
 import {
   isKernelLanguage,
+  isDuckDbResult,
   delimitedDiagnostic,
   isCallReport,
   readPythonManifest,
@@ -44,6 +45,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
     source,
     inputs,
     files,
+    allowPreview,
     ticket,
     session,
     parquet,
@@ -58,6 +60,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
     'source',
     'inputs',
     'files',
+    'allowPreview',
     'ticket',
     'pythonBindings',
     'pythonSession',
@@ -86,6 +89,11 @@ export function plan(raw: unknown, profiles: Profile[]) {
   if (parquet !== undefined && (!readable || control)) reject('invalid')
   const group =
     parquet === undefined ? undefined : fileGroup(parquet, env, files.length, !source && !names.size)
+  if (
+    allowPreview !== undefined &&
+    (allowPreview !== true || language !== 'duckdb' || group?.action === 'close')
+  )
+    reject('invalid')
   if (
     [...names].some((key) => !validName(key)) ||
     names.size > 500 ||
@@ -144,6 +152,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
             language,
             source,
             inputs,
+            allowPreview,
             wasm,
             rustModules,
             pythonBindings: python?.groups,
@@ -159,6 +168,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
     attachments,
     group,
     live,
+    allowPreview,
     session: control && { ...control, version: env.version, language, pythonFunctions },
     pythonFunctions,
     cache,
@@ -169,6 +179,7 @@ export function plan(raw: unknown, profiles: Profile[]) {
 }
 
 type ResultPolicy = {
+  allowPreview?: boolean
   attachments?: readonly Attachment[]
   callAliases?: ReadonlySet<string>
   cache?: ReturnType<typeof compilation>
@@ -177,7 +188,7 @@ type ResultPolicy = {
 
 export function result(
   bytes: Buffer,
-  { cache, pythonFunctions, callAliases, attachments }: ResultPolicy = {},
+  { cache, pythonFunctions, callAliases, attachments, allowPreview }: ResultPolicy = {},
 ) {
   try {
     if (bytes.length > MAX_RESULT + 128 * 1024) reject('limit')
@@ -188,6 +199,7 @@ export function result(
       'wasm',
       'functions',
       'calls',
+      'truncated',
     ])
     if (
       typeof data.error === 'string' &&
@@ -216,6 +228,12 @@ export function result(
       return entry
     })
     if (Buffer.byteLength(encoded) > MAX_RESULT) reject('limit')
+    if (allowPreview) {
+      const { value, truncated } = exact(data, ['stdout', 'value', 'truncated'])
+      if (!isDuckDbResult(value, truncated)) reject('failure')
+      return { value, stdout: data.stdout, ...(truncated === true && { truncated: true as const }) }
+    }
+    if (data.truncated !== undefined) reject('failure')
     if (data.calls !== undefined) {
       if (
         !callAliases ||

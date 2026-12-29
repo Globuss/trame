@@ -58,6 +58,7 @@ try {
         pythonSession: options.pythonSession,
         session: options.session,
         parquet: options.group,
+        allowPreview: options.allowPreview,
       }),
     )
     const length = Buffer.alloc(4)

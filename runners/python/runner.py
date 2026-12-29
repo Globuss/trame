@@ -58,26 +58,33 @@ def python(source, inputs, publish):
     return value, describe(tree, scope, inputs) if publish else []
 
 
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, default=convert, allow_nan=False, separators=(",", ":"))
+
+
 def execute(data):
     log = Output()
     functions = []
+    truncated = False
     with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
         language, source, inputs = data["language"], data["source"], data["inputs"]
         if language == "python" and not data["files"]:
             value, functions = python(source, inputs, data.get("pythonFunctions") is True)
+            result = encode(value)
         elif language in ("duckdb", "sql"):
-            value = query(language, source, inputs, data["files"], data.get("fileFormats", {}))
+            result, truncated = query(data, encode, LIMIT)
         else:
             raise ValueError("Langage non disponible.")
     stdout = log.getvalue()
     if len(stdout.encode()) > 65536:
         raise ValueError("Affichage trop long (64 Kio maximum).")
-    result = json.dumps(value, ensure_ascii=False, default=convert, allow_nan=False, separators=(",", ":"))
     if len(result.encode()) > LIMIT:
         raise ValueError("Résultat trop volumineux. Limitez les lignes ou agrégez les données.")
     metadata = {"stdout": stdout}
     if functions:
         metadata["functions"] = functions
+    if truncated:
+        metadata["truncated"] = True
     return '{"value":' + result + ',' + json.dumps(metadata, ensure_ascii=False, separators=(",", ":"))[1:]
 
 

@@ -57,11 +57,13 @@ export interface ExecutionPort {
     interactive?: boolean,
     bindings?: FunctionBinding[],
     files?: Record<string, File>,
+    allowPreview?: boolean,
   ): Promise<KernelResult>
   dispose(): void
 }
 
 export type Calculation = {
+  allowPreview?: true
   ticket?: string
   publication?: string
   pythonSession?: PythonSessionLink
@@ -111,6 +113,7 @@ export class IsolatedExecution implements ProfileExecution {
     interactive = false,
     bindings?: FunctionBinding[],
     files: Record<string, File> = {},
+    allowPreview = false,
   ) {
     if (this.pending) throw new Error('Un calcul isolé est déjà en cours.')
     if (!this.profile.languages.includes(language))
@@ -143,18 +146,22 @@ export class IsolatedExecution implements ProfileExecution {
     try {
       if (interactive)
         return await this.interactive.run({ language, source, inputs, files }, controller.signal)
+      const request: Calculation = {
+        language,
+        source,
+        inputs,
+        files,
+        ...(language === 'duckdb' && allowPreview && { allowPreview: true }),
+      }
       if (attachments.length && this.profile.reuseParquet)
-        return await this.linkedFiles.execute({ language, source, inputs, files }, controller.signal)
+        return await this.linkedFiles.execute(request, controller.signal)
       const ticket = language === 'rust' ? this.builds.get(source) : undefined
       const links = bindings?.length ? await this.link(bindings, inputs, controller.signal) : undefined
       controller.signal.throwIfAborted()
       const { ticket: compiled, ...result } = await this.gateway.execute(
         this.profile,
         {
-          language,
-          source,
-          inputs,
-          files,
+          ...request,
           ...(ticket && { ticket }),
           ...links,
         },

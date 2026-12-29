@@ -58,6 +58,7 @@ export async function encode(profile: RunnerProfile, request: Calculation, signa
     pythonSession: request.pythonSession,
     session: request.session,
     parquet: request.parquet,
+    allowPreview: request.allowPreview,
     version: profile.version,
     language,
     source,

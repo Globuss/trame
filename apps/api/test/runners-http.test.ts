@@ -166,6 +166,9 @@ test('un profil obsolète, une trame incohérente ou un champ en trop bloquent t
   const file = { name: 'ventes', size: bytes.length }
   for (const body of [
     frame({ image }),
+    frame({ allowPreview: false }),
+    frame({ allowPreview: 'true' }),
+    frame({ allowPreview: true, language: 'javascript' }),
     frame({ source: 'texte privé', args: [] }),
     frame({ language: 'inconnu' }),
     frame({ files: [{ ...file, path: 'chemin privé' }] }, [bytes]),
@@ -218,6 +221,29 @@ test('transmet au moteur le contrat de cellule, sans les détails du profil dans
       stdin: json({ language: 'javascript', source: 'total', inputs: { total: 0 }, files: [] }),
     },
   ])
+})
+
+test('DuckDB ne renvoie un aperçu que sur demande et distingue un tableau complet', async (t) => {
+  const preview = { value: [{ i: 1 }], stdout: '', truncated: true }
+  const complete = { value: [{ i: 1 }], stdout: '' }
+  const body = frame({ allowPreview: true })
+  let output: unknown = preview
+  const api = await listen(t, { execute: async () => json(output) })
+  assert.equal((await api.post()).status, 502)
+  assert.deepEqual(await (await api.post(body)).json(), preview)
+  assert.equal(JSON.parse(api.jobs[1].stdin.toString()).allowPreview, true)
+  output = complete
+  assert.deepEqual(await (await api.post(body)).json(), complete)
+  for (output of [
+    { ...preview, truncated: false },
+    { ...preview, calls: [] },
+    { ...preview, value: [] },
+    { ...preview, value: [1] },
+    { ...preview, value: Array(51).fill({}) },
+    { ...complete, value: Array(10_001).fill({}) },
+  ]) {
+    assert.equal((await api.post(body)).status, 502)
+  }
 })
 
 test('Rust reçoit les données nommées uniquement avec une image configurée dans le profil', async (t) => {

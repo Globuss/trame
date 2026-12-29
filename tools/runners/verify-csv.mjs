@@ -17,14 +17,19 @@ export async function verifyCsv(run, profile) {
     payload,
     group: profile.reuseParquet ? { id, action: 'store' } : undefined,
   }
-  const sql = `SELECT count(*) AS lignes, sum(quantite * prix) AS total, max(ville) AS ville
-    FROM ventes JOIN tarifs USING (produit) JOIN zones USING (code)`
-  assert.deepEqual(await run('duckdb', sql, {}, options), [
+  const projection = 'SELECT produit, quantite, code FROM ventes'
+  const preview = await run('duckdb', projection, {}, { ...options, allowPreview: true, details: true })
+  assert.equal(preview.truncated, true)
+  assert.equal(preview.value.length, 50)
+  const read = profile.reuseParquet ? { profile, files, group: { id, action: 'read' } } : options
+  const sql = `CREATE TEMP VIEW "projection" AS (${projection});
+    SELECT count(*) AS lignes, sum(quantite * prix) AS total, max(ville) AS ville
+    FROM projection JOIN tarifs USING (produit) JOIN zones USING (code)`
+  assert.deepEqual(await run('duckdb', sql, {}, { ...read, allowPreview: true }), [
     { lignes: count, total: count * 42, ville: 'Nîmes' },
   ])
   console.log(profile.label + ' | CSV et TSV, jointure de ' + count + ' lignes vérifiée.')
   if (!profile.reuseParquet) return
-  const read = { profile, files, group: { id, action: 'read' } }
   try {
     const changed = files.map((item, index) => (index ? item : { ...item, format: 'tsv' }))
     await run('duckdb', sql, {}, { ...read, files: changed, status: 400 })
