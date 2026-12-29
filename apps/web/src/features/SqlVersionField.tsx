@@ -5,6 +5,7 @@ import { isQueryVersion, sqlVersionDate } from '@/lib/sql-query'
 
 type Props = {
   history: readonly Revision[]
+  snapshots?: readonly number[]
   revision?: number
   /** null permet de suivre le prochain calcul, undefined désactive ce choix. */
   latest?: number | null
@@ -22,6 +23,7 @@ export function versionChoice({ revision, at, mutation, view }: Revision) {
 
 export function SqlVersionField({
   history,
+  snapshots,
   revision,
   latest,
   onChange,
@@ -29,9 +31,15 @@ export function SqlVersionField({
 }: Props) {
   const hint = useId()
   const versions = useMemo(() => history.filter(isQueryVersion), [history])
-  const options = useMemo(() => versions.map(versionChoice), [versions])
+  const options = useMemo(
+    () =>
+      snapshots
+        ? snapshots.map((version) => ({ value: String(version), label: 'Version ' + version }))
+        : versions.map(versionChoice),
+    [versions, snapshots],
+  )
   const fixed = revision !== undefined
-  const missing = fixed && !versions.some((v) => v.revision === revision)
+  const missing = fixed && !options.some((v) => v.value === String(revision))
   return (
     <div>
       <Select
@@ -59,9 +67,13 @@ export function SqlVersionField({
       />
       {fixed && (
         <p id={hint} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-          {missing
-            ? 'Choisissez une version disponible dans cet onglet.'
-            : 'Cette version reste fixe tant que l’historique de cet onglet la conserve.'}
+          {snapshots
+            ? missing
+              ? 'Ouvrez l’historique de la table pour vérifier ses versions.'
+              : 'Cette version restera fixe après réouverture du carnet local.'
+            : missing
+              ? 'Choisissez une version disponible dans cet onglet.'
+              : 'Cette version reste fixe tant que l’historique de cet onglet la conserve.'}
         </p>
       )}
     </div>

@@ -83,7 +83,7 @@ export function Inspector({
           <ChevronRight className="ml-auto size-4 text-muted-foreground" />
         </span>
         <small>
-          {linkedLabel(c) ?? types[c.type]}{' '}
+          {c.lakeId ? 'Table' : (linkedLabel(c) ?? types[c.type])}{' '}
           <span className="ml-2">
             {c.disabled
               ? 'Désactivée'
@@ -93,12 +93,16 @@ export function Inspector({
                   ? 'À relancer'
                   : r?.error
                     ? 'En erreur'
-                    : r?.revision
-                      ? 'Version ' + r.revision
-                      : 'À exécuter'}
+                    : c.lakeId && r?.lake
+                      ? 'Version ' + r.lake.version
+                      : r?.revision
+                        ? 'Version ' + r.revision
+                        : 'À exécuter'}
           </span>
         </small>
-        {recorded.length > 1 ? (
+        {version?.lake && version.lake.tableId === c.lakeId ? (
+          <small>Dernier calcul sur la table en version {version.lake.version}</small>
+        ) : recorded.length > 1 ? (
           <small>Dernier calcul avec les versions {recorded.map((n) => 'v' + n).join(', ')}</small>
         ) : (
           recorded.length === 1 &&

@@ -98,12 +98,13 @@ export function QueryDialog({
   )
   // Seul le tableau choisi est décodé. Les autres versions restent des métadonnées.
   const { rows, emptySchema } = useMemo(() => {
-    if (revision === undefined) return { rows: current, emptySchema: output?.emptySchema }
+    if (revision === undefined || table.lakeId)
+      return { rows: current, emptySchema: output?.emptySchema }
     const entry = preview ? undefined : registry.get(table.id, revision)
     if (!isQueryVersion(entry)) return { rows: null }
     const rows = output?.revision === revision && current ? current : asTable(entry.value)
     return { rows, emptySchema: entry.emptySchema }
-  }, [table.id, preview, registry, registry.generation, revision, current, output])
+  }, [table.id, table.lakeId, preview, registry, registry.generation, revision, current, output])
   return (
     <Modal
       title="Interroger en SQL"
@@ -116,16 +117,19 @@ export function QueryDialog({
         ' ».'
       }
     >
-      {!preview && (
+      {(!preview || table.lakeId) && (
         <SqlVersionField
           history={history}
+          snapshots={table.lakeId ? (output?.lake?.versions ?? []) : undefined}
           revision={revision}
           latest={
-            output?.view
-              ? null
-              : current && (current.length || output?.emptySchema)
-                ? output?.revision
-                : undefined
+            table.lakeId
+              ? (output?.lake?.versions[0] ?? null)
+              : output?.view
+                ? null
+                : current && (current.length || output?.emptySchema)
+                  ? output?.revision
+                  : undefined
           }
           onChange={setRevision}
         />
@@ -136,7 +140,7 @@ export function QueryDialog({
           name={table.name}
           rows={rows}
           revision={revision}
-          preview={view ? 'view' : preview ? 'file' : undefined}
+          preview={view ? 'view' : table.lakeId ? 'table' : preview ? 'file' : undefined}
           emptySchema={emptySchema}
           engine={emptySchema || preview ? 'duckdb' : engine}
           setEngine={setEngine}
@@ -166,7 +170,7 @@ function QueryForm({
   rows: Record<string, unknown>[]
   emptySchema?: Output['emptySchema']
   revision?: number
-  preview?: 'file' | 'view'
+  preview?: 'file' | 'view' | 'table'
   engine: SqlEngine
   setEngine: (engine: SqlEngine) => void
   create: QueryDialogProps['create']
@@ -174,7 +178,9 @@ function QueryForm({
   const columns = useMemo(() => columnsOf(rows, emptySchema), [rows, emptySchema])
   const measures = columns.filter((c) => c.kind === 'Nombre')
   const filters = columns.filter((c) => c.kind === 'Nombre' || c.kind === 'Texte')
-  const [calculation, choose] = useState<Calculation>(preview === 'view' ? 'count' : 'rows')
+  const [calculation, choose] = useState<Calculation>(
+    preview === 'view' || preview === 'table' ? 'count' : 'rows',
+  )
   const [measure, setMeasure] = useState(measures[0]?.name)
   const [group, setGroup] = useState('')
   const [filter, setFilter] = useState<{ column: string; comparison: string; value: string }>()
@@ -210,7 +216,9 @@ function QueryForm({
             Les types sont déduits de l’aperçu.{' '}
             {preview === 'view'
               ? 'Le calcul porte sur toutes les lignes de la vue.'
-              : 'Le calcul porte sur le fichier complet.'}
+              : preview === 'table'
+                ? 'Le calcul porte sur la table complète à la version choisie.'
+                : 'Le calcul porte sur le fichier complet.'}
           </p>
         )}
         {emptySchema ? (

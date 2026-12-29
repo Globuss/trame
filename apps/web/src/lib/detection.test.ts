@@ -517,6 +517,18 @@ describe('Choisir une version SQL après le nom de la table', () => {
     expect(update.labels).toContain('Prix TTC')
     expect(update.choose('Prix TTC')).toBe('UPDATE ventes SET "Prix TTC"')
   })
+  it('propose les instantanés persistants même sans historique de session', async () => {
+    const editor = await complete('sql', 'SELECT * FROM ventes@', undefined, ({ doc, sqlVersions }) => {
+      const id = 'a'.repeat(64)
+      Object.assign(doc.cells[1], { delimited: 'csv', lakeId: id })
+      sqlVersions.sqlHistory.remember(id, [4, 2, 1])
+    })
+    expect(editor.labels).toEqual(['@v4', '@v2', '@v1'])
+    expect(editor.choose('@v2')).toBe('SELECT * FROM ventes@v2')
+    expect(editor.onReference).toHaveBeenCalledWith('prices')
+    expect(editor.onRun).not.toHaveBeenCalled()
+  })
+
   it('propose les versions récentes en premier et lie seulement au choix, sans exécuter', async () => {
     const editor = await complete('sql', 'SELECT * FROM ventes@', undefined, salesVersions)
     expect(editor.labels).toEqual(['@v2', '@v1'])

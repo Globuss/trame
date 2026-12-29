@@ -137,14 +137,22 @@ function referenceOption(current: Current, target: Cell, explicit: boolean): Com
   const { cell, outputs } = current()
   const output = outputs?.[target.id]
   const view = target.view || output?.view
-  const format = view ? 'Vue DuckDB' : linkedLabel(target)
+  const format = view ? 'Vue DuckDB' : target.lakeId ? 'Table versionnée' : linkedLabel(target)
   return {
     label: (explicit ? '@' : '') + target.name,
     detail:
       format && cell.type === 'python'
         ? format + ' avec Python Jupyter'
         : (format ?? types[target.type]) +
-          (target.disabled ? ' (désactivée)' : view ? '' : revision(output)),
+          (target.disabled
+            ? ' (désactivée)'
+            : target.lakeId
+              ? output?.lake
+                ? ' v' + output.lake.version
+                : ''
+              : view
+                ? ''
+                : revision(output)),
     type: 'variable',
     boost: 15,
     apply(view, completion, from, to) {

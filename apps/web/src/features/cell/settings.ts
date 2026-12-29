@@ -29,7 +29,7 @@ export function eligibleSources(doc: Notebook, cell: Cell, results: Record<strin
         c.type !== 'markdown' &&
         !desc.has(c.id) &&
         (!c.view || cell.type === 'sql' || (cell.type !== 'chart' && cell.dependsOn.includes(c.id))) &&
-        (!linkedFormat(c) || cell.type === 'sql' || cell.type === 'python'),
+        (!linkedFormat(c) || cell.type === 'sql' || (cell.type === 'python' && !c.lakeId)),
     )
 }
 

@@ -153,24 +153,24 @@ SQLite reste le choix par défaut. Pour essayer DuckDB, ouvrir **Analyse des ven
 
 ### Conserver les versions d’un grand fichier avec DuckLake
 
-1. Démarrer avec `npm run trame -- --lake`. Dans le carnet, utiliser **Importer un fichier** et choisir un CSV, TSV ou Parquet lié. Un CSV de 200 Mio est automatiquement lié.
-2. Sous la cellule du fichier, choisir **Conserver une copie** puis **Créer la copie locale**. Le serveur lit le fichier complet une fois et conserve une copie dans un volume Podman. Seules 50 lignes reviennent pour l’aperçu.
-3. Enregistrer le carnet dans **Versions locales** pour retrouver la table depuis le même navigateur et la même adresse. Après une reprise, choisir **Ouvrir la copie**. Le fichier d’origine est facultatif pour lire cette copie.
-4. Dans **Interroger la copie en SQL**, interroger la table `donnees`. Par exemple, pour une colonne nommée « Nature culture », exécuter la requête suivante.
+1. Démarrer avec `npm run trame -- --lake`. Importer un CSV, TSV ou Parquet lié. Un CSV de 200 Mio est automatiquement lié. Pour un petit fichier, choisir **Lier un CSV ou TSV**.
+2. Sous la cellule du fichier, choisir **Versionner la table** puis **Créer et utiliser la table versionnée**. Le serveur lit le fichier complet une fois et conserve la table dans un volume Podman. Pour une copie créée avec une version antérieure de Trame, choisir **Ouvrir la copie** puis **Utiliser dans le carnet**. Sans cette activation, la source reste le fichier.
+3. Enregistrer une étape dans **Versions locales** après activation. À la réouverture depuis le même navigateur et la même adresse, exécuter la table ou le carnet. Le fichier original n’est plus nécessaire. Le simple fait d’ouvrir une sauvegarde ne déclenche aucune requête privée.
+4. Utiliser **Interroger en SQL** sur le tableau. La cellule DuckDB lit le nom habituel de la source. Par exemple, pour une table nommée `table_csv`, exécuter la requête suivante.
 
 ```sql
 SELECT "Nature culture" AS nature, count(*) AS nb
-FROM donnees
+FROM table_csv
 GROUP BY "Nature culture"
 ORDER BY nb DESC;
 ```
 
-5. Dans **Remplacer une valeur**, sélectionner la colonne, saisir `L` puis `LOL` et choisir **Créer une version**. La correction concerne toutes les correspondances exactes de la version courante. Choisir ensuite une version antérieure pour comparer les résultats.
-6. **Copier dans le carnet** crée une cellule indépendante avec les lignes du résultat. Ces lignes sont alors incluses dans les sauvegardes et les exports du carnet.
+5. Dans **Historique**, choisir **Remplacer une valeur**. Sélectionner la colonne, saisir `L` puis `LOL` et choisir **Créer une version**. La correction s’applique aux correspondances exactes dans la table versionnée. Le fichier d’origine reste intact. **Comparer à la v1** indique le nombre de lignes modifiées et les valeurs avant et après sur une ligne exemple.
+6. Relancer la requête pour lire la table corrigée. Pour relire l’original, écrire `FROM table_csv@v1` ou choisir la version dans **Versions des sources**. Après lecture de la table, la saisie de `table_csv@` propose les instantanés connus. La version consultée dans **Historique** ne modifie pas les requêtes. Enregistrer à nouveau le carnet pour retrouver les modifications du SQL.
 
-Les cellules SQL ordinaires liées au fichier continuent d’interroger l’original. Seul le panneau de la copie interroge DuckLake. **Tout exécuter** ne modifie aucune table persistante. Le panneau accepte un seul `SELECT` par requête et un remplacement par formulaire. Les vues permanentes et les écritures SQL libres sur le volume ne sont pas proposées.
+**Limites actuelles.** Une requête sur une table versionnée accepte un seul SELECT DuckDB, éventuellement avec WITH, et une seule table versionnée à un seul instantané. Le moteur traite les données sur le serveur local même si le carnet utilise le navigateur. Les grands SELECT deviennent des aperçus de 50 lignes maximum au-delà de 1 000 lignes ou 2 Mio. La cellule DuckDB suivante relit toutes les lignes grâce à la définition de la vue. Pour combiner plusieurs sources ou utiliser Python, produire des résultats réduits dans des cellules SQL séparées. **Tout exécuter** n’écrit pas dans DuckLake.
 
-**Conservation locale**. La table et ses versions restent sur disque jusqu’à leur suppression. Avant de supprimer le carnet ou les données du navigateur, utiliser **Supprimer la copie** puis **Supprimer toutes les versions**. Les sauvegardes locales de ce carnet partagent la copie. Le fichier `.trame.json` n’embarque ni la table ni sa clé d’accès. Voir [les limites et le nettoyage du stockage](./tools/lake/README.md).
+**Conservation locale.** La table et ses versions restent sur disque jusqu’à leur suppression. Les sauvegardes locales de ce carnet partagent la table. Le fichier `.trame.json` conserve une référence publique sans la table ni sa clé d’accès. Une table recréée, même de nom identique, n’est jamais substituée à une table manquante. Pour retrouver le fonctionnement sur fichier, retirer les références fixes à la table puis choisir **Revenir au fichier lié**. Cette action conserve le volume. Pour l’effacer, choisir **Supprimer la table versionnée** puis **Supprimer toutes les versions** avant de supprimer le carnet ou les données du navigateur. Voir [le stockage local](./tools/lake/README.md).
 
 ### Interroger un gros CSV, un TSV ou un fichier Parquet
 
@@ -234,7 +234,7 @@ Dans **Analyse des ventes**, modifier une valeur du tableau pour publier une deu
 
 Dans le code, saisir `FROM @` ou `JOIN @` pour choisir une table. Saisir `FROM ventes@` pour voir les versions disponibles dans cet onglet, de la plus récente à la plus ancienne. Filtrer avec `@v1` par exemple, puis valider avec Entrée ou Tab. Le choix lie aussi la table à la cellule. Sans suffixe, `FROM ventes` suit la dernière version.
 
-Trame reconnaît `FROM ventes VERSION AS OF 1` et `FROM ventes@v1`. Les noms simples et les noms entre guillemets sont acceptés. Donner un alias à chaque table pour comparer les versions ou utiliser une expression `WITH`.
+Trame reconnaît `FROM ventes VERSION AS OF 1` et `FROM ventes@v1`. Les tables versionnées sur le serveur utilisent les numéros persistants de DuckLake et une seule version par requête. La jointure suivante concerne deux résultats du registre de session. Les noms simples et les noms entre guillemets sont acceptés. Donner un alias à chaque table pour comparer les versions ou utiliser une expression `WITH`.
 
 ```sql
 SELECT courant.mois, ancien.ca_2026 AS avant, courant.ca_2026 AS maintenant
@@ -245,7 +245,7 @@ WHERE courant.ca_2026 <> ancien.ca_2026;
 
 Le registre conserve les versions réellement utilisées. Exécuter uniquement une requête qui lit une version fixe ne relance pas le producteur. Modifier les données actuelles invalide les calculs qui les suivent. **Tout exécuter** continue à exécuter toutes les cellules du carnet.
 
-Les numéros commencent à 1 pour chaque cellule et chaque session. Le texte de la requête est sauvegardé, les instantanés restent en mémoire avec un budget partagé de 16 Mio. Une version absente ou évincée provoque une erreur. Après réouverture ou effacement, choisir explicitement **Versions des sources** puis **Relier à cette session** pour accepter les nouvelles données. Pour conserver un ancien tableau, utiliser **Copier dans le carnet** puis lier cette copie. L’historique d’un fichier lié contient seulement son aperçu. Pour versionner un agrégat, utiliser la sortie de sa requête DuckDB.
+Pour les résultats de session, les numéros commencent à 1 pour chaque cellule et chaque session. Le texte de la requête est sauvegardé, les instantanés restent en mémoire avec un budget partagé de 16 Mio. Une version absente ou évincée provoque une erreur. Après réouverture ou effacement, choisir explicitement **Versions des sources** puis **Relier à cette session** pour accepter les nouvelles données. Pour conserver un ancien tableau, utiliser **Copier dans le carnet** puis lier cette copie. L’historique d’un fichier lié contient seulement son aperçu. Pour versionner un agrégat, utiliser la sortie de sa requête DuckDB.
 
 ### Modifier une table et suivre ses versions
 
@@ -391,7 +391,7 @@ La dernière expression devient un tableau réutilisable en SQL. Pour conserver 
 
 La provenance se déduit des liens déclarés et de la session en cours. Les événements servent à signaler ce qui change. Ils ne constituent ni un historique durable de versions ni un contrôle des sorties réseau.
 
-Le [stockage DuckLake facultatif](./tools/lake/README.md) est indépendant du registre en mémoire. Chaque table conservée sur demande possède son propre historique dans Podman. Le serveur ne reçoit pas le carnet pour cette opération.
+Le [stockage DuckLake facultatif](./tools/lake/README.md) conserve les données et les versions dans Podman. Le registre de session enregistre l’empreinte publique et le numéro de l’instantané lu. Le serveur reçoit le fichier lors de la création, puis le nom de la table, la requête et les éventuelles définitions de vues lors du calcul. Le reste du carnet reste dans le navigateur.
 
 Par défaut, aucune génération distante n’est activée. L’assistant prépare une consigne à copier et accepte une réponse saisie manuellement. Avec un fournisseur configuré, la demande contient la consigne, le langage et éventuellement le contenu de la cellule choisie. Le serveur ajoute les instructions de génération. L’interface montre la destination et demande confirmation. Relire le code proposé avant son exécution. Un envoi externe implique les politiques de conservation du fournisseur et de ses sous-traitants.
 

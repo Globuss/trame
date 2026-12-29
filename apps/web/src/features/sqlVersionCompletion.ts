@@ -33,7 +33,7 @@ export function sqlVersionCompletions(ctx: CompletionContext, prefix: string, cu
   if (!table || table.to !== ctx.pos || table.revision === undefined) return null
   if (sqlMutationTarget(source)?.from === table.from) return null
   const target = referenceCandidates(doc, cell).find((c) => c.name === table.name)
-  if (!target || target.type === 'parameter' || isSqlPreview(target)) return null
+  if (!target || target.type === 'parameter' || (!target.lakeId && isSqlPreview(target))) return null
 
   // Remplacer aussi la fin de la version si le curseur est dans « @v12 ».
   const right = ctx.state.sliceDoc(ctx.pos, ctx.pos + 18)
@@ -41,25 +41,34 @@ export function sqlVersionCompletions(ctx: CompletionContext, prefix: string, cu
   if (/^[\w$]/.test(right.slice(suffix.length))) return null
   const { registry, sqlHistory } = sqlVersions
   const options: Completion[] = []
-  for (const entry of registry.history(target.id)) {
-    const label = '@v' + entry.revision
-    if (!label.startsWith(prefix) || !isQueryVersion(entry)) continue
-    const detached = sqlHistory.detachedVersion(cell.id, target.name, entry.revision)
-    const operation = entry.mutation ? entry.mutation.operation + ', ' : ''
-    const detail = operation + entry.summary + ', ' + sqlVersionDate.format(new Date(entry.at))
+  const versions = target.lakeId
+    ? sqlHistory.snapshots(target.lakeId)
+    : registry.history(target.id).filter(isQueryVersion)
+  for (const version of versions) {
+    const entry = typeof version === 'number' ? undefined : version
+    const revision = typeof version === 'number' ? version : version.revision
+    const label = '@v' + revision
+    if (!label.startsWith(prefix)) continue
+    const detached = entry && sqlHistory.detachedVersion(cell.id, target.name, revision)
+    const operation = entry?.mutation ? entry.mutation.operation + ', ' : ''
+    const detail = entry
+      ? operation + entry.summary + ', ' + sqlVersionDate.format(new Date(entry.at))
+      : 'Table versionnée, instantané ' + revision
     const option: Completion = {
       label,
       type: 'constant',
       detail: detached ? 'Relier à cette session' : detail,
       ...(detached && { info: target.name + label + ', ' + detail }),
       apply(view, completion, from, to) {
-        if (!entry.available || current().sqlVersions?.sqlHistory !== sqlHistory) return
+        const state = current()
+        if (state.sqlVersions?.sqlHistory !== sqlHistory || (entry && !entry.available)) return
+        if (!state.doc.cells.some((c) => c.id === target.id && c.lakeId === target.lakeId)) return
         view.dispatch({
           ...insertCompletionText(view.state, label, from, to),
           annotations: pickedCompletion.of(completion),
         })
-        if (detached) sqlHistory.reconnectVersion(cell.id, target.name, entry.revision)
-        current().onReference(target.id)
+        if (detached) sqlHistory.reconnectVersion(cell.id, target.name, revision)
+        state.onReference(target.id)
       },
     }
     if (label === prefix) options.unshift(option)

@@ -44,7 +44,7 @@ function hasVersions(cell: Cell, output: Output | undefined, reader: Cell) {
   // le résultat le plus récent est devenu une vue automatique.
   return (
     cell.type !== 'parameter' &&
-    !isSqlPreview(cell) &&
+    (cell.lakeId || !isSqlPreview(cell)) &&
     (!output?.view ||
       versionedSources(reader).some((t) => t.name === cell.name && t.revision !== undefined))
   )
@@ -80,6 +80,8 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
   const [error, setError] = useState('')
   const selected = refs[index]
   const current = selected && results[selected.id]
+  const tableId = selected && view.links.byId.get(selected.id)?.lakeId
+  const snapshots = tableId ? sqlHistory.snapshots(tableId) : undefined
   const history = useMemo(
     () => (selected ? registry.history(selected.id) : []),
     [registry, registry.generation, selected],
@@ -88,18 +90,24 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
     () =>
       rewriteTables(cell.source, refs, (t, i) => {
         if (t.revision === choices[i]) return
+        if (view.links.byId.get(refs[i].id)?.lakeId)
+          return '"' + t.name + '"' + (choices[i] ? '@v' + choices[i] : '')
         return '"' + t.name + '"' + (choices[i] ? ' VERSION AS OF ' + choices[i] : '')
       }),
-    [cell, refs, choices],
+    [cell, refs, choices, view.links.byId],
   )
   const detached = sqlHistory.detached(cell)
   function apply() {
     try {
       if (session.snapshot().doc.cells.find((c) => c.id === cell.id)?.source !== cell.source)
         throw new Error('La requête a changé. Rouvrez ce panneau.')
-      const missing = choices.findIndex(
-        (v, i) => v !== undefined && !isQueryVersion(registry.get(refs[i].id, v)),
-      )
+      const missing = choices.findIndex((v, i) => {
+        if (v === undefined) return false
+        const identity = view.links.byId.get(refs[i].id)?.lakeId
+        return identity
+          ? !sqlHistory.snapshots(identity).includes(v)
+          : !isQueryVersion(registry.get(refs[i].id, v))
+      })
       if (missing >= 0) {
         choose(missing)
         throw new Error('Choisissez une version disponible pour « ' + refs[missing].name + ' ».')
@@ -153,15 +161,25 @@ function SourcePicker({ view, close }: { view: CellViewState; close: () => void 
           <SqlVersionField
             label={'Version de ' + selected.name}
             history={history}
+            snapshots={snapshots}
             revision={choices[index]}
             latest={
-              current?.error || current?.stale || current?.view ? null : (current?.revision ?? null)
+              snapshots
+                ? (snapshots[0] ?? null)
+                : current?.error || current?.stale || current?.view
+                  ? null
+                  : (current?.revision ?? null)
             }
             onChange={(revision) => {
               setChoices((list) => list.with(index, revision))
               setError('')
             }}
           />
+          {snapshots && !snapshots.length && (
+            <p className="text-sm text-subtle">
+              Exécutez la table ou ouvrez son historique pour retrouver les versions disponibles.
+            </p>
+          )}
           <pre className={ui.queryPreview} aria-label="Requête SQL">
             {source}
           </pre>

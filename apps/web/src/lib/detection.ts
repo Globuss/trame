@@ -150,7 +150,7 @@ export function referenceCandidates(doc: Notebook, cell: Cell) {
       candidate.type !== 'markdown' &&
       !excluded.has(candidate.id) &&
       (!candidate.view || cell.type === 'sql') &&
-      (!linkedFormat(candidate) || cell.type === 'sql' || cell.type === 'python'),
+      (!linkedFormat(candidate) || cell.type === 'sql' || (cell.type === 'python' && !candidate.lakeId)),
   )
 }
 
