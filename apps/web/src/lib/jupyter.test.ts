@@ -44,6 +44,47 @@ describe('Jupyter nbformat 4', () => {
     expect(imported.warnings).toEqual([])
   })
 
+  it('rétablit une vue DuckDB figée et son contrôle sans embarquer l’accès à la table', () => {
+    const table = makeCell('data', 'ventes', '')
+    table.delimited = 'csv'
+    table.lakeId = 'c'.repeat(64)
+    const view = makeCell('sql', 'lignes', 'SELECT prix FROM ventes@v1', [table.id])
+    view.engine = 'duckdb'
+    view.view = true
+    const check = makeCell(
+      'quality',
+      'controle',
+      JSON.stringify({ kind: 'required', column: 'prix', severity: 'warning' }),
+      [view.id],
+    )
+    const doc = blank('Prix de départ', [table, view, check])
+    const file = exportJupyter(doc)
+    const saved = JSON.parse(file)
+    expect(saved.cells[0].metadata.trame).toEqual({
+      id: table.id,
+      name: 'ventes',
+      type: 'data',
+      dependsOn: [],
+      delimited: 'csv',
+      lakeId: table.lakeId,
+    })
+    expect(saved.cells[0].source).toBe('')
+    expect(saved.cells[1].metadata.trame.view).toBe(true)
+    expect(saved.cells[2].cell_type).toBe('raw')
+    expect(importJupyter(file, 'prix.ipynb').doc).toEqual(doc)
+  })
+
+  it('valide les métadonnées des vues et des tables avec les règles du carnet', () => {
+    const sql = makeCell('sql', 'requete', 'SELECT 1')
+    const file = JSON.parse(exportJupyter(blank('Test', [sql])))
+    const saved = file.cells[0].metadata.trame
+    saved.view = true
+    expect(() => importJupyter(JSON.stringify(file), 'test.ipynb')).toThrow(/DuckDB/)
+    delete saved.view
+    saved.lakeId = 'a'.repeat(64)
+    expect(() => importJupyter(JSON.stringify(file), 'test.ipynb')).toThrow(/table versionnée/)
+  })
+
   it('reconnaît une cellule Rust et prévient que le calcul requiert Podman', () => {
     const file = JSON.stringify({ nbformat: 4, cells: [{ cell_type: 'code', source: '%%rust\n42' }] })
     const { doc, warnings } = importJupyter(file, 'essai.ipynb')
