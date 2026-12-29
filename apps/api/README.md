@@ -4,7 +4,9 @@ Trame est conçu pour une personne sur un poste de confiance. NestJS sert l’in
 
 ## Démarrer depuis la racine du dépôt
 
-Avec Node.js 24 et npm, installer les dépendances puis choisir un mode de lancement.
+Avec Node.js 24 et npm, exécuter `npm run trame` pour préparer et lancer l’interface et l’API locales. Ajouter `-- --no-open` pour un poste sans ouverture automatique du navigateur. Pour les [tables DuckLake](../../tools/lake/README.md), utiliser `npm run trame -- --lake` avec Podman rootless local. Seules les copies explicitement demandées sont conservées dans des volumes dédiés.
+
+Pour séparer l’installation, la compilation et le démarrage, les commandes classiques restent disponibles.
 
 ```sh
 npm ci --ignore-scripts

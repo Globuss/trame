@@ -1,4 +1,52 @@
-# Corriger une ligne et retrouver les deux versions
+# Stockage local DuckLake
+
+Lancer `npm run trame -- --lake` depuis la racine du dépôt. Le [parcours d’import](../../README.md#conserver-les-versions-dun-grand-fichier-avec-ducklake) commence sous la cellule du fichier lié. Il faut confirmer **Créer la copie locale** pour conserver les données dans Podman. Sans cette action, un CSV lié continue de suivre les règles du moteur sélectionné.
+
+## Conserver et supprimer une table
+
+Chaque copie possède son propre volume nommé Podman, qui contient le catalogue et les données de la table `donnees`. Une nouvelle connexion peut relire l’historique sans renvoyer le CSV. Le stockage est local, sans chiffrement applicatif ni purge périodique. Une correction laisse l’ancienne valeur dans les versions précédentes.
+
+Pour retrouver l’accès, enregistrer une étape locale ou activer le brouillon automatique **avec la cellule liée présente**. Utiliser le même profil navigateur, le même hôte, le même port et la même installation Podman. Les reprises locales partagent la table et ouvrent sa dernière version. Les imports et duplications repartent sans cette liaison. La clé aléatoire reste dans le stockage local du navigateur, hors du carnet et des paramètres d’URL. Les cellules ajoutées avec **Copier dans le carnet** sont en revanche des données intégrées.
+
+**Supprimer la copie** retire le volume entier après confirmation. Supprimer un carnet, effacer les données du navigateur ou arrêter le serveur ne supprime pas le volume. Une copie peut alors devenir inaccessible. En cas de perte du lien, un opérateur peut inventorier les volumes portant l’étiquette Trame dans la bonne instance Podman.
+
+```sh
+# Linux
+podman --remote=false volume ls --filter label=io.trame.storage=ducklake
+
+# macOS
+socket=$(podman machine inspect trame-runner --format '{{.ConnectionInfo.PodmanSocket.Path}}')
+podman --url="unix://$socket" volume ls --filter label=io.trame.storage=ducklake
+```
+
+Le nom technique ne contient ni le fichier ni la clé d’accès. Vérifier l’identité du volume avec `volume inspect` et les sauvegardes disponibles avant d’employer `volume rm` sur ce seul volume. En cas de doute, le conserver. La suppression d’un volume ne garantit pas l’effacement physique de ses octets ni celui des sauvegardes.
+
+## Contrat et limites
+
+| Étape | Comportement |
+| --- | --- |
+| Déploiement | API NestJS sur l’adresse locale uniquement. L’image dédiée est construite par `node tools/lake/build.mjs`, puis épinglée dans `.lake-image.local`. Un opérateur peut fournir un identifiant local immuable dans `TRAME_LAKE_IMAGE`. Le serveur lit sa configuration au démarrage. |
+| Import | Un fichier CSV ou TSV UTF-8 ou Parquet par table, de 512 Mio au maximum. Le client envoie le contenu en flux. Le serveur vérifie l’espace temporaire et monte la source en lecture seule. Prévoir aussi l’espace des tables sur le disque Podman. |
+| Lecture | Une version par défaut, un aperçu de 50 lignes ou un seul SELECT. Les résultats sont limités à 1 000 lignes, 200 colonnes et 2 Mio. Le volume est monté en lecture seule. La version choisie est le contexte de lecture, sans cloisonnement entre les versions de la même table. |
+| Correction | Le serveur vérifie la version de départ, puis le moteur remplace une valeur exacte dans une colonne. La comparaison porte sur la représentation texte DuckDB. Les valeurs NULL sont exclues. Une correction sans effet ne crée aucune version. Limite de 100 versions par table. |
+| Reprise | Un reçu de correction est conservé dans le même commit que les données. Le renvoi de la même opération sur la dernière version rend le même reçu. Une version de départ dépassée avec un nouvel identifiant est refusée. Relire la dernière version après une réponse perdue. |
+| Isolation | Un traitement DuckLake à la fois par serveur. Le conteneur dispose de 768 Mio, d’un CPU, de 180 secondes de calcul et n’a pas de réseau. Le serveur doit rester sur un poste de confiance. Il ne propose pas de connexion multi-utilisateur. |
+
+Le [port de stockage](../../apps/api/src/lake/application/tables.ts) sépare l’orchestration de [l’adaptateur Podman](../../apps/api/src/lake/infrastructure/ducklake.ts). Le [contrat partagé](../../libs/execution-contract/src/lake.ts) transmet les références hors des données du document. Le journal de version est propre à chaque copie. La syntaxe `@v1` des cellules SQL ordinaires continue de viser le registre de session.
+
+## Vérification de bout en bout
+
+Après un démarrage avec `--lake`, exécuter au choix les essais suivants.
+
+```sh
+node tools/lake/smoke.mjs
+node tools/lake/smoke.mjs --large
+uv run --script tools/lake/test_engine.py
+```
+
+Les deux premières commandes démarrent une API sur un port local temporaire et utilisent le [worker réel](../../runners/lake/runner.py). Sur macOS ARM, les cas de 5 et 200 Mio ont validé l’import, une correction, le redémarrage de l’API, la répétition de la commande, le refus d’une écriture périmée, les lectures historiques et la suppression du volume de test. Le CSV de 200 Mio contient 5 242 879 lignes synthétiques. Le dernier test exerce le moteur Python séparément, sans Podman.
+
+# Comparatif indépendant de DuckLake et Delta Lake
 
 Cet essai compare deux façons de conserver une table hors du navigateur. Il utilise un CSV synthétique, sans lire de carnet. Aucune dépendance ni extension supplémentaire n'est chargée dans Trame.
 
@@ -35,11 +83,4 @@ SELECT change_type, nature FROM lac.table_changes('ventes', 4, 4);
 
 Les identifiants 1 et 4 correspondent à ce scénario. La création des deux vues entre les écritures a produit les instantanés 2 et 3. Répéter la correction après disparition de la valeur `L` touche zéro ligne et ne crée ici aucun instantané supplémentaire. Voir [les instantanés](https://ducklake.select/docs/stable/duckdb/usage/snapshots), [la lecture historique](https://ducklake.select/docs/stable/duckdb/usage/time_travel) et [les changements par ligne](https://ducklake.select/docs/stable/duckdb/advanced_features/data_change_feed).
 
-## Ce que cela implique pour Trame
-
-1. **Conserver une table sur demande.** Le [chemin actuel](../../apps/web/src/lib/sqlMutation.ts) copie la table et renvoie toutes les lignes au navigateur. Pour une grande table, le navigateur devrait recevoir une référence, le schéma, un aperçu borné et un reçu. Le fichier lié d’origine resterait intact. Il faut définir la durée de conservation des données et des anciennes versions avant d’activer ce stockage.
-2. **Garder les versions par table.** Le [registre](../../libs/domain/src/registry.ts) associerait chaque révision à une table stable et à l’instantané du moteur. Deux reçus distincts pourraient pointer vers le même état. Une version purgée doit rester signalée comme indisponible. Une vue courante se relit à la demande, une vue figée conserve les références de ses entrées.
-3. **Conserver la provenance entre cellules.** Un reçu relierait l’identifiant d’opération, la cellule, les entrées réellement lues et la sortie produite. Le journal de la table permet de retrouver une écriture. Seul le carnet connaît aussi les calculs Python, les fonctions Rust et les graphiques qui en dépendent. Éviter de recopier le code ou les valeurs dans les métadonnées de commit.
-4. **Isoler les écritures.** Pour un premier essai intégré, un seul processus contrôlerait le [catalogue DuckLake local](https://ducklake.select/docs/stable/duckdb/usage/choosing_a_catalog_database). Les cellules libres conserveraient leurs restrictions d’accès. Une nouvelle exécution complète devrait recalculer la simulation sans modifier une table durable à l’insu de l’utilisateur.
-
-Ce test local à un seul rédacteur retrouve l’identifiant d’opération après reconnexion. Il reste à vérifier la reprise après coupure sans doublon, les conflits entre rédacteurs, les droits d’accès et la purge. Les vues et le changement de schéma ont été testés uniquement sur DuckLake. L’essai ne mesure ni les performances de l’interface, ni la mémoire totale du processus, ni le coût du transport sous Podman.
+Les vues et les changements de schéma restent propres au comparatif. Le stockage intégré limite chaque [catalogue DuckLake](https://ducklake.select/docs/stable/duckdb/usage/choosing_a_catalog_database) à une table et réserve les écritures au formulaire de correction. La reprise multi-utilisateur, le coût des corrections massives et la résistance aux pannes du disque restent à évaluer.

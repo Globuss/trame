@@ -6,17 +6,27 @@ Trame est un carnet de travail local. Une même page réunit des notes Markdown,
 
 ## Démarrer
 
-Avec Node.js 24 et npm, depuis la racine du projet, exécuter les commandes suivantes.
+Avec Node.js 24 et npm, une commande suffit depuis la racine du dépôt.
 
 ```sh
-npm ci --ignore-scripts
-npm run build
-npm start
+npm run trame
 ```
 
-Ouvrir [Trame en local](http://127.0.0.1:3333/). L’installation récupère les dépendances. La première compilation télécharge aussi le module Parquet sur `extensions.duckdb.org` et les paquets Python sur `cdn.jsdelivr.net` avec vérification de leurs empreintes. Les polices et les moteurs sont ensuite servis par l’application locale. Aucun compte ou fournisseur IA n’est nécessaire.
+Le lanceur prépare les dépendances, compile les sources et ouvre [Trame en local](http://127.0.0.1:3333/). Les lancements suivants réutilisent la compilation tant que les sources sont inchangées. Si Podman local est prêt, le lanceur charge les profils configurés ou construit le profil Analyse. Sinon, il démarre avec les moteurs du navigateur. Les cellules restent dans l’onglet jusqu’à l’autorisation d’un profil. **Ctrl+C** arrête le serveur.
 
-Pour utiliser Docker à la place du serveur Node local, libérer le port 3333 puis lancer `docker compose up --build`. L’adresse reste la même. Voir [Déploiement et configuration de l’assistant](./apps/api/README.md).
+| Besoin | Commande |
+| --- | --- |
+| Démarrer avec Podman et les grandes tables versionnées | `npm run trame -- --lake` |
+| Exiger Podman sans préparer DuckLake | `npm run trame -- --podman` |
+| Utiliser uniquement les moteurs du navigateur | `npm run trame -- --browser` |
+| Choisir un port sans ouvrir d’onglet | `npm run trame -- --port 3340 --no-open` |
+| Voir les options | `npm run trame -- --help` |
+
+Sous macOS, [créer une fois la machine dédiée](./runners/README.md) pour utiliser Podman. Les options `--lake` et `--podman` la démarrent si elle est arrêtée. Elle reste active après fermeture du serveur. Sous Linux, utiliser Podman rootless local. L’option `--browser` fonctionne sans Podman.
+
+Le premier démarrage nécessite Internet. La compilation récupère le module Parquet sur `extensions.duckdb.org` et les paquets Python sur `cdn.jsdelivr.net` avec vérification de leurs empreintes. La première construction des images Podman nécessite également le téléchargement des moteurs. Aucun compte ou fournisseur IA n’est nécessaire.
+
+Pour utiliser Docker à la place du serveur Node local, libérer le port 3333 puis lancer `docker compose up --build`. L’adresse reste la même. Ce déploiement utilise les moteurs du navigateur, sans accès au socket Podman ni aux volumes DuckLake. Voir [Déploiement et configuration de l’assistant](./apps/api/README.md).
 
 Pour développer, arrêter le serveur de production puis lancer `npm run dev`. Ouvrir [Vite](http://127.0.0.1:5173/). Le proxy transmet les requêtes de l’API à NestJS sur le port 3333.
 
@@ -134,6 +144,27 @@ Par défaut, la lecture et le calcul utilisent le navigateur. SQLite crée les t
 ### Choisir le moteur SQL
 
 SQLite reste le choix par défaut. Pour essayer DuckDB, ouvrir **Analyse des ventes**, puis **Interroger en SQL** sous le tableau `ventes`. Sélectionner **DuckDB**, **Médiane** et `ca_2026`, puis **Créer et exécuter**. La médiane des douze mois vaut **33 050 €**. Le moteur peut ensuite être changé dans les réglages de la cellule. Vérifier que la requête est compatible avec le dialecte choisi.
+
+### Conserver les versions d’un grand fichier avec DuckLake
+
+1. Démarrer avec `npm run trame -- --lake`. Dans le carnet, utiliser **Importer un fichier** et choisir un CSV, TSV ou Parquet lié. Un CSV de 200 Mio est automatiquement lié.
+2. Sous la cellule du fichier, choisir **Versionner** puis **Créer la copie locale**. Le serveur lit le fichier complet une fois et conserve une copie dans un volume Podman. Seules 50 lignes reviennent pour l’aperçu.
+3. Enregistrer le carnet dans **Versions locales** pour retrouver la table depuis le même navigateur et la même adresse. Après une reprise, choisir **Ouvrir la table**. Le fichier d’origine est facultatif pour lire cette copie.
+4. Dans **Interroger la copie en SQL**, interroger la table `donnees`. Par exemple, pour une colonne nommée « Nature culture », exécuter la requête suivante.
+
+```sql
+SELECT "Nature culture" AS nature, count(*) AS nb
+FROM donnees
+GROUP BY "Nature culture"
+ORDER BY nb DESC;
+```
+
+5. Dans **Remplacer une valeur**, sélectionner la colonne, saisir `L` puis `LOL` et choisir **Créer une version**. La correction concerne toutes les correspondances exactes de la version courante. Choisir ensuite une version antérieure pour comparer les résultats.
+6. **Copier dans le carnet** crée une cellule indépendante avec les lignes du résultat. Ces lignes sont alors incluses dans les sauvegardes et les exports du carnet.
+
+Les cellules SQL ordinaires liées au fichier continuent d’interroger l’original. Seul le panneau de la copie interroge DuckLake. **Tout exécuter** ne modifie aucune table persistante. Le panneau accepte un seul `SELECT` par requête et un remplacement par formulaire. Les vues permanentes et les écritures SQL libres sur le volume ne sont pas proposées.
+
+**Conservation locale**. La table et ses versions restent sur disque jusqu’à leur suppression. Avant de supprimer le carnet ou les données du navigateur, utiliser **Supprimer la copie** puis **Supprimer toutes les versions**. Les sauvegardes locales de ce carnet partagent la copie. Le fichier `.trame.json` n’embarque ni la table ni sa clé d’accès. Voir [les limites et le nettoyage du stockage](./tools/lake/README.md).
 
 ### Interroger un gros CSV, un TSV ou un fichier Parquet
 
@@ -323,7 +354,7 @@ La dernière expression devient un tableau réutilisable en SQL. Pour conserver 
 
 La provenance se déduit des liens déclarés et de la session en cours. Les événements servent à signaler ce qui change. Ils ne constituent ni un historique durable de versions ni un contrôle des sorties réseau.
 
-Un [essai local de DuckLake et Delta Lake](./tools/lake/README.md) explore la conservation des grandes tables et des vues. Il fonctionne séparément de Trame et ne change pas la rétention des carnets.
+Le [stockage DuckLake facultatif](./tools/lake/README.md) est indépendant du registre en mémoire. Chaque table conservée sur demande possède son propre historique dans Podman. Le serveur ne reçoit pas le carnet pour cette opération.
 
 Par défaut, aucune génération distante n’est activée. L’assistant prépare une consigne à copier et accepte une réponse saisie manuellement. Avec un fournisseur configuré, la demande contient la consigne, le langage et éventuellement le contenu de la cellule choisie. Le serveur ajoute les instructions de génération. L’interface montre la destination et demande confirmation. Relire le code proposé avant son exécution. Un envoi externe implique les politiques de conservation du fournisseur et de ses sous-traitants.
 
