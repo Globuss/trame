@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { examples, suggestChart } from './templates'
+import { businessExamples, examples, suggestChart } from './templates'
 import { runSql } from '../../../../libs/kernels/src/sql'
 import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
@@ -20,6 +20,26 @@ describe('Proposer les colonnes d’un graphique', () => {
       expect(suggestChart(rows).y).toBe('')
     }
   })
+})
+
+it('présente les trois cas métier et les mêmes contrôles que le carnet de démonstration', async () => {
+  const books = examples()
+  const business = books.slice(0, businessExamples.length)
+  expect(business.map((book) => book.title)).toEqual([
+    'Analyse des ventes',
+    'Suivi des livraisons',
+    'Contrôle des commandes',
+  ])
+  expect(books.slice(business.length).map((book) => book.title)).toContain('De Rust à TypeScript')
+  const demo = parseNotebook(await readFile('exemples/controle-commandes.trame.json', 'utf8'))
+  const contents = (book: typeof demo) =>
+    book.cells.map(({ name, type, source, dependsOn }) => ({
+      name,
+      type,
+      source: type === 'markdown' ? source : JSON.parse(source),
+      inputs: dependsOn.map((id) => book.cells.find((cell) => cell.id === id)?.name),
+    }))
+  expect(contents(business[2])).toEqual(contents(demo))
 })
 
 it('présente le graphique et son tableau de ventes avant les calculs SQL et Python', () => {

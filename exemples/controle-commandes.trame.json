@@ -8,7 +8,7 @@
       "id": "guide",
       "type": "markdown",
       "name": "guide",
-      "source": "Avant de transmettre les commandes à la facturation, lancez **Tout exécuter**. Une référence doit identifier une seule commande. Vérifiez aussi que chaque montant est renseigné et positif ou nul. En édition, ouvrez le détail de chaque anomalie avec **Interroger les anomalies en SQL**.",
+      "source": "Ces commandes sont-elles prêtes à facturer ? Après le calcul, choisissez **Voir les anomalies** pour retrouver les références en double et les montants manquants ou négatifs.",
       "dependsOn": []
     },
     {

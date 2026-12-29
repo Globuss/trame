@@ -40,6 +40,7 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
       )}
       {overlay === 'import' && (
         <ImportDialog
+          next={files.next}
           close={files.cancelImport}
           error={files.importError}
           setError={files.setImportError}
@@ -102,6 +103,7 @@ export function WorkspaceDialogs({ navigation, workspace, commands, files }: Pro
             collection={overlay.collection}
             reader={overlay.reader}
             replace={overlay.replace}
+            selectOne={!!overlay.target.next}
             commit={(tables) => loadTables(tables, overlay.target)}
             close={files.cancelImport}
           />

@@ -6,6 +6,7 @@ import { Session } from '@/lib/session'
 import { ariaShortcut } from '@/lib/shortcuts'
 import { blank } from '@/lib/templates'
 import { BookList } from './BookList'
+import { FirstSteps } from './FirstSteps'
 import { NavigationGroup } from './NavigationGroup'
 import { Toolbar } from './Toolbar'
 import type { Navigation } from './useNavigation'
@@ -31,13 +32,36 @@ describe('Navigation du carnet', () => {
         title: 'Carnets',
         count: 1,
         current: workspace.state.doc.id,
-        children: createElement(BookList, { workspace }),
+        children: createElement(BookList, { workspace, books: workspace.books }),
       }),
     )
     expect(html).toContain('aria-expanded="true"')
     expect(html).toContain('aria-label="Couleur du carnet « Ventes » (Orange)"')
     expect(html).toContain('aria-current="page"')
     expect(html).toContain('aria-label="Options du carnet Ventes"')
+  })
+
+  it('laisse les exemples techniques accessibles par un bouton et hors du parcours clavier initial', () => {
+    const workspace = notebook()
+    const html = render(
+      createElement(NavigationGroup, {
+        title: 'Exemples techniques',
+        defaultOpen: false,
+        count: 1,
+        current: '',
+        children: createElement(BookList, { workspace, books: workspace.books }),
+      }),
+    )
+    expect(html).toContain('aria-label="Exemples techniques"')
+    expect(html).toMatch(/aria-controls="([^"]+)" aria-expanded="false".*id="\1" inert=""/)
+  })
+
+  it('propose les trois parcours du carnet vide et les suspend ensemble pendant la lecture', () => {
+    const draw = (busy: boolean) => render(createElement(FirstSteps, { busy, onPick: vi.fn() }))
+    const html = draw(false)
+    for (const action of ['Importer un fichier', 'Créer un graphique', 'Contrôler un fichier'])
+      expect(html).toContain('aria-label="' + action + '"')
+    expect(draw(true).match(/<button[^>]*disabled=""/g)).toHaveLength(3)
   })
 
   it('affiche l’historique avant les outils et respecte la pile de chaque carnet', () => {

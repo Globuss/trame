@@ -68,6 +68,19 @@ describe('Indications de dépôt de fichiers', () => {
 })
 
 describe('Importer des données depuis le carnet', () => {
+  it('cadre l’import selon le parcours et réserve les fichiers liés au contrôle', () => {
+    const linkDelimited = vi.fn()
+    const chart = render({ next: 'chart', linkDelimited })
+    expect(chart).toContain('Créer un graphique')
+    expect(chart).toContain('choisissez les axes')
+    expect(chart).not.toMatch(/Lier un CSV|Jupyter|Markdown/)
+    const quality = render({ next: 'quality', linkDelimited })
+    expect(quality).toContain('Contrôler un fichier')
+    expect(quality).toContain('choisissez la colonne')
+    expect(quality).toContain('Lier un CSV')
+    expect(quality).not.toMatch(/Jupyter|Markdown/)
+  })
+
   it('propose le sélecteur et le collage au clavier avant les limites de formats', () => {
     const html = render()
     expect(html).toContain('Choisir un fichier')
@@ -78,6 +91,7 @@ describe('Importer des données depuis le carnet', () => {
     expect(html.match(/<button[^>]*type="button"/g)).toHaveLength(2)
     expect(html.match(/<summary\b/g)).toHaveLength(1)
     expect(html.match(/lucide-chevron-right/g)).toHaveLength(1)
+    expect(html).toContain('Avec Podman')
     expect(html.indexOf('Avec Podman')).toBeLessThan(html.indexOf('<details'))
   })
 
@@ -184,5 +198,10 @@ describe('Aperçu de la sélection', () => {
     expect(create(false)).toContain('Importer Bilan')
     expect(create(true)).not.toContain('Tout cocher')
     expect(create(true)).not.toContain('type="checkbox"')
+    const guided = renderToStaticMarkup(
+      createElement(TableImportDialog, { ...props, replace: false, selectOne: true }),
+    )
+    expect(guided).toContain('Choisissez la table à analyser.')
+    expect(guided).not.toMatch(/type="checkbox"|Remplacer/)
   })
 })

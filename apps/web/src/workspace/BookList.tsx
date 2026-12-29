@@ -125,14 +125,14 @@ const BookRow = memo(function BookRow({ book, current, act }: RowProps) {
   )
 })
 
-export function BookList({ workspace }: { workspace: Workspace }) {
+export function BookList({ workspace, books }: { workspace: Workspace; books: Session[] }) {
   // Les actions suivent la session courante, sans redessiner chaque menu à chaque frappe.
   const actions = useRef<Actions>(workspace)
   useLayoutEffect(() => {
     actions.current = workspace
   }, [workspace])
   const act = useCallback<RowProps['act']>((action, book) => actions.current[action](book), [])
-  return workspace.books.map((book) => (
+  return books.map((book) => (
     <BookRow key={book.snapshot().doc.id} book={book} current={book === workspace.session} act={act} />
   ))
 }

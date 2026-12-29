@@ -1,6 +1,6 @@
 import { shortcutText } from '@/lib/shortcuts'
 import { useRef } from 'react'
-import { FileText, Layers3, Pencil, SlidersHorizontal } from 'lucide-react'
+import { Pencil, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FileButton } from '@/components/ui/file-button'
 import { AddBlock } from '@/features/Common'
@@ -37,7 +37,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
     !state.interactive &&
     !missing.length &&
     !(intro?.type === 'markdown' && intro.source.includes('\n'))
-  const firstSteps = !reading && emptyNote(doc)
+  const firstSteps = !reading && (!doc.cells.length || !!emptyNote(doc))
   return (
     <NotebookDropArea
       notebook={notebook}
@@ -79,21 +79,22 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
               </button>
             )}
           </h1>
-          {reading ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="min-[1100px]:hidden"
-              onClick={() => switchView('edit')}
-            >
-              <Pencil />
-              Modifier
-            </Button>
-          ) : (
-            <AddBlock onPick={(t) => add(t, doc.cells.length)} />
-          )}
+          {!appMode &&
+            (reading ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-[1100px]:hidden"
+                onClick={() => switchView('edit')}
+              >
+                <Pencil />
+                Modifier
+              </Button>
+            ) : (
+              <AddBlock onPick={(t) => add(t, doc.cells.length)} />
+            ))}
         </div>
-        {required && (
+        {!appMode && required && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper px-4 py-2 text-cell text-subtle">
             {state.environment ? (
               <>
@@ -108,7 +109,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             )}
           </div>
         )}
-        {state.environment && (
+        {!appMode && state.environment && (
           <p role="status" className="my-2 flex flex-wrap items-center gap-x-2 text-xs text-subtle">
             <strong className="text-primary">Podman ({state.environment.label})</strong>
             <span>
@@ -118,7 +119,7 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             </span>
           </p>
         )}
-        {state.interactive && (
+        {!appMode && state.interactive && (
           <button
             className="mb-3 -ml-2 flex items-center gap-2 rounded-md px-2 py-1 text-xs text-primary hover:bg-paper"
             onClick={() => togglePanel('engine')}
@@ -154,27 +155,15 @@ export function NotebookDocument({ navigation, workspace, files, commands }: Pro
             </div>
           </div>
         )}
-        {!doc.cells.length && !reading && (
-          <div className="mt-8 rounded-xl border border-dashed border-input bg-background px-5 py-14 text-center [&>svg]:mx-auto [&>svg]:mb-4 [&>svg]:size-8 [&>svg]:text-primary [&_h2]:text-2xl [&_h2]:font-medium [&_h2]:tracking-tight [&_p]:mt-2 [&_p]:mb-5 [&_p]:text-muted-foreground">
-            <Layers3 />
-            <h2>Un carnet à composer</h2>
-            <p>Ajoutez une note, un calcul ou vos propres données.</p>
-            <div className="flex flex-wrap gap-2 justify-center">
-              <Button onClick={() => add('markdown', 0)}>
-                <FileText />
-                Texte
-              </Button>
-              <Button variant="outline" onClick={() => add('python', 0)}>
-                Python
-              </Button>
-              <FileButton busy={busy} onClick={() => askImport()}>
-                Importer
-              </FileButton>
-            </div>
-          </div>
-        )}
         <NotebookCells navigation={navigation} workspace={workspace} files={files} commands={commands} />
-        {firstSteps && <FirstSteps onPick={(t) => add(t, doc.cells.length)} busy={busy} />}
+        {firstSteps && (
+          <FirstSteps
+            onPick={(type) =>
+              askImport({ index: doc.cells.length, next: type === 'upload' ? undefined : type })
+            }
+            busy={busy}
+          />
+        )}
         {!reading && !!doc.cells.length && !firstSteps && (
           <div className="my-2 flex items-center gap-4 text-xs text-muted-foreground @max-[720px]:[&>span]:hidden">
             <AddBlock onPick={(t) => add(t, doc.cells.length)} />

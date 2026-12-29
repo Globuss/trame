@@ -1,4 +1,4 @@
-import { ChevronRight, Database, FileUp, SlidersHorizontal } from 'lucide-react'
+import { ChartNoAxesCombined, ChevronRight, FileUp, ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 const actions = [
@@ -10,17 +10,17 @@ const actions = [
     tone: 'text-chart',
   },
   {
-    type: 'sql',
-    title: 'Écrire une requête SQL',
-    description: 'Trier et filtrer des lignes',
-    icon: Database,
-    tone: 'text-keyword',
+    type: 'chart',
+    title: 'Créer un graphique',
+    description: 'Importer une table et choisir les axes',
+    icon: ChartNoAxesCombined,
+    tone: 'text-identifier',
   },
   {
-    type: 'parameter',
-    title: 'Ajouter un paramètre',
-    description: 'Faire varier un seuil de calcul',
-    icon: SlidersHorizontal,
+    type: 'quality',
+    title: 'Contrôler un fichier',
+    description: 'Repérer les doublons ou les valeurs manquantes',
+    icon: ListChecks,
     tone: 'text-positive',
   },
 ] as const
@@ -44,7 +44,7 @@ export function FirstSteps({ onPick, busy }: Props) {
           variant="ghost"
           aria-label={title}
           aria-description={description}
-          disabled={busy && type === 'upload'}
+          disabled={busy}
           onClick={() => onPick(type)}
           className="group h-auto min-w-0 justify-start gap-3 py-3 text-left whitespace-normal text-heading hover:bg-active hover:text-primary"
         >

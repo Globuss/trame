@@ -17,6 +17,17 @@ import { linkedFileNotice } from '@/runners/profileNotices'
 import { FileDropZone } from './FileDropZone'
 import { useFileDrop } from './useFileDrop'
 
+const guidedImports = {
+  chart: {
+    title: 'Créer un graphique',
+    description: 'Importez une table de 1 000 lignes maximum puis choisissez les axes du graphique.',
+  },
+  quality: {
+    title: 'Contrôler un fichier',
+    description: 'Importez une table puis choisissez la colonne et la règle à vérifier.',
+  },
+}
+
 export function ImportDialog({
   close,
   choose,
@@ -31,6 +42,7 @@ export function ImportDialog({
   environment,
   replace,
   empty,
+  next,
 }: {
   close: () => void
   choose: () => void
@@ -45,6 +57,7 @@ export function ImportDialog({
   environment?: RunnerProfile
   replace?: string
   empty?: boolean
+  next?: keyof typeof guidedImports
 }) {
   const [csv, setCsv] = useState('')
   const [manual, setManual] = useState(false)
@@ -55,12 +68,16 @@ export function ImportDialog({
     (environment.csvFiles && environment.maxFileMiB > 0 && environment.languages.includes('duckdb'))
 
   const { state, handlers } = useFileDrop({ disabled: busy || manual, onFile: drop, onError: setError })
+  const chart = next === 'chart'
   const formats = format
     ? label + ' (.' + format + ')'
-    : replace
-      ? 'CSV, TSV, Parquet, Excel, JSON, GeoJSON ou SQLite'
-      : undefined
-  const canLink = linkDelimited && canLinkDelimited
+    : chart
+      ? 'CSV, TSV, Excel, JSON, GeoJSON ou SQLite jusqu’à 5 Mio'
+      : replace || next
+        ? 'CSV, TSV, Parquet, Excel, JSON, GeoJSON ou SQLite'
+        : undefined
+  const canLink = !chart && linkDelimited && canLinkDelimited
+  const guide = next && guidedImports[next]
   return (
     <ConditionalDialog onClose={close}>
       <DialogContent {...handlers} className={cn(ui.modal, 'rounded-xl max-sm:p-4')}>
@@ -69,14 +86,14 @@ export function ImportDialog({
             ? (empty ? 'Charger des données dans « ' : 'Remplacer « ') + replace + ' »'
             : manual
               ? 'Coller un tableau'
-              : 'Importer un fichier'}
+              : (guide?.title ?? 'Importer un fichier')}
         </DialogTitle>
-        <DialogDescription className={replace && !empty ? undefined : 'sr-only'}>
+        <DialogDescription className={(replace && !empty) || next ? undefined : 'sr-only'}>
           {replace && !empty
             ? 'Gardez les noms de colonnes utilisés par les calculs liés.'
             : manual
               ? 'Collez les lignes à importer.'
-              : 'Déposez un fichier dans cette fenêtre ou choisissez-le sur votre appareil.'}
+              : (guide?.description ?? 'Déposez un fichier ou choisissez-le sur votre appareil.')}
         </DialogDescription>
         {error && (
           <p
@@ -151,45 +168,57 @@ export function ImportDialog({
                 )}
               </div>
             )}
-            <p className="text-cell text-pretty leading-relaxed text-subtle">
-              {!format &&
-                (canLinkDelimited
-                  ? 'Au-delà de 5 Mio, les CSV et TSV sont liés automatiquement. '
-                  : 'Pour lier un CSV ou TSV, choisissez le navigateur ou un profil Podman compatible. ')}
-              {environment
-                ? linkedFileNotice(environment, format)
-                : 'Les fichiers liés restent dans cet onglet. Avec Podman, le serveur reçoit le fichier complet dès l’aperçu.'}
-            </p>
+            {!chart && (
+              <p className="text-cell text-pretty leading-relaxed text-subtle">
+                {!format &&
+                  (canLinkDelimited
+                    ? 'Au-delà de 5 Mio, les CSV et TSV sont liés automatiquement. '
+                    : 'Pour lier un CSV ou TSV, choisissez un environnement compatible. ')}
+                {environment
+                  ? linkedFileNotice(environment, format)
+                  : 'Dans cet onglet, la lecture est locale. Avec Podman, le serveur reçoit le fichier dès l’aperçu.'}
+              </p>
+            )}
             <details className="border-t pt-2 text-ui text-subtle [&_h3]:mt-3 [&_h3]:font-medium [&_h3]:text-heading [&_p]:mt-1 [&_p]:leading-relaxed">
               <Summary className="text-heading">Formats et limites</Summary>
               {!format && (
                 <>
-                  <h3>Tableaux inclus dans le carnet</h3>
+                  <h3>Tables du carnet</h3>
                   <p>
                     CSV, TSV, Excel (.xlsx), JSON, JSON Lines (.jsonl ou .ndjson) et GeoJSON jusqu’à 5
-                    Mio. Chaque tableau converti peut occuper jusqu’à 2 Mio. Ses lignes sont enregistrées
-                    et exportées avec le carnet. Pour Excel, vérifiez la ligne des titres dans l’aperçu.
+                    Mio. Chaque table convertie est limitée à 2 Mio et exportée avec le carnet. Pour
+                    Excel, vérifiez la ligne des titres.
                   </p>
                   <h3>GeoJSON et SQLite</h3>
                   <p>
-                    Chaque entité GeoJSON donne une ligne avec sa géométrie et ses propriétés. Les points
-                    exposent aussi leur longitude et leur latitude. Pour SQLite (.db, .sqlite ou
-                    .sqlite3, 5 Mio maximum), choisissez les tables à copier. La base d’origine reste
-                    intacte.
+                    GeoJSON donne une ligne par entité, avec les coordonnées des points. Pour SQLite
+                    (.db, .sqlite ou .sqlite3, 5 Mio maximum), seules les tables choisies sont copiées.
                   </p>
                 </>
               )}
-              <h3>{label ? 'Fichier ' + label + ' lié' : 'Fichiers liés'}</h3>
-              <p>
-                {format
-                  ? 'Pour remplacer cette source, choisissez un autre fichier ' + label + '. '
-                  : 'Les fichiers Parquet sont toujours liés. Vous pouvez aussi lier un CSV ou TSV de 5 Mio ou moins. '}
-                {!parquet &&
-                  'Pour les fichiers texte, utilisez UTF-8 avec les noms de colonnes en première ligne. '}
-                DuckDB affiche un aperçu de 50 lignes maximum et interroge le fichier complet. Le fichier
-                est exclu des exports. Reliez-le à chaque réouverture.
-              </p>
-              {!replace && (
+              {chart ? (
+                <>
+                  <h3>Parquet et gros fichiers CSV ou TSV</h3>
+                  <p>
+                    Choisissez « Importer un fichier » puis regroupez les données avant de créer un
+                    graphique.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3>{label ? 'Fichier ' + label + ' lié' : 'Fichiers liés'}</h3>
+                  <p>
+                    {format
+                      ? 'Pour remplacer cette source, choisissez un autre fichier ' + label + '. '
+                      : 'Les fichiers Parquet sont toujours liés. Vous pouvez aussi lier un CSV ou TSV de 5 Mio ou moins. '}
+                    {!parquet &&
+                      'Pour les fichiers texte, utilisez UTF-8 avec les noms de colonnes en première ligne. '}
+                    DuckDB affiche un aperçu de 50 lignes maximum et interroge le fichier complet. Le
+                    fichier est exclu des exports. Reliez-le à chaque réouverture.
+                  </p>
+                </>
+              )}
+              {!replace && !next && (
                 <>
                   <h3>Markdown</h3>
                   <p>

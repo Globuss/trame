@@ -22,6 +22,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
@@ -157,23 +159,28 @@ export function AddBlock({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={small ? 'center' : 'end'} className="w-52">
-        <DropdownMenuItem onSelect={() => onPick('upload')}>
-          <FileUp className="text-chart" />
-          Importer un fichier
-        </DropdownMenuItem>
-        {choice('markdown')}
-        {choice('chart')}
-        {choice('parameter')}
-        {choice('quality')}
+        <DropdownMenuGroup aria-label="Contenu et analyse">
+          <DropdownMenuLabel>Contenu et analyse</DropdownMenuLabel>
+          <DropdownMenuItem onSelect={() => onPick('upload')}>
+            <FileUp className="text-chart" />
+            Importer un fichier
+          </DropdownMenuItem>
+          {choice('markdown')}
+          {choice('chart')}
+          {choice('quality')}
+          {choice('parameter')}
+          {choice('data')}
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        {choice('sql')}
-        {choice('python')}
-        {choice('javascript')}
-        {choice('typescript')}
-        {choice('rust')}
-        {choice('r')}
-        <DropdownMenuSeparator />
-        {choice('data')}
+        <DropdownMenuGroup aria-label="Code">
+          <DropdownMenuLabel>Code</DropdownMenuLabel>
+          {choice('sql')}
+          {choice('python')}
+          {choice('javascript')}
+          {choice('typescript')}
+          {choice('rust')}
+          {choice('r')}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

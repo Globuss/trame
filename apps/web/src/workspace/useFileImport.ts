@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { asError } from '@/lib/session'
 import { schemaChanges } from '@/lib/sql-query'
-import { isJsonTable } from './cellPlans'
+import { isJsonTable, planInsertion } from './cellPlans'
 import { useSourceRefresh } from './useSourceRefresh'
 import { failed } from './errors'
 import {
@@ -22,7 +22,7 @@ import type { Navigation } from './useNavigation'
 export type FileImport = ReturnType<typeof useFileImport>
 
 export function useFileImport(
-  workspace: Pick<Workspace, 'session' | 'state' | 'openImported' | 'run'>,
+  workspace: Pick<Workspace, 'session' | 'state' | 'openImported' | 'run' | 'insert'>,
   {
     jump,
     setOverlay,
@@ -87,7 +87,7 @@ export function useFileImport(
   function chooseFile(link = false) {
     if (!input.current) return
     linkSelection.current = link
-    input.current.accept = link ? '.csv,.tsv' : acceptedFiles(previous)
+    input.current.accept = link ? '.csv,.tsv' : acceptedFiles(previous, target.next)
     input.current.click()
   }
 
@@ -140,17 +140,21 @@ export function useFileImport(
           ? '1 ligne importée'
           : count.toLocaleString('fr-FR') + ' lignes importées'
     if (previous?.type !== 'data') toast.success(message)
-    jump(ids[0])
+    if (!destination.next) jump(ids[0])
     close()
     // Les données ne déclenchent aucun code. Rendre la main entre les grandes feuilles.
     void (async () => {
       const doc = session.snapshot().doc
+      const ticket = request.current
       for (const id of ids) {
-        if (session.snapshot().doc !== doc || session.snapshot().running) break
+        if (ticket !== request.current || session.snapshot().doc !== doc || session.snapshot().running)
+          return
         await session.run(id)
         if (previous?.type === 'data' && session.snapshot().doc === doc) offerRefresh(id, message)
         if (ids.length > 1) await new Promise((resolve) => setTimeout(resolve, 0))
       }
+      if (destination.next && ticket === request.current && session.snapshot().doc === doc)
+        await startAnalysis(workspace, destination.next, ids[0])
     })().catch(failed)
   }
 
@@ -222,6 +226,7 @@ export function useFileImport(
         async function attach(active: number) {
           if (!(await session.attachFile(cell, file, index)) || request.current !== active) return
           if (!environment) close()
+          if (destination.next) return startAnalysis(workspace, destination.next, cell.id)
           jump(cell.id)
           offerRefresh(
             cell.id,
@@ -312,6 +317,7 @@ export function useFileImport(
 
   return {
     input,
+    next: target.next,
     busy,
     importError,
     setImportError,
@@ -326,4 +332,23 @@ export function useFileImport(
     cancelImport,
     loadTables,
   }
+}
+
+export async function startAnalysis(
+  { session, insert }: Pick<Workspace, 'session' | 'insert'>,
+  type: NonNullable<UploadTarget['next']>,
+  sourceId: string,
+) {
+  const state = session.snapshot()
+  const table = state.doc.cells.find((cell) => cell.id === sourceId)
+  if (!table || table.type !== 'data' || table.disabled || state.running) return
+  const rows = state.results[sourceId]?.value
+  if (type === 'chart' && Array.isArray(rows) && rows.length > 1000)
+    throw new Error(
+      'Table importée. Pour tracer plus de 1 000 lignes, cliquez sur « Interroger en SQL » puis regroupez les données.',
+    )
+  const index = state.doc.cells.indexOf(table) + 1
+  const { cell, preview } = planInsertion(state, type, index, table)
+  insert(cell, index)
+  if (preview) await session.previewChart(cell.id)
 }

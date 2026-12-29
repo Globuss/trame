@@ -2,7 +2,8 @@ import { useMemo, useEffect, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type { Cell, Notebook } from '@trame/domain'
 import { useDrafts } from '@/features/Versions'
-import { blank, examples, makeCell } from '@/lib/templates'
+import { readable } from '@/features/labels'
+import { blank, businessExamples, examples, makeCell } from '@/lib/templates'
 import { executionBlocks } from '@/lib/executionPlan'
 import { lake } from '@/lake/storage'
 import { Session } from '@/lib/session'
@@ -22,6 +23,15 @@ export function useWorkspace(navigation: Navigation) {
     examples().map(
       (doc, i) => new Session({ ...doc, cover: exampleCovers[i % exampleCovers.length] }, true),
     ),
+  )
+  // Le classement des démos suit leur session, même après renommage. Les copies restent des carnets.
+  const [technical] = useState(() => new WeakSet(books.slice(businessExamples.length)))
+  const groups = useMemo(
+    () => ({
+      notebooks: books.filter((book) => !technical.has(book)),
+      technical: books.filter((book) => technical.has(book)),
+    }),
+    [books, technical],
   )
   useEffect(() => {
     const stops = books.map((book) =>
@@ -110,7 +120,11 @@ export function useWorkspace(navigation: Navigation) {
     }
     if (!id && missing.length) {
       jump(missing[0].id)
-      toast.error('Chargez les données de « ' + missing[0].name + ' » avant de lancer tous les calculs.')
+      toast.error(
+        navigation.appMode
+          ? 'Chargez le fichier « ' + readable(missing[0].name) + ' » pour actualiser les résultats.'
+          : 'Chargez les données de « ' + missing[0].name + ' » avant de lancer tous les calculs.',
+      )
       return
     }
     const go = () => {
@@ -130,9 +144,9 @@ export function useWorkspace(navigation: Navigation) {
     }
     if (origin.requiresTrust(session)) {
       setOverlay({
-        title: 'Faire confiance à ce carnet ?',
+        title: 'Autoriser les calculs de ce carnet ?',
         description:
-          'Lisez ses cellules avant de continuer. Les moteurs locaux ne constituent pas une isolation suffisante pour du code hostile. Autorisez seulement un carnet de confiance.',
+          'Les calculs peuvent lire les données que vous fournissez. Trame ne peut pas bloquer toutes les actions d’un carnet malveillant. En cas de doute sur son origine, annulez et contactez la personne qui vous l’a envoyé.',
         confirm: 'Je fais confiance à ce carnet',
         action: go,
       })
@@ -143,7 +157,7 @@ export function useWorkspace(navigation: Navigation) {
     setOverlay({
       title: 'Supprimer « ' + title + ' » ?',
       description:
-        'Le carnet et ses résultats seront retirés de la session. Les brouillons, les versions locales et les fichiers déjà exportés resteront disponibles.',
+        'Le carnet et ses résultats seront retirés de la session. Les brouillons, les sauvegardes et les fichiers déjà exportés resteront disponibles.',
       confirm: 'Supprimer',
       danger: true,
       action: () => {
@@ -197,6 +211,7 @@ export function useWorkspace(navigation: Navigation) {
 
   return {
     books,
+    groups,
     drafts,
     session,
     state,

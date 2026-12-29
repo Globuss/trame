@@ -18,6 +18,7 @@ type Props = {
   collection: Collection
   reader: ImportReader
   replace: boolean
+  selectOne?: boolean
   commit: (tables: ImportedTable[]) => void
   close: () => void
 }
@@ -72,12 +73,12 @@ export function SampleTable({ sample }: { sample: Preview }) {
   )
 }
 
-export function TableImportDialog({ collection, reader, replace, commit, close }: Props) {
+export function TableImportDialog({ collection, reader, replace, selectOne, commit, close }: Props) {
   const { sheets, skipped } = collection
   const sqlite = collection.format === 'sqlite'
   const Icon = sqlite ? Database : FileSpreadsheet
   const excel = !!sheets[0].header
-  const multi = !replace && sheets.length > 1
+  const multi = !replace && !selectOne && sheets.length > 1
   const {
     index,
     focus,
@@ -107,10 +108,12 @@ export function TableImportDialog({ collection, reader, replace, commit, close }
           <DialogDescription>
             {sqlite && 'Seules les tables sélectionnées seront copiées dans le carnet. '}
             {multi
-              ? 'Cliquez sur un nom pour voir son contenu. Cochez les tableaux à importer dans le carnet.'
+              ? 'Cliquez sur un nom pour voir son contenu. Cochez les tables à importer.'
               : replace
-                ? 'Choisissez le tableau qui remplacera les données actuelles.'
-                : 'Vérifiez les colonnes avant d’ajouter le tableau au carnet.'}
+                ? 'Choisissez la table qui remplacera les données actuelles.'
+                : sheets.length > 1
+                  ? 'Choisissez la table à analyser.'
+                  : 'Vérifiez les colonnes avant l’import.'}
           </DialogDescription>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain sm:min-h-[min(13rem,30dvh)]">

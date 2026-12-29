@@ -27,7 +27,7 @@ type Props = { navigation: Navigation; workspace: Workspace; files: FileImport }
 
 export function Sidebar({ navigation, workspace, files }: Props) {
   const { side, toggleSide, active, jump, togglePanel, panel, setOverlay, appMode } = navigation
-  const { state, session, blocks } = workspace
+  const { state, session, blocks, groups } = workspace
   const { doc } = state
   const visible = (c: Cell) =>
     !(navigation.reading && blocks.has(c.id)) &&
@@ -98,17 +98,31 @@ export function Sidebar({ navigation, workspace, files }: Props) {
             </FileButton>
           </div>
           <div className="mt-3 mb-2 flex min-h-40 flex-1 flex-col [@media(max-height:760px)]:mt-1.5">
-            <NavigationGroup
-              title={
-                workspace.books.every((book) => book.snapshot().example)
-                  ? 'Carnets d’exemple'
-                  : 'Carnets'
-              }
-              current={doc.id}
-              count={workspace.books.length}
-            >
-              <BookList workspace={workspace} />
-            </NavigationGroup>
+            {!!groups.notebooks.length && (
+              <NavigationGroup
+                title={
+                  groups.notebooks.every((book) => book.snapshot().example)
+                    ? 'Exemples métier'
+                    : 'Carnets'
+                }
+                current={doc.id}
+                selected={groups.notebooks.includes(session)}
+                count={groups.notebooks.length}
+              >
+                <BookList workspace={workspace} books={groups.notebooks} />
+              </NavigationGroup>
+            )}
+            {!!groups.technical.length && (
+              <NavigationGroup
+                title="Exemples techniques"
+                current={doc.id}
+                selected={groups.technical.includes(session)}
+                count={groups.technical.length}
+                defaultOpen={false}
+              >
+                <BookList workspace={workspace} books={groups.technical} />
+              </NavigationGroup>
+            )}
             <NavigationGroup
               title="Sommaire"
               current={active}

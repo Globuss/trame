@@ -1,4 +1,4 @@
-import type { Cell, CellType, Notebook } from '@trame/domain'
+import type { Cell, CellType, Notebook, QualityRule } from '@trame/domain'
 import { isValidCellName } from '@trame/domain'
 
 export const types: Record<CellType, string> = {
@@ -51,7 +51,18 @@ export function suggestChart(rows: Record<string, unknown>[] | null) {
   }
 }
 const dataCell = (name: string, rows: object[]) => makeCell('data', name, JSON.stringify(rows, null, 2))
+export const businessExamples = [salesExample, deliveryExample, qualityExample] as const
+
 export function examples(): Notebook[] {
+  return [
+    ...businessExamples.map((create) => create()),
+    ...languageExamples(),
+    stockExample(),
+    rustFunctionsExample(),
+  ]
+}
+
+function salesExample() {
   const months = [
     'Jan.',
     'Fév.',
@@ -95,7 +106,7 @@ ORDER BY ca_2026 DESC
 LIMIT 3;`,
     [sales.id],
   )
-  const salesBook = blank('Analyse des ventes', [
+  return blank('Analyse des ventes', [
     makeCell('markdown', 'introduction', 'Chiffre d’affaires mensuel de 2026 comparé à 2025.'),
     revenue,
     sales,
@@ -109,6 +120,9 @@ premier["ca_2026"]`,
       [best.id],
     ),
   ])
+}
+
+function deliveryExample() {
   const orders = dataCell('commandes', [
     { id: 1841, fournisseur: 'Atelier Orme', retard_h: 90 },
     { id: 1842, fournisseur: 'Lignes & Bois', retard_h: 66 },
@@ -148,7 +162,7 @@ WHERE retard_h > (SELECT value FROM seuil)
 ORDER BY retard_h DESC;`,
     [orders.id, status.id, params.id],
   )
-  const delivery = blank('Suivi des livraisons', [
+  return blank('Suivi des livraisons', [
     makeCell(
       'markdown',
       'objectif',
@@ -173,6 +187,37 @@ ORDER BY retard_h DESC;`,
     orders,
     status,
   ])
+}
+
+function qualityExample() {
+  const orders = dataCell('commandes', [
+    { reference: 'C101', montant: 45 },
+    { reference: 'C102', montant: 120 },
+    { reference: 'C102', montant: 92 },
+    { reference: 'C104', montant: null },
+    { reference: 'C105', montant: 30 },
+  ])
+  const check = (name: string, rule: QualityRule) =>
+    makeCell('quality', name, JSON.stringify(rule), [orders.id])
+  return blank('Contrôle des commandes', [
+    makeCell(
+      'markdown',
+      'guide',
+      'Ces commandes sont-elles prêtes à facturer ? Après le calcul, choisissez **Voir les anomalies** pour retrouver les références en double et les montants manquants ou négatifs.',
+    ),
+    orders,
+    check('unicite_references', { kind: 'unique', column: 'reference', severity: 'error' }),
+    check('montants_renseignes', { kind: 'required', column: 'montant', severity: 'warning' }),
+    check('montants_non_negatifs', {
+      kind: 'minimum',
+      column: 'montant',
+      severity: 'error',
+      threshold: 0,
+    }),
+  ])
+}
+
+function languageExamples() {
   const py = makeCell(
     'python',
     'temperatures',
@@ -212,8 +257,6 @@ montant`,
   )
   bill.bindings = [{ cellId: prices.id, name: 'total', alias: 'total' }]
   return [
-    salesBook,
-    delivery,
     blank('Atelier multilangage', [
       makeCell(
         'markdown',
@@ -239,8 +282,6 @@ montant`,
         'Pour réutiliser cette fonction, ajoutez une cellule TypeScript, puis tapez `@tot` et choisissez **total()**. Le badge de version permet de retrouver les résultats précédents.',
       ),
     ]),
-    stockExample(),
-    rustFunctionsExample(),
   ]
 }
 

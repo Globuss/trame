@@ -8,12 +8,26 @@ type Props = {
   current: string
   children: ReactNode
   outline?: boolean
+  defaultOpen?: boolean
+  selected?: boolean
 }
 
-export function NavigationGroup({ title, count, current, children, outline }: Props) {
+export function NavigationGroup({
+  title,
+  count,
+  current,
+  children,
+  outline,
+  defaultOpen = true,
+  selected,
+}: Props) {
   const id = useId()
-  const [open, toggle] = useState(true)
+  const [open, toggle] = useState(defaultOpen)
   const list = useRef<HTMLDivElement>(null)
+  // Une ouverture depuis la palette doit aussi révéler le carnet dans la liste.
+  useLayoutEffect(() => {
+    if (selected) toggle(true)
+  }, [selected, current])
   function revealCurrent() {
     const parent = list.current
     if (!parent || !open || !parent.clientHeight) return

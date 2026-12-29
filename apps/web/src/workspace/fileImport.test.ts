@@ -12,6 +12,7 @@ import {
   type UploadTarget,
 } from './fileImport'
 import { SessionOrigin } from './sessionOrigin'
+import { startAnalysis } from './useFileImport'
 
 const readImport = (file: File, doc: ReturnType<typeof blank>, target: UploadTarget) =>
   inspect(file, doc, target, new LocalReader())
@@ -220,6 +221,70 @@ describe('Tables locales', () => {
     await expect(readImport(new File([], 'ancien.xls'), blank(), { index: 0 })).rejects.toThrow(
       /xlsx ou CSV/,
     )
+  })
+})
+
+describe('Premiers pas sur une table importée', () => {
+  it.each(['chart', 'quality'] as const)(
+    'relie %s à la première table sans exécuter de code',
+    async (next) => {
+      const note = makeCell('markdown', 'note', '')
+      const doc = blank('Ventes', [note])
+      const kernel = { run: vi.fn(), dispose: vi.fn() }
+      const session = new Session(doc, false, kernel)
+      const source = '[{"ville":"Lille","total":45},{"ville":"Nice","total":80}]'
+      const tables = ['ventes', 'avoirs'].map((name) => ({ name, count: 2, source }))
+      session.dispatch(insertTables(doc, { index: 1, next }, tables))
+      for (const table of session.snapshot().doc.cells) await session.run(table.id)
+      await startAnalysis(
+        {
+          session,
+          insert: (cell, index) => session.dispatch({ type: 'insert', cell, index }),
+        },
+        next,
+        note.id,
+      )
+      const {
+        doc: { cells },
+        results,
+      } = session.snapshot()
+      expect(cells.map((cell) => cell.type)).toEqual(['data', next, 'data'])
+      expect(cells[1].dependsOn).toEqual([cells[0].id])
+      if (next === 'chart') {
+        expect(JSON.parse(cells[1].source)).toMatchObject({ x: 'ville', y: 'total' })
+        expect(results[cells[1].id]?.value).toBeDefined()
+      } else {
+        expect(JSON.parse(cells[1].source)).toMatchObject({ kind: 'required', column: '' })
+        expect(results[cells[1].id]).toBeUndefined()
+      }
+      expect(kernel.run).not.toHaveBeenCalled()
+    },
+  )
+
+  it('conserve le tableau entier sans créer de graphique inexploitable au-delà de 1 000 lignes', async () => {
+    const source = makeCell(
+      'data',
+      'ventes',
+      JSON.stringify(Array.from({ length: 1001 }, (_, i) => ({ mois: 'mars', montant: i }))),
+    )
+    const session = new Session(blank('Ventes', [source]), true)
+    const insert = vi.fn()
+    await expect(startAnalysis({ session, insert }, 'chart', source.id)).rejects.toThrow('regroupez')
+    expect(insert).not.toHaveBeenCalled()
+    expect(session.snapshot().results[source.id].value).toHaveLength(1001)
+  })
+  it('préserve les contrôles sur le fichier complet et évite les graphiques sur un aperçu', async () => {
+    const file = new File([], 'ventes.parquet')
+    expect(acceptedFiles(undefined, 'chart')).not.toMatch(/parquet|ipynb|markdown/)
+    expect(acceptedFiles(undefined, 'quality')).toContain('.parquet')
+    await expect(readImport(file, blank(), { index: 0, next: 'chart' })).rejects.toThrow(/regroupez/)
+    await expect(readImport(file, blank(), { index: 0, next: 'quality' })).resolves.toMatchObject({
+      kind: 'linked',
+      cell: { parquet: true },
+    })
+    await expect(
+      readImport(new File([], 'note.md'), blank(), { index: 0, next: 'quality' }),
+    ).rejects.toThrow(/table/)
   })
 })
 

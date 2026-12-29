@@ -7,17 +7,24 @@ import type { ImportedTable, ImportReader, Inspection } from '@/imports/contract
 import { freshName, makeCell } from '@/lib/templates'
 import { emptyNote, isNewNote } from './cellPlans'
 
-export type UploadTarget = { index: number; replace?: string; pastedSource?: string }
+export type UploadTarget = {
+  index: number
+  replace?: string
+  pastedSource?: string
+  next?: 'chart' | 'quality'
+}
 type FileContents =
   | { kind: 'linked'; cell: Cell; index: number; beside?: { table: string; consumer: string } }
   | { kind: 'image'; note: Awaited<ReturnType<typeof readNoteImage>> }
   | Inspection
 
-const dataFormats = '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db,.parquet'
-export function acceptedFiles(previous?: Cell) {
+const tableFormats = '.csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.geojson,.sqlite,.sqlite3,.db'
+const dataFormats = tableFormats + ',.parquet'
+export function acceptedFiles(previous?: Cell, next?: UploadTarget['next']) {
   const format = linkedFormat(previous)
   if (format) return '.' + format
-  if (previous?.type === 'data') return dataFormats
+  if (next === 'chart') return tableFormats
+  if (previous?.type === 'data' || next) return dataFormats
   return [dataFormats, '.md,.markdown', '.ipynb', noteImageAccept].join(',')
 }
 
@@ -29,6 +36,8 @@ export async function readImport(
   linkDelimited = false,
 ): Promise<FileContents> {
   const previous = doc.cells.find((c) => c.id === target.replace)
+  if (target.next && (isNoteImage(file) || /\.(md|markdown|ipynb)$/i.test(file.name)))
+    throw new Error('Choisissez une table, par exemple un fichier CSV ou Excel.')
   if (target.replace && !previous) throw new Error('La destination de cet import a changé.')
   if (previous?.disabled) throw new Error('Réactivez la cellule avant de remplacer son contenu.')
   // Un fichier lié est transmis directement à DuckDB. Ne jamais le lire en
@@ -44,6 +53,10 @@ export async function readImport(
     /\.parquet$/i.test(file.name) ||
     (delimited && (linkDelimited || file.size > maxUploadBytes))
   ) {
+    if (target.next === 'chart')
+      throw new Error(
+        'Pour tracer un graphique sur ce fichier, choisissez « Importer un fichier », puis regroupez les données avant de créer le graphique.',
+      )
     if (target.pastedSource !== undefined)
       throw new Error(
         'Enregistrez ce tableau dans un fichier CSV ou TSV puis déposez-le dans le carnet.',
@@ -72,7 +85,10 @@ export async function readImport(
     return { kind: 'image', note: await readNoteImage(file) }
   }
   // Ne jamais ouvrir un carnet lors du remplacement d’une source.
-  return reader.open(file, previous?.type !== 'data' && target.pastedSource === undefined)
+  return reader.open(
+    file,
+    !target.next && previous?.type !== 'data' && target.pastedSource === undefined,
+  )
 }
 
 export function pastedFile(text: string) {
