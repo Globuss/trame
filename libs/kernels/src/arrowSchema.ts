@@ -12,7 +12,7 @@ function arrowType(type: DataType) {
 }
 
 function* columns(fields: readonly Field[]) {
-  for (const { name, type } of fields) yield { name, type: arrowType(type) }
+  for (const { name, type, nullable } of fields) yield { name, type: arrowType(type), nullable }
 }
 
 export function arrowSchema(fields: readonly Field[]) {

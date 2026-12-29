@@ -1,4 +1,11 @@
-import { affectedCells, isQualitySource, type Cell, type QualityRule } from '@trame/domain'
+import { typeLabels } from '../labels'
+import {
+  affectedCells,
+  isQualitySource,
+  logicalColumns,
+  type Cell,
+  type QualityRule,
+} from '@trame/domain'
 import type { Output } from '@/lib/session'
 import { columnsOf } from '@/lib/sql-query'
 import { asTable } from '@/lib/tabular'
@@ -31,8 +38,10 @@ export function qualitySources(cells: Cell[], id: string) {
   return cells.filter((c) => isQualitySource(c) && !downstream.has(c.id))
 }
 
-// Seuls les noms des colonnes sont lus dans l’aperçu. Le moteur vérifie la source complète.
+// Le moteur vérifie la source complète. Le schéma suffit même si l’aperçu est vide.
 export function qualityColumns(output?: Output) {
   if (!output || output.stale || output.error) return []
+  if (output.schema && !output.schema.truncated)
+    return logicalColumns(output.schema).map(({ name, kind }) => ({ name, kind: typeLabels[kind] }))
   return columnsOf(asTable(output.value) ?? [], output.emptySchema)
 }

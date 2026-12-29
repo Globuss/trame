@@ -1,3 +1,21 @@
+import type { LogicalType } from '@trame/domain'
+
+export const typeLabels = {
+  integer: 'Entier',
+  decimal: 'Décimal',
+  number: 'Nombre',
+  boolean: 'Booléen',
+  text: 'Texte',
+  binary: 'Binaire',
+  date: 'Date',
+  time: 'Heure',
+  timestamp: 'Date et heure',
+  list: 'Liste',
+  object: 'Objet',
+  mixed: 'Mixte',
+  unknown: 'Indéterminé',
+} satisfies Record<LogicalType, string>
+
 // Libellés de lecture uniquement. Requêtes, édition, tri et CSV utilisent les clés originales.
 const words = new Map([
   ['id', 'ID'],

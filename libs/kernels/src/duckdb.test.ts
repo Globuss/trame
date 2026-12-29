@@ -82,12 +82,12 @@ describe('DuckDB-Wasm dans un worker local', () => {
     expect(result.schema).toEqual({
       format: 'arrow',
       columns: [
-        { name: '10', type: 'INT64' },
-        { name: '2', type: 'UINT32' },
-        { name: 'prix', type: 'DECIMAL(20,4)' },
-        { name: 'jour', type: 'DATE' },
-        { name: 'poids', type: 'FLOAT64' },
-        { name: 'actif', type: 'BOOL' },
+        { name: '10', type: 'INT64', nullable: true },
+        { name: '2', type: 'UINT32', nullable: true },
+        { name: 'prix', type: 'DECIMAL(20,4)', nullable: true },
+        { name: 'jour', type: 'DATE', nullable: true },
+        { name: 'poids', type: 'FLOAT64', nullable: true },
+        { name: 'actif', type: 'BOOL', nullable: true },
       ],
     })
   }, 20_000)
@@ -100,8 +100,8 @@ describe('DuckDB-Wasm dans un worker local', () => {
     expect(result.schema).toEqual({
       format: 'arrow',
       columns: [
-        { name: 'fiche', type: 'STRUCT' },
-        { name: 'liste', type: 'LIST' },
+        { name: 'fiche', type: 'STRUCT', nullable: true },
+        { name: 'liste', type: 'LIST', nullable: true },
       ],
     })
   }, 20_000)
@@ -165,7 +165,7 @@ describe('DuckDB-Wasm dans un worker local', () => {
       value: Array.from({ length: 50 }, (_, range) => ({ range })),
       stdout: '',
       truncated: true,
-      schema: { format: 'arrow', columns: [{ name: 'range', type: 'INT64' }] },
+      schema: { format: 'arrow', columns: [{ name: 'range', type: 'INT64', nullable: true }] },
     })
     const strict = await runDuckDB('SELECT * FROM range(10001)', {})
     expect(strict.value).toHaveLength(10_001)
@@ -225,8 +225,8 @@ describe('DuckDB-Wasm dans un worker local', () => {
     expect(result.schema).toEqual({
       format: 'arrow',
       columns: [
-        { name: 'n', type: 'INT64' },
-        { name: 'total', type: 'FLOAT64' },
+        { name: 'n', type: 'INT64', nullable: true },
+        { name: 'total', type: 'FLOAT64', nullable: true },
       ],
     })
     expect(read).not.toHaveBeenCalled()

@@ -50,6 +50,28 @@ describe('Réglages du contrôle qualité', () => {
     expect(qualityColumns({ ...output({ cache: 1 }), stale: true })).toEqual([])
   })
 
+  it('propose les champs du schéma sans consulter les lignes de la vue', () => {
+    const columns = qualityColumns({
+      get value(): unknown {
+        throw new Error('Lecture des valeurs')
+      },
+      stdout: '',
+      ms: 2,
+      view: true,
+      schema: {
+        format: 'duckdb',
+        columns: [
+          { name: 'montant', type: 'DECIMAL(14,2)' },
+          { name: 'date', type: 'DATE' },
+        ],
+      },
+    })
+    expect(columns).toEqual([
+      { name: 'montant', kind: 'Décimal' },
+      { name: 'date', kind: 'Date' },
+    ])
+  })
+
   it('utilise les colonnes disponibles ou permet la saisie manuelle avant calcul', () => {
     const known = editor(check('renseigne'), table, { [table.id]: output({ montant: 'PRIVÉ' }) })
     expect(known).toContain('Valeurs obligatoires')
