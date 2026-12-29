@@ -146,6 +146,7 @@ const NotebookRow = memo(function NotebookRow({
           assist={() => latest.current.navigation.setPanel({ type: 'ai', id: c.id })}
           onChart={() => latest.current.commands.add('chart', i + 1, c)}
           onSql={() => latest.current.commands.queryTable(c)}
+          copyRows={(name, rows) => latest.current.commands.copyRows(name, rows)}
           explore={(id) => latest.current.navigation.setPanel({ type: 'explore', id })}
           insertCall={(name) => latest.current.commands.insertCall(c, name)}
           showMode={() => latest.current.navigation.setPanel({ type: 'engine' })}

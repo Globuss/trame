@@ -86,6 +86,9 @@ export class Session {
     doc: Notebook,
     example = false,
     private readonly browser: ExecutionPort = new KernelSession(),
+    // Commun aux reprises locales. Un import ou une duplication repart avec
+    // une identité distincte, indépendante de l'identifiant du fichier partagé.
+    readonly localNotebookId: string = crypto.randomUUID(),
   ) {
     this.sqlHistory = new SqlHistory(doc)
     this.state = { doc, results: {}, log: [], dirty: !example, example, interactive: false }
@@ -193,6 +196,9 @@ export class Session {
   }
   hasFile(id: string) {
     return this.files.has(id)
+  }
+  linkedFile(id: string) {
+    return this.files.get(id)
   }
   private detachMissing(doc: Notebook) {
     for (const id of this.files.keys()) {

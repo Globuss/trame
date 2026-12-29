@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { Drafts } from '@/lib/drafts'
 import type { Session } from '@/lib/session'
-import { listDrafts, readDraft, restoredCopy, type DraftInfo } from '@/lib/versions'
+import { listDrafts, readDraft, type DraftInfo } from '@/lib/versions'
 import { Modal } from './Panels'
 
 const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'medium' })
@@ -97,7 +97,11 @@ export function DraftStatus({
 
 type Action = { type: 'enable'; doc: Notebook } | { type: 'delete'; info: DraftInfo }
 
-export function DraftPanel({ drafts, doc, onRecover }: Props & { onRecover: (doc: Notebook) => void }) {
+export function DraftPanel({
+  drafts,
+  doc,
+  onRecover,
+}: Props & { onRecover: (doc: Notebook, info: DraftInfo) => void }) {
   useSyncExternalStore(drafts.subscribe, drafts.snapshot)
   const catalog = drafts.catalog()
   const state = drafts.status(doc)
@@ -129,7 +133,7 @@ export function DraftPanel({ drafts, doc, onRecover }: Props & { onRecover: (doc
   async function recover(info: DraftInfo) {
     setBusy(true)
     try {
-      onRecover(restoredCopy(await readDraft(info)))
+      onRecover(await readDraft(info), info)
     } catch {
       toast.error('Lecture impossible. Le brouillon a changé, a été supprimé ou est invalide.')
       drafts.refresh()

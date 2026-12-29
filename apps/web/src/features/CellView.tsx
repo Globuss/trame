@@ -9,6 +9,7 @@ import { CellMenu } from './cell/CellMenu'
 import { CellToolbar } from './cell/CellToolbar'
 import { CalculationError } from './cell/CalculationError'
 import { CellOutput, PublishedFunctions } from './cell/CellOutput'
+import { LakeTable } from './lake/LakeTable'
 import { LinkedFunctions, DependencySummary } from './cell/CellConnections'
 import { CellSettings } from './cell/CellSettings'
 import { useCellView, type CellViewProps } from './cell/useCellView'
@@ -81,6 +82,7 @@ export function CellView(props: CellViewProps) {
                 {visual && settings}
               </CellOutput>
             )}
+            {!view.blocker && linkedFormat(cell) && <LakeTable view={view} />}
             <PublishedFunctions view={view} />
             {!reading && <DependencySummary view={view} />}
           </>

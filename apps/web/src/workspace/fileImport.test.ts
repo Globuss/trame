@@ -20,6 +20,48 @@ describe('Ouverture de carnets dans un nouvel espace de travail', () => {
   const code = makeCell('python', 'calcul', 'raise Exception("pas de calcul à l’ouverture")')
   const doc = blank('Simulation', [code])
 
+  it('conserve les liaisons locales sur une reprise sans les transmettre aux imports ni aux copies', () => {
+    const origin = new SessionOrigin()
+    const source = origin.create(doc, 'local')
+    const saved = source.snapshot().doc
+    const version = {
+      id: crypto.randomUUID(),
+      notebookId: source.localNotebookId,
+      savedAt: new Date().toISOString(),
+      title: saved.title,
+      count: saved.cells.length,
+      label: 'Avant correction',
+    }
+    const manual = origin.restore(saved, version)
+    expect(manual.snapshot().localVersion).toBe(version.id)
+    const draft = origin.restore(manual.snapshot().doc, {
+      id: crypto.randomUUID(),
+      notebookId: manual.localNotebookId,
+      savedAt: version.savedAt,
+      title: saved.title,
+      count: saved.cells.length,
+      revision: 1,
+    })
+    expect(draft.snapshot().localVersion).toBeUndefined()
+    for (const copy of [manual, draft]) {
+      const restored = copy.snapshot().doc
+      expect(restored.id).not.toBe(saved.id)
+      expect(restored.cells[0].id).toBe(code.id)
+      expect(origin.requiresTrust(copy)).toBe(true)
+      expect(copy.localNotebookId).toBe(source.localNotebookId)
+      expect(serializeNotebook(restored)).not.toContain(source.localNotebookId)
+      expect(serializeApplication(restored)).not.toContain(source.localNotebookId)
+    }
+    const forged = { ...saved, id: source.localNotebookId }
+    for (const copy of [
+      origin.create(forged, 'application'),
+      origin.create(forged, 'file'),
+      origin.create(forged, 'untrustedCopy'),
+      origin.duplicate(manual),
+    ])
+      expect(copy.localNotebookId).not.toBe(source.localNotebookId)
+  })
+
   it('isole la confiance et le mode Application entre deux ouvertures du même document', async () => {
     const raw = { ...JSON.parse(serializeApplication(doc)), trusted: true, outputs: { calcul: 1 } }
     const file = new File([JSON.stringify(raw)], 'exemple.app.trame.json')

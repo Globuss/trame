@@ -42,11 +42,11 @@ export function WorkspaceDetails({ navigation, workspace, commands }: Props) {
           <Versions
             key={doc.id}
             drafts={drafts}
-            onRecover={openCopy}
+            localNotebookId={session.localNotebookId}
             doc={doc}
             onSaved={(d, id) => session.markSaved(d, id)}
             onDelete={(id) => books.forEach((b) => b.versionDeleted(id))}
-            onRestore={openCopy}
+            onRestore={workspace.restoreLocal}
             onClose={close}
           />
         ) : panel.type === 'journal' || panel.type === 'trace' ? (

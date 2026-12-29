@@ -52,6 +52,7 @@ function render(cell: Cell, reading: boolean, output?: Output, autoFocus = false
         replace: noop,
         onChart: noop,
         onSql: noop,
+        copyRows: noop,
         explore: noop,
         insertCall: noop,
       }),

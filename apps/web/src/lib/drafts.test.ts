@@ -65,6 +65,8 @@ describe('Brouillons à la demande', () => {
     expect(book.snapshot().localVersion).toBe('manuelle')
     expect(store.writeDraft).toHaveBeenCalledTimes(1)
     const [[info, json]] = store.writeDraft.mock.calls
+    expect(info.notebookId).toBe(book.localNotebookId)
+    expect(json).not.toContain(book.localNotebookId)
     expect(JSON.stringify({ info, json })).not.toContain('privé')
     expect(json).toBe(serializeNotebook(current))
     expect(drafts.status(other.snapshot().doc)).toBeUndefined()

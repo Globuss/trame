@@ -46,6 +46,7 @@ export type CellViewProps = CellViewInput & {
   replace: () => void
   onChart: () => void
   onSql: () => void
+  copyRows: (name: string, rows: Record<string, unknown>[]) => void
   explore: (id: string) => void
   insertCall: (name: string) => void
   showMode?: () => void

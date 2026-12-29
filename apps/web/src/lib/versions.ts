@@ -77,11 +77,15 @@ export async function listVersions(): Promise<LocalVersion[]> {
   return (rows ?? []).sort((a, b) => b.savedAt.localeCompare(a.savedAt))
 }
 
-export async function saveVersion(doc: Notebook, label: string): Promise<LocalVersion> {
+export async function saveVersion(
+  doc: Notebook,
+  label: string,
+  notebookId: string,
+): Promise<LocalVersion> {
   const json = serializeNotebook(doc)
   const version: LocalVersion = {
     id: crypto.randomUUID(),
-    notebookId: doc.id,
+    notebookId,
     title: doc.title,
     label: label.trim().slice(0, 80),
     savedAt: new Date().toISOString(),

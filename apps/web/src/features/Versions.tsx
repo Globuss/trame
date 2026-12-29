@@ -12,8 +12,8 @@ import {
   deleteVersion,
   listVersions,
   readVersion,
-  restoredCopy,
   saveVersion,
+  type DraftInfo,
   type LocalVersion,
 } from '@/lib/versions'
 import { Modal } from './Panels'
@@ -118,15 +118,23 @@ function Comparison({ saved, current }: { saved: Notebook; current: Notebook }) 
 type Props = {
   doc: Notebook
   drafts: Drafts
-  onRecover: (doc: Notebook) => void
-  onRestore: (doc: Notebook, version: string) => void
+  localNotebookId: string
+  onRestore: (doc: Notebook, info: LocalVersion | DraftInfo) => void
   onSaved: (doc: Notebook, id: string) => void
   onDelete: (id: string) => void
   onClose: () => void
 }
 type Action = { type: 'save'; doc: Notebook } | { type: 'delete'; version: LocalVersion }
 
-export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, onDelete }: Props) {
+export function Versions({
+  doc,
+  drafts,
+  localNotebookId,
+  onRestore,
+  onClose,
+  onSaved,
+  onDelete,
+}: Props) {
   const [versions, setVersions] = useState<LocalVersion[]>([])
   const [selected, setSelected] = useState<{ id: string; doc: Notebook }>()
   const [action, setAction] = useState<Action>()
@@ -156,7 +164,7 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
     setBusy(true)
     try {
       if (action.type === 'save') {
-        const saved = await saveVersion(action.doc, label)
+        const saved = await saveVersion(action.doc, label, localNotebookId)
         onSaved(action.doc, saved.id)
         setVersions((items) => [saved, ...items])
         toast.success('Version enregistrée dans ce navigateur.')
@@ -180,14 +188,15 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
     }
   }
 
-  async function open(id: string, compare: boolean) {
+  async function open(version: LocalVersion, compare: boolean) {
+    const { id } = version
     if (busy) return
     if (compare && selected?.id === id) return setSelected(undefined)
     setBusy(true)
     try {
       const saved = await readVersion(id)
       if (compare) setSelected({ id, doc: saved })
-      else onRestore(restoredCopy(saved), id)
+      else onRestore(saved, version)
     } catch {
       toast.error('Lecture impossible. Cette version est indisponible ou invalide.')
     } finally {
@@ -203,7 +212,7 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
       closeLabel="Fermer les versions"
       bodyClass="px-4 pt-4 pb-6 text-cell leading-5 wrap-anywhere"
     >
-      <DraftPanel drafts={drafts} doc={doc} onRecover={onRecover} />
+      <DraftPanel drafts={drafts} doc={doc} onRecover={onRestore} />
       <h3 className="mb-1 font-medium">Versions manuelles</h3>
       <p className="mb-3 text-muted-foreground">
         Gardez une étape pour la comparer au carnet actif ou en ouvrir une copie.
@@ -257,7 +266,7 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
             </Button>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => open(version.id, false)}>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => open(version, false)}>
               <Copy />
               Ouvrir une copie
             </Button>
@@ -266,7 +275,7 @@ export function Versions({ doc, drafts, onRecover, onRestore, onClose, onSaved, 
               variant="ghost"
               disabled={busy}
               aria-expanded={selected?.id === version.id}
-              onClick={() => open(version.id, true)}
+              onClick={() => open(version, true)}
             >
               {selected?.id === version.id ? 'Masquer' : 'Comparer'}
             </Button>

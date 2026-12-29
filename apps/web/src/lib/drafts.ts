@@ -2,7 +2,7 @@ import { serializeNotebook, type Notebook } from '@trame/domain'
 import type { Session } from './session'
 import { deleteDraft, listDrafts, writeDraft, type DraftInfo } from './versions'
 
-type Book = Pick<Session, 'subscribe' | 'snapshot'>
+type Book = Pick<Session, 'subscribe' | 'snapshot' | 'localNotebookId'>
 type Phase = 'pending' | 'saving' | 'saved' | 'error'
 interface Slot {
   id: string
@@ -119,7 +119,7 @@ export class Drafts {
     this.notify()
     const info: DraftInfo = {
       id: slot.id,
-      notebookId: doc.id,
+      notebookId: slot.book.localNotebookId,
       title: doc.title,
       count: doc.cells.length,
       savedAt: new Date().toISOString(),

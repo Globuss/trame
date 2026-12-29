@@ -5,6 +5,7 @@ import { useDrafts } from '@/features/Versions'
 import { blank, examples, makeCell } from '@/lib/templates'
 import { executionBlocks } from '@/lib/executionPlan'
 import { Session } from '@/lib/session'
+import type { DraftInfo, LocalVersion } from '@/lib/versions'
 import type { Navigation } from './useNavigation'
 import { ProfileRequired } from '@/runners/application/capabilities'
 import { useCalculationFeedback } from './useCalculationFeedback'
@@ -62,10 +63,12 @@ export function useWorkspace(navigation: Navigation) {
     open(origin.create(doc, application ? 'application' : 'file'))
   }
 
-  function openCopy(doc: Notebook, version?: string) {
-    const copy = origin.create(doc, 'untrustedCopy')
-    if (version) copy.markSaved(copy.snapshot().doc, version)
-    open(copy)
+  function openCopy(doc: Notebook) {
+    open(origin.create(doc, 'untrustedCopy'))
+  }
+
+  function restoreLocal(doc: Notebook, saved: LocalVersion | DraftInfo) {
+    open(origin.restore(doc, saved))
   }
 
   function insert(cell: Cell, index: number) {
@@ -193,6 +196,7 @@ export function useWorkspace(navigation: Navigation) {
     duplicateNotebook,
     openImported,
     openCopy,
+    restoreLocal,
     askDelete,
     askClear,
     insert,

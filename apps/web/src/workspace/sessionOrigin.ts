@@ -1,5 +1,6 @@
 import type { Notebook } from '@trame/domain'
 import { Session } from '@/lib/session'
+import { restoredCopy, type DraftInfo, type LocalVersion } from '@/lib/versions'
 
 type Origin = 'local' | 'file' | 'application' | 'untrustedCopy'
 
@@ -14,6 +15,16 @@ export class SessionOrigin {
     if (origin !== 'local') this.untrusted.add(next)
     if (origin === 'application') this.applications.add(next)
     if (origin === 'file' || origin === 'application') next.markImported()
+    return next
+  }
+
+  // Seul le résumé de la sauvegarde IndexedDB relie la copie à ses tables.
+  // Le document ouvert reste indépendant et son code doit être autorisé à nouveau.
+  restore(doc: Notebook, saved: LocalVersion | DraftInfo) {
+    const copy = restoredCopy(doc)
+    const next = new Session(copy, false, undefined, saved.notebookId)
+    this.untrusted.add(next)
+    if ('label' in saved) next.markSaved(copy, saved.id)
     return next
   }
 
