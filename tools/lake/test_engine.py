@@ -97,6 +97,38 @@ class TableTest(unittest.TestCase):
         self.assertEqual(self.send(version=1, sql="SELECT count(*) AS nb FROM donnees WHERE nature IS NULL")["rows"],
                          [{"nb": 1}])
 
+    @patch.object(runner, "UPDATE_BATCH_ROWS", 2)
+    def test_batch_update_preserves_row_ids_receipt_and_atomicity(self):
+        self.csv.write_text("id,nature\n1,L\n2,S\n3,L\n4,L\n5,S\n6,L\n")
+        self.send("import", format="csv")
+        with patch.object(runner, "LIMIT", 220):
+            self.assertEqual(self.send("replace", **self.change), {"error": "limit"})
+        self.assertEqual(self.send()["versions"], [1])
+        first = self.send("replace", **self.change)
+        self.assertEqual((first["versions"], first["changed"]), ([2, 1], 4))
+        self.assertEqual(self.send("replace", **self.change)["snapshots"], first["snapshots"])
+        second = self.send("replace", **{
+            **self.change, "expected": 2, "operationId": str(uuid4()), "from": "LOL", "to": "A",
+        })
+        self.assertEqual((second["versions"], second["changed"]), ([3, 2, 1], 4))
+        for version, before, after in [(2, "L", "LOL"), (3, "LOL", "A")]:
+            changes = self.send(sql=f"""
+                SELECT rowid, id, nature, change_type
+                FROM lac.table_changes('donnees', {version}, {version})
+                ORDER BY id, change_type DESC
+            """)["rows"]
+            self.assertEqual(changes, [
+                {"rowid": i - 1, "id": i, "nature": value, "change_type": op}
+                for i in (1, 3, 4, 6)
+                for op, value in (("update_preimage", before), ("update_postimage", after))
+            ])
+
+    @patch.object(runner, "UPDATE_BATCH_ROWS", 1)
+    def test_imported_rowid_is_not_a_batch_key(self):
+        self.csv.write_text("RowID,nature\na,L\na,S\n,L\n")
+        self.send("import", format="csv")
+        self.assertEqual(self.send("replace", **self.change)["changed"], 2)
+
     def test_read_only_and_private_errors(self):
         self.send("import", format="csv")
         self.send("replace", **self.change)

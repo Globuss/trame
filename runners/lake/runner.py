@@ -17,6 +17,7 @@ INPUTS = Path("/inputs")
 EXTENSIONS = Path("/opt/trame/extensions")
 LIMIT = 2 * 1024**2
 MAX_VERSIONS = 100
+UPDATE_BATCH_ROWS = 500_000
 
 
 class Rejected(Exception):
@@ -146,15 +147,41 @@ def identifier(name):
 
 def replace(db, job):
     column = job["column"]
-    require(column in fields(db.execute("SELECT * FROM donnees LIMIT 0")))
+    columns = fields(db.execute("SELECT * FROM donnees LIMIT 0"))
+    require(column in columns)
     name = identifier(column)
     # Seul le paramètre null désigne une valeur absente. La chaîne vide
     # et le texte "NULL" restent deux valeurs distinctes.
-    return db.execute(
-        f"UPDATE donnees SET {name} = ? WHERE CAST({name} AS VARCHAR) IS NOT DISTINCT FROM ? "
-        f"AND {name} IS DISTINCT FROM cast_to_type(?, {name})",
-        [job["to"], job["from"], job["to"]],
-    ).fetchone()[0]
+    predicate = (
+        f"CAST({name} AS VARCHAR) IS NOT DISTINCT FROM ? "
+        f"AND {name} IS DISTINCT FROM cast_to_type(?, {name})"
+    )
+    params = [job["from"], job["to"]]
+    statement = f"UPDATE donnees SET {name} = ? WHERE {predicate}"
+    values = [job["to"], *params]
+    # Une colonne utilisateur peut masquer le rowid interne de DuckLake.
+    if any(c.lower() == "rowid" for c in columns) or (
+        db.execute("SELECT count(*) FROM donnees").fetchone()[0] <= UPDATE_BATCH_ROWS
+    ):
+        return db.execute(statement, values).fetchone()[0]
+
+    # Un gros UPDATE conserve des lignes en mémoire hors du budget DuckDB.
+    # Borner chaque instruction dans la transaction de write(), sans créer
+    # de version intermédiaire ni modifier les identifiants du flux de changements.
+    batches = db.execute(
+        f"SELECT min(rowid), max(rowid), count(*) FROM donnees WHERE {predicate} "
+        "GROUP BY rowid // ? ORDER BY min(rowid)", [*params, UPDATE_BATCH_ROWS],
+    ).fetchall()
+    if sum(count for _, _, count in batches) <= UPDATE_BATCH_ROWS:
+        return db.execute(statement, values).fetchone()[0]
+    changed = 0
+    for start, end, expected in batches:
+        count = db.execute(
+            statement + " AND rowid BETWEEN ? AND ?", [*values, start, end],
+        ).fetchone()[0]
+        require(count == expected, "conflict")
+        changed += count
+    return changed
 
 
 def history(db):
